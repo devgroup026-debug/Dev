@@ -239,6 +239,12 @@ export async function GET(req: Request) {
     const { searchParams } = new URL(req.url);
     const fetchAll = searchParams.get("all") === "1";
     const light = searchParams.get("light") === "1";
+    // Optional cap on how many (newest-first) orders come back. The Orders
+    // dashboard asks for a small first page so the table renders in ~1s and
+    // then pulls the full 45-day window in the background - the full set is
+    // ~1MB of BSON and takes 10s+ to come off the Atlas cluster.
+    const limitParam = parseInt(searchParams.get("limit") || "", 10);
+    const limit = Number.isFinite(limitParam) && limitParam > 0 ? limitParam : 0;
 
     const client = await clientPromise;
     const db = client.db("dev_oms_db");
@@ -258,6 +264,7 @@ export async function GET(req: Request) {
     }
 
     const rawOrdersQuery = db.collection("sellerorders").find(filterQuery).sort({ createdAt: -1 });
+    if (limit) rawOrdersQuery.limit(limit);
 
     // These three queries run concurrently using database indexes.
     const [orders, prTotals, opTotals] = await Promise.all([

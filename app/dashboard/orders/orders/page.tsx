@@ -192,7 +192,24 @@ export default function OrdersListPage() {
     rate?: number;
   }
 
+  // First paint: pull only the newest 100 orders (~1s) so the table shows
+  // right away, while the full 45-day set (10s+ off Atlas) loads in the
+  // background via fetchOrders(). fullOrdersLoadedRef stops the quick page
+  // from overwriting the full list if it happens to resolve second.
+  const fullOrdersLoadedRef = useRef(false);
   useEffect(() => {
+    (async () => {
+      try {
+        const res = await fetch(`/api/seller-orders?limit=100&t=${Date.now()}`);
+        if (res.ok && !fullOrdersLoadedRef.current) {
+          const data = await res.json();
+          if (!fullOrdersLoadedRef.current && Array.isArray(data)) {
+            setOrders(data);
+            setLoading(false);
+          }
+        }
+      } catch { /* full fetch below still runs */ }
+    })();
     fetchOrders();
   }, []);
 
@@ -337,6 +354,7 @@ export default function OrdersListPage() {
 
       if (ordersRes && ordersRes.ok) {
         const data = await ordersRes.json();
+        fullOrdersLoadedRef.current = true;
         setOrders(Array.isArray(data) ? data : []);
         setOrdersLoadedAll(all);
       }
