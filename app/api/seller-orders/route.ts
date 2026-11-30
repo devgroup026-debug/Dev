@@ -234,129 +234,223 @@ const LIGHT_PROJECTION = {
   billExemptReason: 1,
 } as const;
 
+// Reads `filter` newest-first in parallel skip/limit chunks instead of one
+// cursor. The Atlas cluster caps throughput per query, not in total:
+// measured 2,000 orders = 16.1s as one find() vs 2.4s as 8 parallel finds
+// of 250. Order (createdAt desc, _id desc as tiebreak) matches a single find.
+const CHUNK_SIZE = 250;
+const CHUNK_CONCURRENCY = 8;
+async function findInParallelChunks(col: any, filter: any, opts: { limit?: number; projection?: any } = {}) {
+  const total = await col.countDocuments(filter);
+  const wanted = opts.limit ? Math.min(opts.limit, total) : total;
+  const skips: number[] = [];
+  for (let s = 0; s < wanted; s += CHUNK_SIZE) skips.push(s);
+  const chunks: any[][] = new Array(skips.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < skips.length) {
+      const i = next++;
+      chunks[i] = await col
+        .find(filter, opts.projection ? { projection: opts.projection } : {})
+        .sort({ createdAt: -1, _id: -1 })
+        .skip(skips[i])
+        .limit(Math.min(CHUNK_SIZE, wanted - skips[i]))
+        .toArray();
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(CHUNK_CONCURRENCY, skips.length) }, worker));
+  return chunks.flat();
+}
+
+
+// Only the fields the Orders table, its row actions (status change, partial
+// ship, delivery, return, edit, label print) and the Edit Order form read.
+// Billing/payment-reconciliation fields etc. are left out of the list.
+const LIST_PROJECTION = {
+  orderNo: 1, createdAt: 1, labelPrinted: 1, labelPrintedAt: 1,
+  firmCode: 1, subParty: 1, createdBy: 1, isAdvance: 1, merged: 1, mergedFromOrderId: 1,
+  sellerId: 1, instituteName: 1, category: 1, itemId: 1, itemName: 1, sku: 1, unit: 1,
+  contractNo: 1, contractUrl: 1, contractDate: 1,
+  reQty: 1, orderQty: 1, rate: 1, totalAmount: 1, remark: 1, status: 1, isPaid: 1,
+  transportName: 1, transportRemark: 1, deliveryDate: 1,
+} as const;
+
+const ORDER_TABS = ["TO CHECK", "READY TO SHIP", "DELIVERY", "CANCELL ORDER", "RETURN ORDER", "RETURN RECEIVED", "FULFILLED", "HISAB"];
+
+const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+// Builds the Mongo filter for the Orders board from query params. Mirrors
+// the old client-side filter: case-insensitive "contains" on each text box
+// (Firm box also matches subParty), date range on createdAt in IST, and
+// the 45-day window unless all=1. `tab` is returned separately so the tab
+// counts can be computed over the same filter without it.
+function buildOrdersFilter(sp: URLSearchParams) {
+  const and: any[] = [];
+  if (sp.get("all") !== "1") {
+    and.push({ createdAt: { $gte: new Date(Date.now() - DEFAULT_DAYS_WINDOW * 24 * 60 * 60 * 1000) } });
+  }
+  const contains = (v: string | null) => ({ $regex: escapeRegex((v || "").trim()), $options: "i" });
+  const text: [string, string][] = [["itemName", "itemName"], ["category", "category"], ["buyerName", "instituteName"], ["contractNo", "contractNo"]];
+  for (const [param, field] of text) {
+    if ((sp.get(param) || "").trim()) and.push({ [field]: contains(sp.get(param)) });
+  }
+  if ((sp.get("firm") || "").trim()) {
+    and.push({ $or: [{ firmCode: contains(sp.get("firm")) }, { subParty: contains(sp.get("firm")) }] });
+  }
+  // Date inputs are plain yyyy-mm-dd picked by users in India - whole days in IST.
+  const from = sp.get("startDate");
+  const to = sp.get("endDate");
+  const range: any = {};
+  if (from && /^\d{4}-\d{2}-\d{2}$/.test(from)) range.$gte = new Date(`${from}T00:00:00.000+05:30`);
+  if (to && /^\d{4}-\d{2}-\d{2}$/.test(to)) range.$lte = new Date(`${to}T23:59:59.999+05:30`);
+  if (range.$gte || range.$lte) and.push({ createdAt: range });
+
+  const base = and.length ? { $and: and } : {};
+  const tab = sp.get("tab") || "ALL";
+  const status = tab === "CANCEL" ? "CANCELL ORDER" : tab;
+  const withTab = status === "ALL" ? base : { $and: [...and, { status }] };
+  return { base, withTab };
+}
+
+// Adds prQty/opQty/stockQty/stockReQty to a set of orders - one aggregation
+// each for PR and OP (matched only to the skus/names in `orders`) and one
+// batched stock lookup, never a query per row.
+async function enrichOrders(db: any, orders: any[]) {
+  if (orders.length === 0) return orders;
+  const skus = Array.from(new Set(orders.map(o => (o.sku || "").trim().toUpperCase()).filter(Boolean)));
+  const names = Array.from(new Set(orders.map(o => (o.itemName || "").trim().toUpperCase()).filter(Boolean)));
+
+  const normSku = { $toUpper: { $trim: { input: { $ifNull: ["$sku", ""] } } } };
+  const normName = { $toUpper: { $trim: { input: { $ifNull: ["$itemName", ""] } } } };
+  // Same sku-first grouping as before (a skuless legacy record is keyed by
+  // name, and never merged into a sku-tracked item's total), restricted to
+  // the items actually on this page.
+  const onlyThese = { $expr: { $or: [{ $in: [normSku, skus] }, { $and: [{ $eq: [normSku, ""] }, { $in: [normName, names] }] }] } };
+  const groupBy = (qtyField: string) => ({
+    $group: { _id: { sku: normSku, name: normName }, total: { $sum: { $convert: { input: `$${qtyField}`, to: "double", onError: 0 } } } }
+  });
+
+  const itemIds = Array.from(new Set(orders.map((o: any) => o.itemId?.toString()).filter(Boolean))) as string[];
+  const objectIds = itemIds.map(id => { try { return new ObjectId(id); } catch { return id; } });
+  const STOCK_BATCH = 300;
+  const stockBatches: Promise<any[]>[] = [];
+  for (let i = 0; i < itemIds.length; i += STOCK_BATCH) {
+    stockBatches.push(db.collection("stock").find(
+      { $or: [{ _id: { $in: objectIds.slice(i, i + STOCK_BATCH) } }, { _id: { $in: itemIds.slice(i, i + STOCK_BATCH) } }] },
+      { projection: { quantity: 1, reQty: 1 } }
+    ).toArray());
+  }
+
+  const [prTotals, opTotals, stockItems] = await Promise.all([
+    db.collection("purchase_requests").aggregate([{ $match: { status: "Purchase Request" } }, { $match: onlyThese }, groupBy("prQty")]).toArray(),
+    db.collection("Order place Purchase").aggregate([{ $match: onlyThese }, groupBy("orderQty")]).toArray(),
+    Promise.all(stockBatches).then(b => b.flat()),
+  ]);
+
+  const toMaps = (rows: any[]) => {
+    const bySku: Record<string, number> = {};
+    const byName: Record<string, number> = {};
+    rows.forEach((r: any) => {
+      const sku = r._id?.sku;
+      const name = r._id?.name;
+      if (sku) bySku[sku] = (bySku[sku] || 0) + r.total;
+      else if (name) byName[name] = (byName[name] || 0) + r.total;
+    });
+    return { bySku, byName };
+  };
+  const pr = toMaps(prTotals);
+  const op = toMaps(opTotals);
+
+  const stockMap: Record<string, { totalQty: number; reQty: number }> = {};
+  stockItems.forEach((s: any) => { stockMap[s._id.toString()] = { totalQty: s.quantity || 0, reQty: s.reQty || 0 }; });
+
+  return orders.map((order: any) => {
+    const skuKey = (order.sku || "").trim().toUpperCase();
+    const nameKey = (order.itemName || "").trim().toUpperCase();
+    const stockInfo = stockMap[order.itemId?.toString()] || { totalQty: 0, reQty: 0 };
+    return {
+      ...order,
+      prQty: skuKey ? (pr.bySku[skuKey] || 0) : (pr.byName[nameKey] || 0),
+      opQty: skuKey ? (op.bySku[skuKey] || 0) : (op.byName[nameKey] || 0),
+      stockQty: stockInfo.totalQty,
+      stockReQty: stockInfo.reQty,
+    };
+  });
+}
+
+// GET modes:
+//  ?paged=1&page=N&pageSize=50&tab=..&itemName=..&category=..&firm=..&buyerName=..
+//          &contractNo=..&startDate=..&endDate=..[&all=1]
+//      -> { orders, total, page, pageSize, counts, amounts } - one page for the
+//         Orders board, plus per-tab counts / ₹ totals for the same filters.
+//  ?export=1&<same filters>   -> every matching order (full docs, array) for
+//         Selling Report / Delivery Challan / label select-all.
+//  ?light=1[&all=1]           -> Reconciliation/Statement (unchanged).
+//  (none)[&all=1][&limit=N]   -> legacy enriched array (unchanged shape).
 export async function GET(req: Request) {
   try {
     const { searchParams } = new URL(req.url);
     const fetchAll = searchParams.get("all") === "1";
     const light = searchParams.get("light") === "1";
-    // Optional cap on how many (newest-first) orders come back. The Orders
-    // dashboard asks for a small first page so the table renders in ~1s and
-    // then pulls the full 45-day window in the background - the full set is
-    // ~1MB of BSON and takes 10s+ to come off the Atlas cluster.
     const limitParam = parseInt(searchParams.get("limit") || "", 10);
     const limit = Number.isFinite(limitParam) && limitParam > 0 ? limitParam : 0;
 
     const client = await clientPromise;
     const db = client.db("dev_oms_db");
-    await connectDB();
+    const col = db.collection("sellerorders");
 
-    // 1. Calculate 45 days window date threshold
-    const fortyFiveDaysAgo = new Date(Date.now() - DEFAULT_DAYS_WINDOW * 24 * 60 * 60 * 1000);
-    const filterQuery = fetchAll ? {} : { createdAt: { $gte: fortyFiveDaysAgo } };
+    if (searchParams.get("paged") === "1") {
+      const { base, withTab } = buildOrdersFilter(searchParams);
+      const pageSize = Math.min(Math.max(parseInt(searchParams.get("pageSize") || "50", 10) || 50, 1), 500);
+      const page = Math.max(parseInt(searchParams.get("page") || "1", 10) || 1, 1);
+      // `skip` (rows the client already has) wins over page when given - the
+      // board's "Load More" appends from however many rows it currently shows.
+      const skipParam = parseInt(searchParams.get("skip") || "", 10);
+      const skip = Number.isFinite(skipParam) && skipParam >= 0 ? skipParam : (page - 1) * pageSize;
+      const countsOnly = searchParams.get("countsOnly") === "1";
+
+      const [pageOrders, statusRows] = await Promise.all([
+        countsOnly ? Promise.resolve([]) : col.find(withTab, { projection: LIST_PROJECTION })
+          .sort({ createdAt: -1, _id: -1 })
+          .skip(skip)
+          .limit(pageSize)
+          .toArray(),
+        col.aggregate([
+          { $match: base },
+          { $group: { _id: "$status", count: { $sum: 1 }, amount: { $sum: { $convert: { input: "$totalAmount", to: "double", onError: 0, onNull: 0 } } } } },
+        ]).toArray(),
+      ]);
+
+      const counts: Record<string, number> = { ALL: 0 };
+      const amounts: Record<string, number> = { ALL: 0 };
+      ORDER_TABS.forEach(t => { counts[t] = 0; amounts[t] = 0; });
+      statusRows.forEach((r: any) => {
+        counts.ALL += r.count;
+        amounts.ALL += r.amount;
+        if (r._id in counts) { counts[r._id] += r.count; amounts[r._id] += r.amount; }
+      });
+      const tab = searchParams.get("tab") || "ALL";
+      const tabKey = tab === "CANCEL" ? "CANCELL ORDER" : tab;
+
+      const orders = await enrichOrders(db, pageOrders);
+      return NextResponse.json({ orders, total: counts[tabKey] ?? 0, page, pageSize, counts, amounts }, { status: 200 });
+    }
+
+    if (searchParams.get("export") === "1") {
+      const { withTab } = buildOrdersFilter(searchParams);
+      const orders = await findInParallelChunks(col, withTab);
+      return NextResponse.json(orders, { status: 200 });
+    }
+
+    const filterQuery = fetchAll ? {} : { createdAt: { $gte: new Date(Date.now() - DEFAULT_DAYS_WINDOW * 24 * 60 * 60 * 1000) } };
 
     if (light) {
-      const lightOrders = await db
-        .collection("sellerorders")
-        .find(filterQuery, { projection: LIGHT_PROJECTION })
-        .sort({ createdAt: -1 })
-        .toArray();
+      const lightOrders = await findInParallelChunks(col, filterQuery, { projection: LIGHT_PROJECTION });
       return NextResponse.json(lightOrders, { status: 200 });
     }
 
-    const rawOrdersQuery = db.collection("sellerorders").find(filterQuery).sort({ createdAt: -1 });
-    if (limit) rawOrdersQuery.limit(limit);
-
-    // These three queries run concurrently using database indexes.
-    const [orders, prTotals, opTotals] = await Promise.all([
-      rawOrdersQuery.toArray(),
-      // 2. Aggregate active PR Quantities from 'purchase_requests' - grouped
-      // by sku (falling back to itemName only for the rare legacy record
-      // with no sku) rather than itemName alone, since a hidden/retired
-      // item can share the exact same itemName as its active replacement -
-      // grouping by name alone would merge a hidden duplicate's pending
-      // qty into the active item's displayed total.
-      db.collection("purchase_requests").aggregate([
-        { $match: { status: "Purchase Request" } },
-        {
-          $group: {
-            _id: {
-              sku: { $toUpper: { $trim: { input: { $ifNull: ["$sku", ""] } } } },
-              name: { $toUpper: { $trim: { input: "$itemName" } } }
-            },
-            total: { $sum: { $convert: { input: "$prQty", to: "double", onError: 0 } } }
-          }
-        }
-      ]).toArray(),
-      // 3. Aggregate OP Quantities from 'Order place Purchase' (same sku-first grouping)
-      db.collection("Order place Purchase").aggregate([
-        {
-          $group: {
-            _id: {
-              sku: { $toUpper: { $trim: { input: { $ifNull: ["$sku", ""] } } } },
-              name: { $toUpper: { $trim: { input: "$itemName" } } }
-            },
-            total: { $sum: { $convert: { input: "$orderQty", to: "double", onError: 0 } } }
-          }
-        }
-      ]).toArray()
-    ]);
-
-    // 4. Create Lookup Maps - keyed by sku when the source record had one,
-    // else by name (kept separate so a skuless legacy record never merges
-    // into a sku-tracked active item's total, and vice versa).
-    const prMapBySku: Record<string, number> = {};
-    const prMapByName: Record<string, number> = {};
-    prTotals.forEach(item => {
-      const sku = item._id?.sku;
-      const name = item._id?.name;
-      if (sku) prMapBySku[sku] = (prMapBySku[sku] || 0) + item.total;
-      else if (name) prMapByName[name] = (prMapByName[name] || 0) + item.total;
-    });
-
-    const opMapBySku: Record<string, number> = {};
-    const opMapByName: Record<string, number> = {};
-    opTotals.forEach(item => {
-      const sku = item._id?.sku;
-      const name = item._id?.name;
-      if (sku) opMapBySku[sku] = (opMapBySku[sku] || 0) + item.total;
-      else if (name) opMapByName[name] = (opMapByName[name] || 0) + item.total;
-    });
-
-    // 5. Batch lookup stock quantity for unique itemIds in the returned orders set (~20 items)
-    const itemIds = Array.from(new Set(orders.map((o: any) => o.itemId).filter(Boolean)));
-    const objectIds = itemIds.map(id => {
-      try { return new ObjectId(id); } catch { return id; }
-    });
-
-    const stockItems = await db.collection("stock").find(
-      { $or: [{ _id: { $in: objectIds } }, { _id: { $in: itemIds } }] },
-      { projection: { quantity: 1, reQty: 1 } }
-    ).toArray();
-
-    const stockMap: Record<string, { totalQty: number; reQty: number }> = {};
-    stockItems.forEach(s => {
-      const key = s._id.toString();
-      stockMap[key] = {
-        totalQty: s.quantity || 0,
-        reQty: s.reQty || 0
-      };
-    });
-
-    // 6. Merge data into enriched orders payload
-    const enrichedOrders = orders.map((order: any) => {
-      const skuKey = (order.sku || "").trim().toUpperCase();
-      const nameKey = (order.itemName || "").trim().toUpperCase();
-      const stockInfo = stockMap[order.itemId?.toString()] || { totalQty: 0, reQty: 0 };
-      return {
-        ...order,
-        prQty: skuKey ? (prMapBySku[skuKey] || 0) : (prMapByName[nameKey] || 0),
-        opQty: skuKey ? (opMapBySku[skuKey] || 0) : (opMapByName[nameKey] || 0),
-        stockQty: stockInfo.totalQty,
-        stockReQty: stockInfo.reQty
-      };
-    });
-
-    return NextResponse.json(enrichedOrders, { status: 200 });
+    const orders = await findInParallelChunks(col, filterQuery, { limit });
+    return NextResponse.json(await enrichOrders(db, orders), { status: 200 });
   } catch (error: any) {
     console.error("GET Error:", error);
     return NextResponse.json({ error: "Fetch failed" }, { status: 500 });

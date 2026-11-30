@@ -192,27 +192,6 @@ export default function OrdersListPage() {
     rate?: number;
   }
 
-  // First paint: pull only the newest 100 orders (~1s) so the table shows
-  // right away, while the full 45-day set (10s+ off Atlas) loads in the
-  // background via fetchOrders(). fullOrdersLoadedRef stops the quick page
-  // from overwriting the full list if it happens to resolve second.
-  const fullOrdersLoadedRef = useRef(false);
-  useEffect(() => {
-    (async () => {
-      try {
-        const res = await fetch(`/api/seller-orders?limit=100&t=${Date.now()}`);
-        if (res.ok && !fullOrdersLoadedRef.current) {
-          const data = await res.json();
-          if (!fullOrdersLoadedRef.current && Array.isArray(data)) {
-            setOrders(data);
-            setLoading(false);
-          }
-        }
-      } catch { /* full fetch below still runs */ }
-    })();
-    fetchOrders();
-  }, []);
-
   // Closes the Quick Actions dropdown on an outside click.
   useEffect(() => {
     if (!showQuickActions) return;
@@ -248,10 +227,19 @@ export default function OrdersListPage() {
     });
   }, [stock]);
 
-  // Filters + sorts the whole orders array (up to 2,500 with "Load All") - memoized
-  // so it only re-runs when orders/filters/tab actually change, not on every render
-  // this large component does (opening a modal, toggling a row, etc. all re-render it).
+  // Text filters reach the server 400ms after the user stops typing.
+  const [debouncedFilters, setDebouncedFilters] = useState(filters);
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedFilters(filters), 400);
+    return () => clearTimeout(t);
+  }, [filters]);
+
+  // The server already applies tab + filters to every page it returns; this
+  // re-applies the same rules to the rows loaded so far so that local edits
+  // (a status change moving a row to another tab, a new order added from the
+  // form) show up correctly right away, without waiting for a refetch.
   const filteredOrders = useMemo(() => {
+    const filters = debouncedFilters;
     return orders.filter(order => {
       // 1. Tab Status must match
       const matchesTab = activeTab === "ALL" || (activeTab === "CANCEL" && order.status === "CANCELL ORDER") || order.status === activeTab;
@@ -299,24 +287,11 @@ export default function OrdersListPage() {
       }
 
       return matchesTab && matchesItem && matchesCategory && matchesFirm && matchesBuyer && matchesContract && matchesDate;
-    })
-      .sort((a, b) => {
-        // Check if your key name is 'orderNumber' or 'orderNo' based on your schema
-        const numA = parseInt(a.orderNumber || a.orderNo || 0, 10) || 0;
-        const numB = parseInt(b.orderNumber || b.orderNo || 0, 10) || 0;
+    });
+    // Order is the server's (newest first) - no client re-sort.
+  }, [orders, activeTab, debouncedFilters]);
 
-        return numB - numA; // High numbers first (e.g. 098, 097...)
-      });
-  }, [orders, activeTab, filters]);
-
-  // Reset display limit when filters or tab change
-  useEffect(() => {
-    setDisplayLimit(50);
-  }, [filters, activeTab]);
-
-  const visibleOrders = useMemo(() => {
-    return filteredOrders.slice(0, displayLimit);
-  }, [filteredOrders, displayLimit]);
+  const visibleOrders = filteredOrders;
 
   const clearFilters = () => {
     setFilters({
@@ -330,60 +305,163 @@ export default function OrdersListPage() {
     });
   };
 
+  const PAGE_SIZE = 50;
+  // "Load All Orders" now switches the board from the 45-day window to the
+  // full history - still loaded 50 at a time from the server, never all at once.
   const [ordersLoadedAll, setOrdersLoadedAll] = useState(false);
   const [loadingAllOrders, setLoadingAllOrders] = useState(false);
+  // Skeleton rows while a new tab/filter query's first page is loading.
+  const [listLoading, setListLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  // Per-tab order counts / ₹ totals for the current filters, from the server.
+  const [tabCounts, setTabCounts] = useState<Record<string, number> | null>(null);
+  const [tabAmounts, setTabAmounts] = useState<Record<string, number>>({});
 
-  const fetchOrders = useCallback(async (all: boolean = false) => {
+  // Always-current query for callbacks - fetchOrders() is called from many
+  // handlers below and from the 15-minute interval.
+  const queryRef = useRef({ tab: activeTab, filters: debouncedFilters, all: ordersLoadedAll });
+  queryRef.current = { tab: activeTab, filters: debouncedFilters, all: ordersLoadedAll };
+  const loadedCountRef = useRef(0);
+  loadedCountRef.current = filteredOrders.length;
+  const reqIdRef = useRef(0);
+  // Set right before setOrders() from a server load, so the counts-refresh
+  // effect below only reacts to local edits.
+  const ordersFromServerRef = useRef(false);
+
+  const buildOrdersQuery = (q: typeof queryRef.current, extra: Record<string, string | number>) => {
+    const p = new URLSearchParams();
+    p.set("tab", q.tab);
+    if (q.all) p.set("all", "1");
+    Object.entries(q.filters).forEach(([k, v]) => { if (String(v || "").trim()) p.set(k, String(v).trim()); });
+    Object.entries(extra).forEach(([k, v]) => p.set(k, String(v)));
+    p.set("t", String(Date.now()));
+    return p.toString();
+  };
+
+  // replace: first page of a new tab/filter query (skeleton rows)
+  // refresh: reload what's on screen (small spinner, keeps rows visible)
+  // append:  "Load More" - next 50 after the rows already shown
+  const loadOrders = useCallback(async (mode: "replace" | "refresh" | "append") => {
+    const q = queryRef.current;
+    const id = mode === "append" ? reqIdRef.current : ++reqIdRef.current;
+    const skip = mode === "append" ? loadedCountRef.current : 0;
+    const pageSize = mode === "refresh" ? Math.min(Math.max(PAGE_SIZE, loadedCountRef.current), 500) : PAGE_SIZE;
+    if (mode === "replace") setListLoading(true);
+    if (mode === "refresh") setReloading(true);
+    if (mode === "append") setLoadingMore(true);
     try {
-      setReloading(true);
-      if (all) setLoadingAllOrders(true);
-      const timestamp = Date.now();
-      const ordersUrl = all ? `/api/seller-orders?all=1&t=${timestamp}` : `/api/seller-orders?t=${timestamp}`;
-
-      // Fast path: reuse cached static directories if already loaded in component session
-      if (sellersCache) setSellers(sellersCache);
-      if (companiesCache) setCompanies(companiesCache);
-      if (transportersCache) setTransporters(transportersCache);
-
-      const [ordersRes, sellerRes, companyRes, transporterRes] = await Promise.all([
-        fetch(ordersUrl).catch(() => null),
-        !sellersCache ? fetch(`/api/sellers?t=${timestamp}`).catch(() => null) : Promise.resolve(null),
-        !companiesCache ? fetch(`/api/companies?t=${timestamp}`).catch(() => null) : Promise.resolve(null),
-        !transportersCache ? fetch(`/api/transporters`).catch(() => null) : Promise.resolve(null),
-      ]);
-
-      if (ordersRes && ordersRes.ok) {
-        const data = await ordersRes.json();
-        fullOrdersLoadedRef.current = true;
-        setOrders(Array.isArray(data) ? data : []);
-        setOrdersLoadedAll(all);
+      const res = await fetch(`/api/seller-orders?${buildOrdersQuery(q, { paged: 1, skip, pageSize })}`);
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const data = await res.json();
+      if (id !== reqIdRef.current) return; // superseded by a newer tab/filter query
+      const rows: any[] = Array.isArray(data.orders) ? data.orders : [];
+      ordersFromServerRef.current = true;
+      if (mode === "append") {
+        setOrders(prev => {
+          const seen = new Set(prev.map(o => o._id));
+          return [...prev, ...rows.filter(o => !seen.has(o._id))];
+        });
+      } else {
+        setOrders(rows);
       }
-      if (sellerRes && sellerRes.ok) {
-        const sellerData = await sellerRes.json();
-        const arr = Array.isArray(sellerData) ? sellerData : [];
-        sellersCache = arr;
-        setSellers(arr);
-      }
-      if (companyRes && companyRes.ok) {
-        const companyData = await companyRes.json();
-        const arr = Array.isArray(companyData) ? companyData : [];
-        companiesCache = arr;
-        setCompanies(arr);
-      }
-      if (transporterRes && transporterRes.ok) {
-        const transporterData = await transporterRes.json();
-        const arr = Array.isArray(transporterData) ? transporterData : [];
-        transportersCache = arr;
-        setTransporters(arr);
-      }
+      setTabCounts(data.counts || null);
+      setTabAmounts(data.amounts || {});
     } catch (err) {
-      console.error("Fetch error", err);
+      console.error("Orders fetch error", err);
     } finally {
-      setLoading(false);
+      if (id === reqIdRef.current) {
+        setListLoading(false);
+        setLoadingMore(false);
+      }
       setReloading(false);
-      setLoadingAllOrders(false);
+      setLoading(false);
     }
   }, []);
+
+  // New tab or (debounced) filters -> first page from the server. Also runs on mount.
+  useEffect(() => {
+    loadOrders("replace");
+  }, [activeTab, debouncedFilters, loadOrders]);
+
+  // Local edits (status change, delete, merge, new order...) change which
+  // tab a row belongs to - re-pull just the counts/totals shortly after.
+  useEffect(() => {
+    if (ordersFromServerRef.current) { ordersFromServerRef.current = false; return; }
+    if (loading) return;
+    const t = setTimeout(async () => {
+      const q = queryRef.current;
+      const key = JSON.stringify(q);
+      try {
+        const res = await fetch(`/api/seller-orders?${buildOrdersQuery(q, { paged: 1, countsOnly: 1 })}`);
+        if (!res.ok || key !== JSON.stringify(queryRef.current)) return;
+        const data = await res.json();
+        setTabCounts(data.counts || null);
+        setTabAmounts(data.amounts || {});
+      } catch { /* counts stay as they were */ }
+    }, 1500);
+    return () => clearTimeout(t);
+  }, [orders]);
+
+  // Kept with its old signature - every handler below calls fetchOrders() to
+  // refresh after a change, and the "Load All Orders" button calls fetchOrders(true).
+  const fetchOrders = useCallback(async (all?: boolean) => {
+    if (typeof all === "boolean" && all !== queryRef.current.all) {
+      queryRef.current = { ...queryRef.current, all };
+      setOrdersLoadedAll(all);
+      if (all) setLoadingAllOrders(true);
+      await loadOrders("replace");
+      setLoadingAllOrders(false);
+      return;
+    }
+    await loadOrders("refresh");
+  }, [loadOrders]);
+
+  // Every order matching the current tab + filters (not just the loaded
+  // pages) - for Selling Report, Delivery Challan "Download All" / WhatsApp
+  // and label select-all, which act on the whole filtered set.
+  const fetchAllMatching = async (): Promise<any[]> => {
+    const res = await fetch(`/api/seller-orders?${buildOrdersQuery(queryRef.current, { export: 1 })}`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    return Array.isArray(data) ? data : [];
+  };
+  const [fetchingAll, setFetchingAll] = useState(false);
+  const withAllMatching = async (fn: (rows: any[]) => any) => {
+    setFetchingAll(true);
+    try {
+      await fn(await fetchAllMatching());
+    } catch (err) {
+      console.error("Fetch all matching orders failed", err);
+      alert("Could not load orders. Please try again.");
+    } finally {
+      setFetchingAll(false);
+    }
+  };
+
+  // Directories: companies + transporters are small and needed by the
+  // delivery modal / challan, so they load in the background after the
+  // table. Sellers (the big one) is only needed to build a challan, so it is
+  // fetched the first time a challan is downloaded/sent.
+  useEffect(() => {
+    if (companiesCache) setCompanies(companiesCache);
+    if (transportersCache) setTransporters(transportersCache);
+    if (sellersCache) setSellers(sellersCache);
+    if (!companiesCache) fetch(`/api/companies?t=${Date.now()}`).then(r => r.ok ? r.json() : null).then(d => {
+      if (Array.isArray(d)) { companiesCache = d; setCompanies(d); }
+    }).catch(() => {});
+    if (!transportersCache) fetch(`/api/transporters`).then(r => r.ok ? r.json() : null).then(d => {
+      if (Array.isArray(d)) { transportersCache = d; setTransporters(d); }
+    }).catch(() => {});
+  }, []);
+  const ensureSellers = async (): Promise<any[]> => {
+    if (sellersCache) return sellersCache;
+    const res = await fetch(`/api/sellers?t=${Date.now()}`);
+    const d = res.ok ? await res.json() : [];
+    const arr = Array.isArray(d) ? d : [];
+    sellersCache = arr;
+    setSellers(arr);
+    return arr;
+  };
 
   const fetchTabData = useCallback(async () => {
     await fetchOrders(ordersLoadedAll);
@@ -1523,7 +1601,18 @@ const shippingLock = useRef(false);
   };
 
   const handleExportSellingReport = async () => {
-    const reportData = filteredOrders.map((order) => {
+    let allRows: any[];
+    setFetchingAll(true);
+    try {
+      allRows = await fetchAllMatching();
+    } catch (err) {
+      console.error("Selling report fetch failed", err);
+      alert("Could not load orders for the report. Please try again.");
+      return;
+    } finally {
+      setFetchingAll(false);
+    }
+    const reportData = allRows.map((order) => {
       return {
         "Order No": order.orderNo,
         "Order Date": order.createdAt
@@ -1560,7 +1649,11 @@ const shippingLock = useRef(false);
     XLSX.writeFile(wb, fileName);
   };
 
-  if (loading) return <div className="p-12 text-center font-black animate-pulse text-slate-400 uppercase">Loading Data...</div>;
+  // Total for the active tab under the current filters - from the server,
+  // since only the loaded pages are in `orders`.
+  const tabTotalCount = tabCounts?.[activeTab] ?? filteredOrders.length;
+  const tabTotalAmount = tabAmounts[activeTab] ?? filteredOrders.reduce((sum, item) => sum + (Number(item.totalAmount) || 0), 0);
+  const showSkeleton = listLoading;
 
   return (
     <BlockGuard
@@ -1769,6 +1862,11 @@ const shippingLock = useRef(false);
             className={`px-5 py-3 rounded-t-xl text-[12px] font-black tracking-wide transition-all whitespace-nowrap ${activeTab === tab ? "bg-slate-900 text-white shadow-md" : "bg-slate-50 text-slate-500 hover:bg-slate-200"}`}
           >
             {tab}
+            {tabCounts && (
+              <span className={`ml-1.5 text-[10px] font-bold ${activeTab === tab ? "text-slate-300" : "text-slate-400"}`}>
+                {tabCounts[tab] ?? 0}
+              </span>
+            )}
           </button>
         ))}
         <div className="flex-1" />
@@ -1791,9 +1889,10 @@ const shippingLock = useRef(false);
         {activeTab === "ALL" && (
           <button
             onClick={handleExportSellingReport}
-            className="flex items-center px-4 py-2 bg-green-600 text-white rounded-sm font-black text-[10px] uppercase tracking-widest hover:bg-green-700 transition-all active:scale-95"
+            disabled={fetchingAll}
+            className="flex items-center px-4 py-2 bg-green-600 text-white rounded-sm font-black text-[10px] uppercase tracking-widest hover:bg-green-700 disabled:opacity-50 transition-all active:scale-95"
           >
-            <FiDownload className="mr-2 text-sm" /> Selling Report
+            <FiDownload className="mr-2 text-sm" /> {fetchingAll ? "Preparing..." : "Selling Report"}
           </button>
         )}
         {activeTab === "DELIVERY" && (
@@ -1805,19 +1904,27 @@ const shippingLock = useRef(false);
           // </button>
           <div className="flex items-center gap-2 mb-1">
             <button
-              onClick={() => downloadDeliveryChallan(filteredOrders, sellers as any[], companies as any[], selectedOrderIds)}
-              disabled={sendingDcWhatsapp}
+              onClick={() => withAllMatching(async (allRows) => {
+                const sellersList = await ensureSellers();
+                // Ticked rows are always among the loaded ones; "Download All"
+                // needs every matching order, not just the loaded pages.
+                await downloadDeliveryChallan(selectedOrderIds.length > 0 ? filteredOrders : allRows, sellersList, companies as any[], selectedOrderIds);
+              })}
+              disabled={sendingDcWhatsapp || fetchingAll}
               className="flex items-center px-4 justify-end py-2 bg-red-600 text-white rounded-sm font-black text-[10px] uppercase tracking-widest hover:bg-red-700 disabled:opacity-50 transition-all active:scale-95"
             >
               <FiDownload className="text-xl mr-1" />
               {selectedOrderIds.length > 0
                 ? `Download Checked (${selectedOrderIds.length}) Items`
-                : `Download All (${filteredOrders.length}) Items`
+                : fetchingAll ? "Preparing..." : `Download All (${tabTotalCount}) Items`
               }
             </button>
             <button
-              onClick={() => sendDeliveryChallanWhatsapp(filteredOrders, sellers as any[], companies as any[], selectedOrderIds)}
-              disabled={sendingDcWhatsapp}
+              onClick={() => withAllMatching(async (allRows) => {
+                const sellersList = await ensureSellers();
+                await sendDeliveryChallanWhatsapp(selectedOrderIds.length > 0 ? filteredOrders : allRows, sellersList, companies as any[], selectedOrderIds);
+              })}
+              disabled={sendingDcWhatsapp || fetchingAll}
               className="flex items-center px-4 justify-end py-2 bg-emerald-600 text-white rounded-sm font-black text-[10px] uppercase tracking-widest hover:bg-emerald-700 disabled:opacity-50 transition-all active:scale-95"
             >
               <FiSend className="text-lg mr-1" />
@@ -1876,7 +1983,12 @@ const shippingLock = useRef(false);
                   className="w-4 h-4 rounded border-slate-300 text-slate-900 cursor-pointer"
                   title="Select all (current filtered rows) for label printing"
                   checked={filteredOrders.length > 0 && filteredOrders.every(o => labelSelected.has(o._id))}
-                  onChange={(e) => toggleLabelSelectAll(filteredOrders, e.target.checked)}
+                  disabled={fetchingAll}
+                  onChange={(e) => {
+                    const checked = e.target.checked;
+                    // Whole filtered set (all pages), same as before pagination.
+                    withAllMatching((allRows) => toggleLabelSelectAll(allRows, checked));
+                  }}
                 />
                 <span className="block text-[9px] font-bold text-slate-400">Select</span>
               </th>
@@ -1936,7 +2048,31 @@ const shippingLock = useRef(false);
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-100 text-[11px]">
-            {visibleOrders.map((order) => (
+            {showSkeleton && Array.from({ length: 10 }).map((_, i) => (
+              <tr key={`skeleton-${i}`} className="animate-pulse">
+                <td colSpan={20} className="px-3 py-3">
+                  <div className="flex items-center gap-4">
+                    <div className="h-3 w-16 bg-slate-200 rounded" />
+                    <div className="h-3 w-20 bg-slate-200 rounded" />
+                    <div className="h-3 w-28 bg-slate-100 rounded" />
+                    <div className="h-3 w-20 bg-slate-100 rounded" />
+                    <div className="h-3 flex-1 bg-slate-200 rounded" />
+                    <div className="h-3 w-32 bg-slate-100 rounded" />
+                    <div className="h-3 w-12 bg-slate-200 rounded" />
+                    <div className="h-3 w-14 bg-slate-100 rounded" />
+                    <div className="h-3 w-16 bg-slate-200 rounded" />
+                    <div className="h-3 w-24 bg-slate-100 rounded" />
+                    <div className="h-4 w-20 bg-slate-200 rounded-full" />
+                  </div>
+                </td>
+              </tr>
+            ))}
+            {!showSkeleton && visibleOrders.length === 0 && (
+              <tr>
+                <td colSpan={20} className="px-3 py-10 text-center text-slate-400 font-bold text-xs uppercase">No orders found</td>
+              </tr>
+            )}
+            {!showSkeleton && visibleOrders.map((order) => (
               <tr key={order._id} className="hover:bg-slate-50 transition-colors divide-x divide-slate-100">
                 {labelMode && (
                 <td className="px-2 py-2 text-center">
@@ -2224,18 +2360,19 @@ const shippingLock = useRef(false);
           </tbody>
         </table>
 
-        {filteredOrders.length > displayLimit && (
+        {!showSkeleton && tabTotalCount > filteredOrders.length && (
           <div className="flex justify-center p-6 bg-slate-50 border-t border-slate-100">
             <button
               type="button"
-              onClick={() => setDisplayLimit((prev) => prev + 50)}
-              className="px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-black text-xs uppercase tracking-widest rounded-xl transition-all shadow-md active:scale-95"
+              onClick={() => loadOrders("append")}
+              disabled={loadingMore}
+              className="px-6 py-2.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-60 text-white font-black text-xs uppercase tracking-widest rounded-xl transition-all shadow-md active:scale-95"
             >
-              Load More Orders ({filteredOrders.length - displayLimit} Remaining)
+              {loadingMore ? "Loading..." : `Load More Orders (${tabTotalCount - filteredOrders.length} Remaining)`}
             </button>
           </div>
         )}
-        {filteredOrders.length > 0 && (
+        {!showSkeleton && tabTotalCount > 0 && (
           <div className="sticky bottom-0 w-full bg-slate-900 p-5 mt-4 border-t-2 border-blue-500 flex items-center justify-end shadow-[0_-10px_20px_rgba(0,0,0,0.1)] z-10">
             <div className="flex flex-col items-end">
               <span className="text-[10px] font-black text-slate-400 uppercase tracking-[0.2em] mb-1">
@@ -2243,12 +2380,10 @@ const shippingLock = useRef(false);
               </span>
               <div className="flex items-center gap-3">
                 <span className="text-[10px] font-bold text-blue-400 bg-blue-500/10 px-2 py-1 rounded">
-                  {filteredOrders.length} ORDERS
+                  {tabTotalCount} ORDERS
                 </span>
                 <span className="text-2xl font-black text-white tabular-nums">
-                  ₹ {filteredOrders
-                    .reduce((sum, item) => sum + (Number(item.totalAmount) || 0), 0)
-                    .toLocaleString("en-IN")}
+                  ₹ {tabTotalAmount.toLocaleString("en-IN")}
                 </span>
               </div>
             </div>

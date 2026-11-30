@@ -95,5 +95,10 @@ SellerOrderSchema.index({ billId: 1 });
 SellerOrderSchema.index({ firmCode: 1, billExempt: 1 });
 SellerOrderSchema.index({ isAdvance: 1, merged: 1, instituteName: 1 });
 SellerOrderSchema.index({ orderGroupId: 1 });
+// Orders board (server-side tabs/filters/pagination): tab = status, newest first.
+SellerOrderSchema.index({ status: 1, createdAt: -1 });
+SellerOrderSchema.index({ instituteName: 1 });
+SellerOrderSchema.index({ category: 1 });
+SellerOrderSchema.index({ itemName: 1 });
 
 export default models.SellerOrder || model("SellerOrder", SellerOrderSchema);

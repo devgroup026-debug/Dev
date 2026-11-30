@@ -30,6 +30,10 @@ interface ItemRow {
   remark: string;
 }
 
+// Firms (companies) rarely change - fetched once per browser tab and reused
+// every time the order modal opens.
+let firmsCache: any[] | null = null;
+
 export default function SellerOrderForm({ onClose, initialData, isModal = false }: SellerOrderFormProps) {
   const router = useRouter();
   // Editing an existing order is always a single record - variant selection
@@ -38,9 +42,15 @@ export default function SellerOrderForm({ onClose, initialData, isModal = false 
   // several entirely different items.
   const isEditing = !!initialData?._id;
   const [loading, setLoading] = useState(false);
+  // `sellers` / `stocks` are no longer the full lists - they're every
+  // institute / item this form has seen so far (search results, the edited
+  // order's own item), which is what the pick/validate logic below looks up
+  // by name or id. The dropdowns show only the latest search (max 20).
   const [sellers, setSellers] = useState<any[]>([]);
   const [stocks, setStocks] = useState<any[]>([]);
-  const [firms, setFirms] = useState<any[]>([]);
+  const [sellerOptions, setSellerOptions] = useState<any[]>([]);
+  const [stockOptions, setStockOptions] = useState<any[]>([]);
+  const [firms, setFirms] = useState<any[]>(firmsCache || []);
   const [parties, setParties] = useState<string[]>([]);
   const [showAddParty, setShowAddParty] = useState(false);
   const [newPartyName, setNewPartyName] = useState("");
@@ -103,6 +113,8 @@ export default function SellerOrderForm({ onClose, initialData, isModal = false 
     qty: "" as any, rate: "" as any, remark: "",
   });
   const [itemRows, setItemRows] = useState<ItemRow[]>([makeEmptyItemRow()]);
+  const itemRowsRef = useRef<ItemRow[]>(itemRows);
+  itemRowsRef.current = itemRows;
   // Row keys that failed validation on the last save attempt - only used in
   // multi-row mode, to red-border the offending rows.
   const [rowErrors, setRowErrors] = useState<Set<string>>(new Set());
@@ -184,24 +196,37 @@ export default function SellerOrderForm({ onClose, initialData, isModal = false 
     loadedRecordRef.current = recordKey;
   }, [initialData, sellers, stocks]);
 
+  const mergeById = (prev: any[], add: any[]) => {
+    if (!add.length) return prev;
+    const map = new Map(prev.map((x: any) => [String(x._id), x]));
+    add.forEach((x: any) => map.set(String(x._id), x));
+    return Array.from(map.values());
+  };
+  const getJsonArray = async (url: string): Promise<any[]> => {
+    const res = await fetch(url);
+    if (!res.ok) return [];
+    const data = await res.json();
+    return Array.isArray(data) ? data : [];
+  };
+
+  // Opening the modal loads only what it can't work without: firms (cached
+  // after the first open), parties (tiny), and - when editing - just that
+  // order's own institute and item. Institutes and items are searched on
+  // demand as the user types instead of downloading all ~3,000 items.
   useEffect(() => {
     const loadData = async () => {
       try {
-        const [selRes, stkRes, firmRes, partyRes] = await Promise.all([
-          fetch("/api/sellers"),
-          fetch("/api/stock"),
-          fetch("/api/companies"),
-          fetch("/api/order-parties")
+        const [firmData, partyData, editItems, editSellers] = await Promise.all([
+          firmsCache ? Promise.resolve(firmsCache) : getJsonArray("/api/companies"),
+          getJsonArray("/api/order-parties"),
+          initialData?.itemId ? getJsonArray(`/api/stock?ids=${encodeURIComponent(String(initialData.itemId))}`) : Promise.resolve([]),
+          initialData?.sellerId ? getJsonArray(`/api/sellers?ids=${encodeURIComponent(String(initialData.sellerId))}`) : Promise.resolve([]),
         ]);
-        const selData = await selRes.json();
-        const stkData = await stkRes.json();
-        const firmData = await firmRes.json();
-        const partyData = await partyRes.json();
-
-        setSellers(Array.isArray(selData) ? selData : []);
-        setStocks(Array.isArray(stkData) ? stkData : []);
-        setFirms(Array.isArray(firmData) ? firmData : []);
-        setParties(Array.isArray(partyData) ? partyData : []);
+        if (firmData.length) firmsCache = firmData;
+        setFirms(firmData);
+        setParties(partyData as any);
+        if (editItems.length) setStocks(prev => mergeById(prev, editItems));
+        if (editSellers.length) setSellers(prev => mergeById(prev, editSellers));
       } catch (err) {
         console.error("Load error", err);
       } finally {
@@ -210,6 +235,41 @@ export default function SellerOrderForm({ onClose, initialData, isModal = false 
     };
     loadData();
   }, []);
+
+  // Search-as-you-type for the Item and Institute pickers (20 results max).
+  const stockSearchTimer = useRef<any>(null);
+  const stockSearchSeq = useRef(0);
+  const queueStockSearch = (term: string) => {
+    clearTimeout(stockSearchTimer.current);
+    const q = term.trim();
+    if (!q) { setStockOptions([]); return; }
+    stockSearchTimer.current = setTimeout(async () => {
+      const seq = ++stockSearchSeq.current;
+      try {
+        const items = await getJsonArray(`/api/stock?search=${encodeURIComponent(q)}&limit=20`);
+        if (seq !== stockSearchSeq.current) return;
+        setStocks(prev => mergeById(prev, items));
+        setStockOptions(items);
+      } catch { /* keep previous suggestions */ }
+    }, 250);
+  };
+  const sellerSearchTimer = useRef<any>(null);
+  const sellerSearchSeq = useRef(0);
+  const queueSellerSearch = (term: string) => {
+    clearTimeout(sellerSearchTimer.current);
+    const q = term.trim();
+    if (!q) { setSellerOptions([]); return; }
+    sellerSearchTimer.current = setTimeout(async () => {
+      const seq = ++sellerSearchSeq.current;
+      try {
+        const found = await getJsonArray(`/api/sellers?search=${encodeURIComponent(q)}&limit=20`);
+        if (seq !== sellerSearchSeq.current) return;
+        setSellers(prev => mergeById(prev, found));
+        setSellerOptions(found);
+      } catch { /* keep previous suggestions */ }
+    }, 250);
+  };
+  useEffect(() => () => { clearTimeout(stockSearchTimer.current); clearTimeout(sellerSearchTimer.current); }, []);
 
   // Create-mode, exactly one item row, and that item belongs to a variant
   // group with >1 sibling means this order is a per-variant quantity split,
@@ -252,8 +312,9 @@ export default function SellerOrderForm({ onClose, initialData, isModal = false 
   // multi-row row - matches by exact name (excluding hidden items, a
   // retired duplicate often shares the exact same name as its active
   // replacement) same as the original single-item logic did.
-  const handleItemSelectForRow = (index: number, val: string) => {
+  const handleItemSelectForRow = (index: number, val: string, fromSearchResult = false) => {
     updateItemRow(index, { itemName: val, itemId: "", category: "", unit: "", sku: "" });
+    if (!fromSearchResult) queueStockSearch(val);
 
     const selectedItem = stocks.find((x: any) => x.itemName === val && x.hidden !== true);
     if (selectedItem) {
@@ -271,12 +332,41 @@ export default function SellerOrderForm({ onClose, initialData, isModal = false 
             : []
         );
         setVariantQtyMap({});
+        // Siblings may not all be in the searched set yet - fetch the whole
+        // variant group, then show it if this item is still the one picked.
+        if (selectedItem.variantGroup) {
+          getJsonArray(`/api/stock?variantGroup=${encodeURIComponent(selectedItem.variantGroup)}`).then((group) => {
+            setStocks(prev => mergeById(prev, group));
+            if (itemRowsRef.current.length === 1 && itemRowsRef.current[0]?.itemId === selectedItem._id) {
+              setVariantSiblings(group.filter((x: any) => x.hidden !== true));
+            }
+          }).catch(() => {});
+        }
       }
     } else if (index === 0 && itemRows.length === 1 && !isEditing) {
       setVariantSiblings([]);
       setVariantQtyMap({});
     }
   };
+
+  // A full name typed/pasted faster than its search returned: once the
+  // results arrive, link the row (or the institute) exactly as if it had been
+  // picked from the dropdown.
+  useEffect(() => {
+    itemRows.forEach((r, i) => {
+      if (r.itemName && !r.itemId && stocks.some((x: any) => x.itemName === r.itemName && x.hidden !== true)) {
+        handleItemSelectForRow(i, r.itemName, true);
+      }
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stocks]);
+  useEffect(() => {
+    if (formData.instituteName && !formData.sellerId) {
+      const s: any = sellers.find((x: any) => x.instituteName === formData.instituteName);
+      if (s) setFormData(prev => (prev.instituteName === s.instituteName && !prev.sellerId ? { ...prev, sellerId: s._id } : prev));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sellers]);
 
   // Non-blocking "this item is already in another row" warning (point 4 of
   // the spec) - flags every row sharing an itemId with an earlier row,
@@ -817,10 +907,11 @@ export default function SellerOrderForm({ onClose, initialData, isModal = false 
                     instituteName: val,
                     sellerId: s?._id || "" // Update the ID if a match is found
                   });
+                  queueSellerSearch(val);
                 }}
               />
               <datalist id="institute-options">
-                {sellers.map((s: any) => (
+                {sellerOptions.map((s: any) => (
                   <option key={s._id} value={s.instituteName} />
                 ))}
               </datalist>
@@ -842,7 +933,7 @@ export default function SellerOrderForm({ onClose, initialData, isModal = false 
                   onChange={(e) => handleItemSelectForRow(0, e.target.value)}
                 />
                 <datalist id="stock-items">
-                  {stocks.filter((i: any) => i.hidden !== true).map((i: any) => (
+                  {stockOptions.filter((i: any) => i.hidden !== true).map((i: any) => (
                     <option key={i._id} value={i.itemName}>
                       {i.sku} — {i.category} ({i.unit})
                     </option>
@@ -852,7 +943,7 @@ export default function SellerOrderForm({ onClose, initialData, isModal = false 
             )}
             {isMultiRowMode && (
               <datalist id="stock-items">
-                {stocks.filter((i: any) => i.hidden !== true).map((i: any) => (
+                {stockOptions.filter((i: any) => i.hidden !== true).map((i: any) => (
                   <option key={i._id} value={i.itemName}>
                     {i.sku} — {i.category} ({i.unit})
                   </option>

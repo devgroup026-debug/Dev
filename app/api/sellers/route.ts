@@ -12,15 +12,32 @@ async function connectDB() {
 /**
  * GET: Fetch all sellers for the table
  */
-export async function GET() {
+// Optional narrowing params (no params = full list, unchanged for every
+// existing caller):
+//   ?search=<text>&limit=20 - institute picker search-as-you-type (name only)
+//   ?ids=<id>,<id>          - specific sellers (e.g. the one on an order being edited)
+export async function GET(req: Request) {
   try {
     await connectDB();
-    
+    const { searchParams } = new URL(req.url);
+    const ids = (searchParams.get("ids") || "").split(",").map(x => x.trim()).filter(x => mongoose.Types.ObjectId.isValid(x));
+
+    if (ids.length || searchParams.has("search")) {
+      const rx = (searchParams.get("search") || "").trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const limitParam = parseInt(searchParams.get("limit") || "", 10);
+      const limit = Number.isFinite(limitParam) && limitParam > 0 ? Math.min(limitParam, 100) : 20;
+      const found = ids.length
+        ? await Seller.find({ _id: { $in: ids } }, { instituteName: 1 }).lean()
+        : await Seller.find({ instituteName: { $regex: rx, $options: "i" } }, { instituteName: 1 })
+            .sort({ instituteName: 1 }).limit(limit).lean();
+      return NextResponse.json(found || [], { status: 200 });
+    }
+
     // Exclude bulky self-learning history arrays to keep UI dropdown fetch lightweight
     const sellers = await Seller.find(
       {},
       { aliasMeta: 0, negativeKeywords: 0, deductionProfile: 0, clusterProfile: 0 }
-    ).sort({ createdAt: -1 }).lean(); 
+    ).sort({ createdAt: -1 }).lean();
     
     // Always return an array, even if empty, to prevent frontend .map() crashes
     return NextResponse.json(sellers || [], { status: 200 });
