@@ -6,8 +6,9 @@ import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import BlockGuard from "@/components/BlockGuard";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { FiExternalLink, FiTruck, FiRotateCcw, FiEdit, FiRefreshCcw, FiCheckCircle, FiPlus, FiDownload, FiTrash2, FiX, FiArrowLeft, FiSend, FiChevronDown } from "react-icons/fi";
+import { FiExternalLink, FiTruck, FiRotateCcw, FiEdit, FiRefreshCcw, FiCheckCircle, FiPlus, FiDownload, FiTrash2, FiX, FiArrowLeft, FiSend, FiChevronDown, FiSearch } from "react-icons/fi";
 import { LuRotateCcw, LuRefreshCw } from "react-icons/lu";
+import { allocateAdvanceQty } from "@/lib/advanceMerge";
 import { DEFAULT_LABEL_SETTINGS, loadLabelSettings, saveLabelSettings, printLabels, type LabelSettings } from "@/lib/printLabels";
 import { enqueueWa, pingWaExtension, WA_EXTENSION_MISSING_MSG, type WaItem } from "@/lib/waExtension";
 // jspdf, jspdf-autotable and xlsx are all heavy (500KB+) and only ever needed
@@ -179,6 +180,14 @@ export default function OrdersListPage() {
   const [advanceMatchGroups, setAdvanceMatchGroups] = useState<any[] | null>(null);
   const [checkingAdvanceMatch, setCheckingAdvanceMatch] = useState(false);
   const [mergingPairKey, setMergingPairKey] = useState<string | null>(null);
+  // Modal state: chosen institute (searchable dropdown), optional item filter,
+  // per item card the chosen official order and the un-ticked advances.
+  const [advInstitute, setAdvInstitute] = useState("");
+  const [advInstituteOpen, setAdvInstituteOpen] = useState(false);
+  const [advInstituteSearch, setAdvInstituteSearch] = useState("");
+  const [advItemSearch, setAdvItemSearch] = useState("");
+  const [advOfficialSel, setAdvOfficialSel] = useState<Record<string, string>>({});
+  const [advUnticked, setAdvUnticked] = useState<Record<string, boolean>>({});
 
   interface StockItem {
     _id: string;
@@ -1083,17 +1092,25 @@ const shippingLock = useRef(false);
   };
 
   // Fired only by the explicit "Check Advance Matches" button click - never
-  // automatically. Runs one bulk search across every un-merged Advance entry
-  // and groups whatever it finds by institute name, for a single suggestion
-  // pass instead of a check per order row.
+  // automatically. One bulk search returns, per institute, an item card for
+  // every item that has pending DELIVERY Advance entries AND eligible
+  // official orders (TO CHECK / FULFILLED, not merged yet).
   const handleCheckAdvanceMatches = async () => {
     setShowAdvanceMatchModal(true);
     setAdvanceMatchGroups(null);
+    setAdvInstitute("");
+    setAdvInstituteSearch("");
+    setAdvInstituteOpen(false);
+    setAdvItemSearch("");
+    setAdvOfficialSel({});
+    setAdvUnticked({});
     setCheckingAdvanceMatch(true);
     try {
       const res = await fetch(`/api/seller-orders/advance-matches`);
       const data = await res.json();
-      setAdvanceMatchGroups(Array.isArray(data) ? data : []);
+      const groups = Array.isArray(data) ? data : [];
+      setAdvanceMatchGroups(groups);
+      setAdvInstitute(groups[0]?.instituteName || "");
     } catch (error) {
       alert("Failed to check advance matches");
       setShowAdvanceMatchModal(false);
@@ -1102,16 +1119,41 @@ const shippingLock = useRef(false);
     }
   };
 
-  const handleMergeAdvancePair = async (advanceOrderId: string, newOrderId: string) => {
-    if (!window.confirm("Merge this advance shipment into this order? The advance entry will be removed and its shipment details combined into this order.")) return;
+  const closeAdvanceMatchModal = () => {
+    setShowAdvanceMatchModal(false);
+    setAdvanceMatchGroups(null);
+    setAdvInstituteOpen(false);
+  };
 
-    const pairKey = `${advanceOrderId}_${newOrderId}`;
-    setMergingPairKey(pairKey);
+  // Chosen official order of a card: explicit pick, else the only one there is.
+  const advOfficialFor = (card: any) =>
+    advOfficialSel[card.key] || (card.officials.length === 1 ? String(card.officials[0]._id) : "");
+  const advTickedFor = (card: any) =>
+    card.advances.filter((a: any) => !advUnticked[`${card.key}|${a._id}`]);
+
+  const handleMergeAdvanceCard = async (card: any) => {
+    const officialId = advOfficialFor(card);
+    const official = card.officials.find((o: any) => String(o._id) === officialId);
+    const ticked = advTickedFor(card);
+    if (!official) { alert("Select an official order first"); return; }
+    if (ticked.length === 0) { alert("Tick at least one advance order"); return; }
+
+    const alloc = allocateAdvanceQty(official.reQty, ticked);
+    const used = alloc.filter(x => x.use > 0);
+    const lines = used.map(x => `• ${x.orderNo}: ${x.use} ${card.unit}${x.left > 0 ? ` (${x.left} stays pending)` : " (fully merged, entry removed)"}`);
+    const skipped = alloc.filter(x => x.use === 0).map(x => x.orderNo);
+    if (!window.confirm(
+      `Merge into ${official.orderNo} (${official.reQty} ${card.unit})?\n\n${lines.join("\n")}` +
+      (skipped.length ? `\n\nNot needed, stay pending: ${skipped.join(", ")}` : "") +
+      (official.status === "TO CHECK" ? `\n\n${official.orderNo} will be marked DELIVERY.` : "")
+    )) return;
+
+    setMergingPairKey(card.key);
     try {
       const res = await fetch("/api/seller-orders/merge", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ advanceOrderId, newOrderId }),
+        body: JSON.stringify({ newOrderId: officialId, advanceOrderIds: ticked.map((a: any) => String(a._id)) }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -1119,21 +1161,40 @@ const shippingLock = useRef(false);
         return;
       }
 
+      const deleted = new Set<string>(data.deletedIds || []);
+      const updated = new Map<string, any>((data.updatedAdvances || []).map((u: any) => [String(u._id), u]));
       setOrders(prev => prev
-        .filter(o => o._id !== advanceOrderId)
-        .map(o => o._id === newOrderId ? { ...o, ...data.order } : o)
+        .filter(o => !deleted.has(String(o._id)))
+        .map(o => {
+          const id = String(o._id);
+          if (id === officialId) return { ...o, ...data.order, _id: o._id };
+          const u = updated.get(id);
+          return u ? { ...o, reQty: u.reQty, totalAmount: u.totalAmount, remark: u.remark } : o;
+        })
       );
-      // Drop every remaining suggested pair involving either order - the
-      // advance entry is gone, and the surviving order is no longer "un-merged".
+
+      // The official order is merged now (never offered again); fully used
+      // advances are gone, a partly used one keeps its remaining qty.
       setAdvanceMatchGroups(prev => {
         if (!prev) return prev;
-        return prev
-          .map(group => ({
-            ...group,
-            pairs: group.pairs.filter((p: any) => p.advanceOrder._id !== advanceOrderId && p.regularOrder._id !== newOrderId),
-          }))
-          .filter(group => group.pairs.length > 0);
+        const next = prev
+          .map(group => {
+            const items = group.items
+              .map((c: any) => c.key !== card.key ? c : {
+                ...c,
+                officials: c.officials.filter((o: any) => String(o._id) !== officialId),
+                advances: c.advances
+                  .filter((a: any) => !deleted.has(String(a._id)))
+                  .map((a: any) => updated.has(String(a._id)) ? { ...a, reQty: updated.get(String(a._id)).reQty } : a),
+              })
+              .filter((c: any) => c.officials.length > 0 && c.advances.length > 0);
+            return { ...group, items, advanceCount: items.reduce((s: number, c: any) => s + c.advances.length, 0) };
+          })
+          .filter(group => group.items.length > 0);
+        if (!next.some(g => g.instituteName === advInstitute)) setAdvInstitute(next[0]?.instituteName || "");
+        return next;
       });
+      setAdvOfficialSel(prev => { const n = { ...prev }; delete n[card.key]; return n; });
     } catch (error) {
       alert("Failed to merge orders");
     } finally {
@@ -2764,83 +2825,220 @@ const shippingLock = useRef(false);
         </div>
       )}
 
-      {showAdvanceMatchModal && (
+      {showAdvanceMatchModal && (() => {
+        const groups: any[] = advanceMatchGroups || [];
+        const group = groups.find(g => g.instituteName === advInstitute) || null;
+        const instQ = advInstituteSearch.trim().toLowerCase();
+        const instituteOptions = instQ ? groups.filter(g => g.instituteName.toLowerCase().includes(instQ)) : groups;
+        const itemQ = advItemSearch.trim().toLowerCase();
+        const cards: any[] = group ? (itemQ ? group.items.filter((c: any) => String(c.itemName).toLowerCase().includes(itemQ)) : group.items) : [];
+        const fmtDate = formatContractDate;
+        return (
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[1000] flex items-center justify-center p-4">
-          <div className="bg-white w-full max-w-2xl max-h-[85vh] overflow-y-auto rounded-[2.5rem] p-8 shadow-2xl border border-amber-100 relative">
-            <button
-              onClick={() => { setShowAdvanceMatchModal(false); setAdvanceMatchGroups(null); }}
-              className="absolute right-6 top-6 text-slate-400 hover:text-slate-600 transition-colors"
-            >
-              <FiX size={20} />
-            </button>
-            <div className="flex items-center gap-3 mb-6">
-              <div className="p-3 bg-amber-500 text-white rounded-2xl"><FiTruck size={24} /></div>
-              <div>
-                <h2 className="text-xl font-black uppercase tracking-tight text-slate-800">Advance Matches</h2>
-                <p className="text-[10px] font-bold text-slate-400 uppercase">Grouped by Institute</p>
+          <div className="bg-white w-[95vw] max-w-6xl max-h-[90vh] flex flex-col overflow-hidden rounded-[2rem] shadow-2xl border border-amber-100">
+            {/* Fixed header: title, close, institute dropdown, item search */}
+            <div className="shrink-0 px-8 pt-6 pb-4 border-b border-amber-100 bg-white relative z-10">
+              <button
+                onClick={closeAdvanceMatchModal}
+                className="absolute right-6 top-6 text-slate-400 hover:text-slate-600 transition-colors"
+              >
+                <FiX size={20} />
+              </button>
+              <div className="flex items-center gap-3 mb-4">
+                <div className="p-3 bg-amber-500 text-white rounded-2xl"><FiTruck size={24} /></div>
+                <div>
+                  <h2 className="text-xl font-black uppercase tracking-tight text-slate-800">Advance Matches</h2>
+                  <p className="text-[10px] font-bold text-slate-400 uppercase">Delivered advance vs To Check / Fulfilled official orders</p>
+                </div>
               </div>
-            </div>
 
-            {checkingAdvanceMatch ? (
-              <p className="text-center text-slate-400 font-bold text-sm py-6">Checking...</p>
-            ) : advanceMatchGroups && advanceMatchGroups.length > 0 ? (
-              <div className="space-y-6">
-                {advanceMatchGroups.map((group) => (
-                  <div key={group.instituteName}>
-                    <h3 className="text-xs font-black text-slate-700 uppercase tracking-wide mb-2">{group.instituteName}</h3>
-                    <div className="space-y-3">
-                      {group.pairs.map((pair: any) => {
-                        const pairKey = `${pair.advanceOrder._id}_${pair.regularOrder._id}`;
-                        const qtyMatches = Number(pair.advanceOrder.reQty) === Number(pair.regularOrder.reQty);
-                        const fmtDate = formatContractDate;
-                        return (
-                          <div key={pairKey} className="bg-amber-50 border border-amber-200 rounded-2xl p-4">
-                            <div className="flex items-center justify-between gap-2 mb-3">
-                              <p className="font-black text-slate-800 text-sm">{pair.advanceOrder.itemName}</p>
-                              {qtyMatches && (
-                                <span className="shrink-0 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 text-[9px] font-black uppercase">Qty Matches</span>
-                              )}
-                            </div>
-                            <div className="grid grid-cols-2 gap-3">
-                              <div className="bg-white/70 rounded-xl p-3">
-                                <p className="text-[9px] font-black text-amber-600 uppercase mb-1">Advance — {pair.advanceOrder.orderNo}</p>
-                                <p className="text-[10px] font-bold text-slate-600">Qty: {pair.advanceOrder.reQty} {pair.advanceOrder.unit}</p>
-                                <p className="text-[10px] font-bold text-slate-600">Sent: {fmtDate(pair.advanceOrder.deliveryDate)}</p>
-                              </div>
-                              <div className="bg-white/70 rounded-xl p-3">
-                                <p className="text-[9px] font-black text-blue-600 uppercase mb-1">Official — {pair.regularOrder.orderNo} ({pair.regularOrder.firmCode})</p>
-                                <p className="text-[10px] font-bold text-slate-600">Qty: {pair.regularOrder.reQty} {pair.regularOrder.unit}</p>
-                                <p className="text-[10px] font-bold text-slate-600 truncate" title={pair.regularOrder.contractNo || "N/A"}>
-                                  Contract: {pair.regularOrder.contractNo || "N/A"}
-                                </p>
-                                <p className="text-[10px] font-bold text-slate-600">
-                                  Contract Date: {fmtDate(pair.regularOrder.contractDate)}
-                                </p>
-                                <p className="text-[10px] font-bold text-slate-600">
-                                  Order Placed: {fmtDate(pair.regularOrder.createdAt)}
-                                </p>
-                              </div>
-                            </div>
-                            <button
-                              disabled={mergingPairKey === pairKey}
-                              onClick={() => handleMergeAdvancePair(pair.advanceOrder._id, pair.regularOrder._id)}
-                              className="w-full mt-3 px-4 py-2 bg-amber-500 text-white rounded-xl font-black uppercase text-[10px] hover:bg-amber-600 disabled:opacity-50 transition-all"
-                            >
-                              {mergingPairKey === pairKey ? "Merging..." : "Merge"}
-                            </button>
+              {!checkingAdvanceMatch && groups.length > 0 && (
+                <div className="flex flex-col md:flex-row gap-3">
+                  <div className="relative md:w-1/2">
+                    <p className="text-[9px] font-black text-slate-400 uppercase mb-1">Institute</p>
+                    <button
+                      type="button"
+                      onClick={() => { setAdvInstituteOpen(o => !o); setAdvInstituteSearch(""); }}
+                      className="w-full flex items-center justify-between gap-2 px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 text-left text-xs font-black text-slate-700 uppercase hover:border-amber-300"
+                    >
+                      <span className="truncate">{group ? `${group.instituteName} (${group.advanceCount})` : "Select institute"}</span>
+                      <FiChevronDown className="shrink-0" />
+                    </button>
+                    {advInstituteOpen && (
+                      <>
+                        <div className="fixed inset-0 z-10" onClick={() => setAdvInstituteOpen(false)} />
+                        <div className="absolute left-0 right-0 mt-1 z-20 bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden">
+                          <div className="p-2 border-b border-slate-100 flex items-center gap-2">
+                            <FiSearch className="text-slate-400 shrink-0" />
+                            <input
+                              autoFocus
+                              value={advInstituteSearch}
+                              onChange={e => setAdvInstituteSearch(e.target.value)}
+                              placeholder="Search institute..."
+                              className="w-full text-xs font-bold outline-none py-1"
+                            />
                           </div>
-                        );
-                      })}
+                          <div className="max-h-64 overflow-y-auto">
+                            {instituteOptions.length === 0 ? (
+                              <p className="px-4 py-3 text-[11px] font-bold text-slate-400">No institute found</p>
+                            ) : instituteOptions.map(g => (
+                              <button
+                                key={g.instituteName}
+                                type="button"
+                                onClick={() => { setAdvInstitute(g.instituteName); setAdvInstituteOpen(false); setAdvItemSearch(""); }}
+                                className={`w-full flex items-center justify-between gap-2 px-4 py-2 text-left text-[11px] font-black uppercase hover:bg-amber-50 ${g.instituteName === advInstitute ? "bg-amber-50 text-amber-700" : "text-slate-700"}`}
+                              >
+                                <span className="truncate">{g.instituteName}</span>
+                                <span className="shrink-0 px-2 py-0.5 rounded-full bg-amber-100 text-amber-700 text-[9px]">{g.advanceCount}</span>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      </>
+                    )}
+                  </div>
+                  <div className="md:w-1/2">
+                    <p className="text-[9px] font-black text-slate-400 uppercase mb-1">Item (optional)</p>
+                    <div className="flex items-center gap-2 px-4 py-2.5 rounded-xl border border-slate-200 bg-slate-50 focus-within:border-amber-300">
+                      <FiSearch className="text-slate-400 shrink-0" />
+                      <input
+                        value={advItemSearch}
+                        onChange={e => setAdvItemSearch(e.target.value)}
+                        placeholder="Search item..."
+                        className="w-full bg-transparent text-xs font-bold outline-none"
+                      />
+                      {advItemSearch && (
+                        <button type="button" onClick={() => setAdvItemSearch("")} className="text-slate-400 hover:text-slate-600"><FiX size={14} /></button>
+                      )}
                     </div>
                   </div>
-                ))}
-              </div>
-            ) : (
-              <p className="text-center text-slate-400 font-bold text-sm py-6">No matching advance order found</p>
-            )}
+                </div>
+              )}
+            </div>
+
+            {/* Scrolling body: one card per matched item */}
+            <div className="flex-1 overflow-y-auto px-8 py-5">
+              {checkingAdvanceMatch ? (
+                <p className="text-center text-slate-400 font-bold text-sm py-6">Checking...</p>
+              ) : groups.length === 0 ? (
+                <p className="text-center text-slate-400 font-bold text-sm py-6">No matching advance order found</p>
+              ) : cards.length === 0 ? (
+                <p className="text-center text-slate-400 font-bold text-sm py-6">No item matches this search</p>
+              ) : (
+                <div className="space-y-4">
+                  {cards.map((card: any) => {
+                    const officialId = advOfficialFor(card);
+                    const official = card.officials.find((o: any) => String(o._id) === officialId);
+                    const ticked = advTickedFor(card);
+                    const alloc = official ? allocateAdvanceQty(official.reQty, ticked) : [];
+                    const totalAdv = ticked.reduce((s: number, a: any) => s + (Number(a.reQty) || 0), 0);
+                    const usedCount = alloc.filter(x => x.use > 0).length;
+                    const remainder = alloc.find(x => x.use > 0 && x.left > 0);
+                    const notNeeded = alloc.filter(x => x.use === 0).map(x => x.orderNo);
+                    const merging = mergingPairKey === card.key;
+                    return (
+                      <div key={card.key} className="bg-amber-50 border border-amber-200 rounded-2xl p-5">
+                        <p className="font-black text-slate-800 text-sm mb-3">{card.itemName}</p>
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                          <div>
+                            <p className="text-[9px] font-black text-blue-600 uppercase mb-2">Official order (choose 1)</p>
+                            <div className="space-y-2">
+                              {card.officials.map((o: any) => {
+                                const id = String(o._id);
+                                const sel = id === officialId;
+                                return (
+                                  <label key={id} className={`flex gap-3 items-start bg-white/80 rounded-xl p-3 cursor-pointer border ${sel ? "border-blue-400 ring-1 ring-blue-200" : "border-transparent hover:border-blue-200"}`}>
+                                    <input
+                                      type="radio"
+                                      name={`adv-off-${card.key}`}
+                                      checked={sel}
+                                      onChange={() => setAdvOfficialSel(prev => ({ ...prev, [card.key]: id }))}
+                                      className="mt-0.5 accent-blue-600"
+                                    />
+                                    <div className="min-w-0 flex-1">
+                                      <div className="flex items-center justify-between gap-2">
+                                        <p className="text-[10px] font-black text-blue-600 uppercase">{o.orderNo} ({o.firmCode})</p>
+                                        <span className="shrink-0 px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[8px] font-black uppercase">{o.status}</span>
+                                      </div>
+                                      <p className="text-[10px] font-bold text-slate-600">Qty: {o.reQty} {o.unit}</p>
+                                      <p className="text-[10px] font-bold text-slate-600 truncate" title={o.contractNo || "N/A"}>Contract: {o.contractNo || "N/A"}</p>
+                                      <p className="text-[10px] font-bold text-slate-600">Contract Date: {fmtDate(o.contractDate)} · Placed: {fmtDate(o.createdAt)}</p>
+                                    </div>
+                                  </label>
+                                );
+                              })}
+                            </div>
+                          </div>
+                          <div>
+                            <p className="text-[9px] font-black text-amber-600 uppercase mb-2">Advance - delivered (oldest first)</p>
+                            <div className="space-y-2">
+                              {card.advances.map((a: any) => {
+                                const k = `${card.key}|${a._id}`;
+                                const on = !advUnticked[k];
+                                const al = alloc.find(x => x.id === String(a._id));
+                                return (
+                                  <label key={k} className={`flex gap-3 items-start bg-white/80 rounded-xl p-3 cursor-pointer border ${on ? "border-amber-300" : "border-transparent opacity-60"}`}>
+                                    <input
+                                      type="checkbox"
+                                      checked={on}
+                                      onChange={() => setAdvUnticked(prev => ({ ...prev, [k]: on }))}
+                                      className="mt-0.5 accent-amber-500"
+                                    />
+                                    <div className="min-w-0 flex-1">
+                                      <div className="flex items-center justify-between gap-2">
+                                        <p className="text-[10px] font-black text-amber-600 uppercase">{a.orderNo}</p>
+                                        {on && al && (
+                                          <span className={`shrink-0 px-2 py-0.5 rounded-full text-[8px] font-black uppercase ${al.use === 0 ? "bg-slate-100 text-slate-500" : al.left > 0 ? "bg-orange-100 text-orange-700" : "bg-emerald-100 text-emerald-700"}`}>
+                                            {al.use === 0 ? "Not needed" : al.left > 0 ? `Use ${al.use} · ${al.left} pending` : `Use ${al.use}`}
+                                          </span>
+                                        )}
+                                      </div>
+                                      <p className="text-[10px] font-bold text-slate-600">Qty: {a.reQty} {a.unit}</p>
+                                      <p className="text-[10px] font-bold text-slate-600">Sent: {fmtDate(a.deliveryDate)}</p>
+                                    </div>
+                                  </label>
+                                );
+                              })}
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="mt-4 px-4 py-2.5 rounded-xl bg-white/80 text-[11px] font-black text-slate-700">
+                          {!official ? (
+                            <span className="text-slate-400">Select an official order</span>
+                          ) : ticked.length === 0 ? (
+                            <span className="text-slate-400">Tick at least one advance order</span>
+                          ) : (
+                            <>
+                              Advance {totalAdv} · Official {official.reQty} {card.unit}
+                              {remainder
+                                ? <span className="text-orange-600"> → {remainder.left} {card.unit} stays pending in {remainder.orderNo}</span>
+                                : totalAdv < Number(official.reQty)
+                                  ? <span className="text-blue-600"> → all ticked advance merged ({Number(official.reQty) - totalAdv} {card.unit} less than official)</span>
+                                  : <span className="text-emerald-600"> → exact match</span>}
+                              {notNeeded.length > 0 && <span className="text-slate-500"> · not needed: {notNeeded.join(", ")}</span>}
+                              {official.status === "TO CHECK" && <span className="text-slate-500"> · {official.orderNo} → DELIVERY</span>}
+                            </>
+                          )}
+                        </div>
+
+                        <button
+                          disabled={merging || !official || usedCount === 0}
+                          onClick={() => handleMergeAdvanceCard(card)}
+                          className="w-full mt-3 px-4 py-2.5 bg-amber-500 text-white rounded-xl font-black uppercase text-[10px] hover:bg-amber-600 disabled:opacity-50 transition-all"
+                        >
+                          {merging ? "Merging..." : official && usedCount > 0 ? `Merge ${usedCount} Advance → ${official.orderNo}` : "Merge"}
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {showLabelModal && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center bg-slate-900/60 p-4">

@@ -100,8 +100,11 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
       }
       update.status = body.status;
 
-      if (body.status === "sent" && !entry.courierSentDate && update.courierSentDate === undefined) {
-        update.courierSentDate = new Date();
+      // A sent DD always carries a courier date - an empty/invalid date from
+      // the form used to be saved as null, leaving "SENT" rows with no date.
+      if (body.status === "sent") {
+        const d = update.courierSentDate;
+        if (!d || isNaN(new Date(d).getTime())) update.courierSentDate = entry.courierSentDate || new Date();
       }
       if (body.status === "returned_cancelled") {
         update.returnedDate = body.returnedDate ? new Date(body.returnedDate) : new Date();

@@ -2,7 +2,14 @@ import { NextResponse } from "next/server";
 import clientPromise from "@/lib/mongodb";
 import { ObjectId } from "mongodb";
 
-const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const CHUNK_SIZE = 200;
+const CHUNK_CONCURRENCY = 12;
+const STOCK_PROJECTION = {
+  sku: 1, itemName: 1, category: 1, location: 1, reQty: 1, quantity: 1, unit: 1, hidden: 1, rate: 1,
+  variantGroup: 1, variantLabel: 1, hsnSac: 1, gstPercent: 1, hsnGstConfirmed: 1,
+};
+
+const escapeRegex =(s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 // Optional narrowing params (no params = full list, unchanged for every
 // existing caller):
@@ -32,10 +39,31 @@ export async function GET(req: Request) {
       limit = Number.isFinite(limitParam) && limitParam > 0 ? Math.min(limitParam, 100) : 20;
     }
 
-    // Fetch stock items (excluding bulky history array for UI performance)
-    const cursor = db.collection("stock").find(filter, { projection: { history: 0 } }).sort(limit ? { itemName: 1 } : { _id: -1 });
-    if (limit) cursor.limit(limit);
-    const stockItems = await cursor.toArray();
+    // Only the fields formatted below are read. Atlas throttles each single
+    // query's throughput, so the full list (~3k items, one query took 8+ s) is
+    // read as parallel _id-sorted skip/limit chunks instead (~1 s).
+    const col = db.collection("stock");
+    let stockItems: any[];
+    if (limit) {
+      stockItems = await col.find(filter, { projection: STOCK_PROJECTION }).sort({ itemName: 1 }).limit(limit).toArray();
+    } else {
+      const total = await col.countDocuments(filter);
+      const skips: number[] = [];
+      for (let s = 0; s < total; s += CHUNK_SIZE) skips.push(s);
+      const chunks: any[][] = new Array(skips.length);
+      let next = 0;
+      const worker = async () => {
+        while (next < skips.length) {
+          const i = next++;
+          chunks[i] = await col.find(filter, { projection: STOCK_PROJECTION })
+            .sort({ _id: -1 }).skip(skips[i]).limit(CHUNK_SIZE).toArray();
+        }
+      };
+      await Promise.all(Array.from({ length: Math.min(CHUNK_CONCURRENCY, skips.length) }, worker));
+      // De-dupe in case an insert between chunk reads shifted a boundary.
+      const seen = new Set<string>();
+      stockItems = chunks.flat().filter(d => { const k = String(d._id); if (seen.has(k)) return false; seen.add(k); return true; });
+    }
 
     // Format data for the frontend
     const formattedStock = stockItems.map((item) => {

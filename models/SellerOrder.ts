@@ -73,6 +73,19 @@ const SellerOrderSchema = new Schema({
   isAdvance: { type: Boolean, default: false },
   merged: { type: Boolean, default: false },
   mergedFromOrderId: { type: Schema.Types.ObjectId, ref: "SellerOrder", default: null },
+  // Every Advance entry this official order absorbed and how much qty each
+  // gave (one official order can take several Advances; a partly-used
+  // Advance keeps its remaining qty as a pending Advance).
+  advanceMerges: {
+    type: [{
+      _id: false,
+      orderId: { type: Schema.Types.ObjectId, ref: "SellerOrder" },
+      orderNo: { type: String, default: "" },
+      qty: { type: Number, default: 0 },
+      mergedAt: { type: Date, default: Date.now },
+    }],
+    default: undefined,
+  },
   // Multi-item Seller Order Entry: one contract entered with several
   // different items at once (see app/api/seller-orders/bulk) still saves as
   // one SellerOrder doc per item - schema stays 1 order = 1 item, this is

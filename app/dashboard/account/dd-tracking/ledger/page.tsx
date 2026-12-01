@@ -1,7 +1,7 @@
 "use client";
 import { useState, useEffect, useCallback, useRef } from "react";
 import Link from "next/link";
-import { FiArrowLeft, FiTruck, FiCornerUpLeft, FiX, FiFilter, FiEdit3, FiUpload, FiSave, FiLoader, FiCheckCircle, FiDownload } from "react-icons/fi";
+import { FiArrowLeft, FiTruck, FiCornerUpLeft, FiX, FiFilter, FiEdit3, FiUpload, FiSave, FiLoader, FiCheckCircle, FiDownload, FiSearch } from "react-icons/fi";
 import BlockGuard from "@/components/BlockGuard";
 
 interface DDEntry {
@@ -67,6 +67,7 @@ const emptyEntryForm = {
   issuanceCharge: "",
   notes: "",
   scannedDocumentUrl: "",
+  courierSentDate: "",
 };
 
 export default function DDLedgerPage() {
@@ -93,8 +94,9 @@ export default function DDLedgerPage() {
   const [submitting, setSubmitting] = useState(false);
   const [entryError, setEntryError] = useState("");
 
-  const load = useCallback(() => {
-    setLoading(true);
+  // quiet = refresh without swapping the table for the spinner.
+  const load = useCallback((quiet?: boolean) => {
+    if (quiet !== true) setLoading(true);
     const params = new URLSearchParams();
     if (firmFilter) params.set("firmCode", firmFilter);
     if (statusFilter) params.set("status", statusFilter);
@@ -104,6 +106,10 @@ export default function DDLedgerPage() {
       .then((d) => setEntries(Array.isArray(d) ? d : []))
       .finally(() => setLoading(false));
   }, [firmFilter, statusFilter, tenderFilter]);
+
+  const [tenderRefSearch, setTenderRefSearch] = useState("");
+  const tenderQ = tenderRefSearch.trim().toLowerCase();
+  const visibleEntries = tenderQ ? entries.filter((e) => (e.tenderReference || "").toLowerCase().includes(tenderQ)) : entries;
 
   useEffect(() => {
     load();
@@ -120,7 +126,7 @@ export default function DDLedgerPage() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ tenderStatus }),
     });
-    load();
+    load(true);
   };
 
   const openModal = (kind: ModalKind, entry: DDEntry) => {
@@ -138,6 +144,10 @@ export default function DDLedgerPage() {
     if (!modal.entry || !modal.kind) return;
     const body: Record<string, any> = { status: modal.kind };
     if (modal.kind === "sent") {
+      if (!modalForm.courierSentDate) {
+        alert("Courier Sent Date is required");
+        return;
+      }
       body.courierSentDate = modalForm.courierSentDate;
       body.courierTrackingNumber = modalForm.courierTrackingNumber;
     }
@@ -155,8 +165,12 @@ export default function DDLedgerPage() {
       alert(data.error || "Update failed");
       return;
     }
+    // Update the row in place right away (status badge + action buttons
+    // switch immediately), then refresh the list quietly in the background.
+    const id = modal.entry._id;
+    setEntries((prev) => prev.map((x) => (x._id === id ? { ...x, status: data.status, courierSentDate: data.courierSentDate, courierTrackingNumber: data.courierTrackingNumber } : x)));
     setModal({ kind: null, entry: null });
-    load();
+    load(true);
   };
 
   const openCreateEntry = () => {
@@ -182,6 +196,7 @@ export default function DDLedgerPage() {
       issuanceCharge: entry.issuanceCharge ? String(entry.issuanceCharge) : "",
       notes: entry.notes || "",
       scannedDocumentUrl: entry.scannedDocumentUrl || "",
+      courierSentDate: entry.courierSentDate ? new Date(entry.courierSentDate).toLocaleDateString("en-CA") : "",
     });
     setPreviewUrl(null);
     setScanError("");
@@ -238,6 +253,11 @@ export default function DDLedgerPage() {
       setEntryError("DD Number, DD Date, Amount, Payee Name, Firm Bank Account and Tender Reference are required.");
       return;
     }
+    const sentAlready = !!editingEntry && editingEntry.status !== "issued";
+    if (sentAlready && !entryForm.courierSentDate) {
+      setEntryError("Courier Sent Date is required for a sent DD.");
+      return;
+    }
     setSubmitting(true);
     setEntryError("");
     try {
@@ -247,8 +267,11 @@ export default function DDLedgerPage() {
         createdBy = u.username || "";
       } catch {}
 
+      const { courierSentDate, ...formFields } = entryForm;
       const payload = {
-        ...entryForm,
+        ...formFields,
+        // Courier date is only editable once the DD has been sent.
+        ...(sentAlready ? { courierSentDate } : {}),
         amount: Number(entryForm.amount),
         issuanceCharge: entryForm.issuanceCharge ? Number(entryForm.issuanceCharge) : 0,
         seller: entryForm.seller || null,
@@ -280,14 +303,14 @@ export default function DDLedgerPage() {
   return (
     <BlockGuard permission="accountStatements">
       <div className="p-4 md:p-8 bg-slate-50 min-h-screen">
-        <div className="max-w-7xl mx-auto flex flex-col gap-6">
+        <div className="max-w-[1600px] mx-auto flex flex-col gap-6">
           <div className="flex items-center justify-between flex-wrap gap-3">
             <div>
               <Link href="/dashboard/account/dd-tracking" className="flex items-center gap-2 text-slate-500 hover:text-blue-600 text-xs mb-2 transition-colors w-fit">
                 <FiArrowLeft /> Back to DD Tracking
               </Link>
               <h1 className="text-xl font-black uppercase tracking-tight text-slate-900">DD Ledger</h1>
-              <p className="text-slate-500 text-[10px] uppercase font-bold tracking-widest mt-0.5">{entries.length} entries</p>
+              <p className="text-slate-500 text-[10px] uppercase font-bold tracking-widest mt-0.5">{tenderQ ? `${visibleEntries.length} of ${entries.length}` : entries.length} entries</p>
             </div>
             <button
               onClick={openCreateEntry}
@@ -317,43 +340,62 @@ export default function DDLedgerPage() {
                 <option key={s} value={s}>{s}</option>
               ))}
             </select>
+            <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl py-2 px-3 focus-within:border-blue-500 w-full sm:w-72 sm:ml-auto">
+              <FiSearch className="text-slate-400 shrink-0" size={13} />
+              <input
+                value={tenderRefSearch}
+                onChange={(e) => setTenderRefSearch(e.target.value)}
+                placeholder="Search Tender Ref..."
+                className="w-full bg-transparent text-[11px] font-bold text-slate-700 outline-none"
+              />
+              {tenderRefSearch && (
+                <button onClick={() => setTenderRefSearch("")} className="text-slate-400 hover:text-slate-700"><FiX size={12} /></button>
+              )}
+            </div>
           </div>
 
           <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
             {loading ? (
               <div className="flex justify-center py-10"><div className="animate-spin rounded-full h-5 w-5 border-t-2 border-blue-500"></div></div>
-            ) : entries.length === 0 ? (
+            ) : visibleEntries.length === 0 ? (
               <p className="text-xs text-slate-400 uppercase font-bold tracking-widest text-center py-10">No DD entries found</p>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs border-collapse">
                   <thead>
                     <tr className="bg-slate-50 text-slate-500 font-bold uppercase tracking-wider border-b border-slate-200">
-                      <th className="py-2.5 px-3">DD No.</th>
-                      <th className="py-2.5 px-3">Firm</th>
-                      <th className="py-2.5 px-3">Institute</th>
-                      <th className="py-2.5 px-3">Payee</th>
-                      <th className="py-2.5 px-3 text-right">Amount</th>
-                      <th className="py-2.5 px-3">DD Date</th>
-                      <th className="py-2.5 px-3">Courier Sent</th>
-                      <th className="py-2.5 px-3">Tender Ref</th>
-                      <th className="py-2.5 px-3">Tender Status</th>
-                      <th className="py-2.5 px-3">DD Status</th>
-                      <th className="py-2.5 px-3">Actions</th>
+                      <th className="py-2.5 px-2">DD No.</th>
+                      <th className="py-2.5 px-2">Firm</th>
+                      <th className="py-2.5 px-2">Institute</th>
+                      <th className="py-2.5 px-2">Payee</th>
+                      <th className="py-2.5 px-2 text-right">Amount</th>
+                      <th className="py-2.5 px-2 whitespace-nowrap">DD Date /<br />Courier Sent</th>
+                      <th className="py-2.5 px-2">Tender Ref</th>
+                      <th className="py-2.5 px-2">Tender Status</th>
+                      <th className="py-2.5 px-2">DD Status</th>
+                      <th className="py-2.5 px-2">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {entries.map((e) => (
+                    {visibleEntries.map((e) => (
                       <tr key={e._id} className="hover:bg-blue-50/40 transition-colors">
-                        <td className="py-2.5 px-3 font-black text-slate-800">{e.ddNumber}</td>
-                        <td className="py-2.5 px-3 font-bold text-slate-700">{e.firmBankAccount?.firmCode || "—"}</td>
-                        <td className="py-2.5 px-3 text-slate-600">{e.seller?.instituteName || "—"}</td>
-                        <td className="py-2.5 px-3 text-slate-600">{e.payeeName}</td>
-                        <td className="py-2.5 px-3 text-right font-mono font-bold text-slate-800">₹{fmtMoney(e.amount)}</td>
-                        <td className="py-2.5 px-3 text-slate-500">{fmtDate(e.ddDate)}</td>
-                        <td className="py-2.5 px-3 text-slate-500">{fmtDate(e.courierSentDate)}</td>
-                        <td className="py-2.5 px-3 text-slate-600">{e.tenderReference}</td>
-                        <td className="py-2.5 px-3">
+                        <td className="py-2.5 px-2 font-black text-slate-800">{e.ddNumber}</td>
+                        <td className="py-2.5 px-2 font-bold text-slate-700">{e.firmBankAccount?.firmCode || "—"}</td>
+                        <td className="py-2.5 px-2 text-slate-600">
+                          <div className="max-w-[140px] truncate cursor-default" title={e.seller?.instituteName || ""}>{e.seller?.instituteName || "—"}</div>
+                        </td>
+                        <td className="py-2.5 px-2 text-slate-600">
+                          <div className="max-w-[130px] truncate cursor-default" title={e.payeeName}>{e.payeeName}</div>
+                        </td>
+                        <td className="py-2.5 px-2 text-right font-mono font-bold text-slate-800">₹{fmtMoney(e.amount)}</td>
+                        <td className="py-2.5 px-2 whitespace-nowrap">
+                          <div className="text-slate-600" title="DD Date">{fmtDate(e.ddDate)}</div>
+                          <div className={`text-[10px] font-bold ${e.courierSentDate ? "text-blue-600" : "text-slate-300"}`} title="Courier Sent Date">
+                            {e.courierSentDate ? `Sent: ${fmtDate(e.courierSentDate)}` : "Not sent"}
+                          </div>
+                        </td>
+                        <td className="py-2.5 px-2 text-slate-600 whitespace-nowrap">{e.tenderReference}</td>
+                        <td className="py-2.5 px-2">
                           <select
                             value={e.tenderStatus}
                             onChange={(ev) => updateTenderStatus(e, ev.target.value)}
@@ -364,13 +406,13 @@ export default function DDLedgerPage() {
                             ))}
                           </select>
                         </td>
-                        <td className="py-2.5 px-3">
+                        <td className="py-2.5 px-2">
                           <span className={`inline-block border text-[9px] font-black uppercase px-2 py-0.5 rounded-full ${STATUS_COLOR[e.status]}`}>
                             {STATUS_LABEL[e.status]}
                           </span>
                         </td>
-                        <td className="py-2.5 px-3">
-                          <div className="flex items-center gap-1.5">
+                        <td className="py-2.5 px-2">
+                          <div className="flex items-center gap-1 whitespace-nowrap">
                             <button onClick={() => openEditEntry(e)} title="Edit DD entry" className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 border border-slate-200">
                               <FiEdit3 size={12} />
                             </button>
@@ -391,8 +433,8 @@ export default function DDLedgerPage() {
                             )}
                             {e.status === "sent" && (
                               <>
-                                <button onClick={() => openModal("pending_return", e)} className="p-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 text-[10px] font-black uppercase px-2">
-                                  Pending Return
+                                <button onClick={() => openModal("pending_return", e)} title="Mark Pending Return" className="p-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 text-[10px] font-black uppercase px-2">
+                                  Pending
                                 </button>
                                 <button onClick={() => openModal("returned_cancelled", e)} className="flex items-center gap-1 p-1.5 rounded-lg bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 text-[10px] font-black uppercase px-2">
                                   <FiCornerUpLeft size={11} /> Returned
@@ -570,6 +612,11 @@ export default function DDLedgerPage() {
               <Field label="Tender Reference (Bid No.) *">
                 <input value={entryForm.tenderReference} onChange={(e) => setEntryForm({ ...entryForm, tenderReference: e.target.value })} className={inputCls} />
               </Field>
+              {editingEntry && editingEntry.status !== "issued" && (
+                <Field label="Courier Sent Date *">
+                  <input type="date" value={entryForm.courierSentDate} onChange={(e) => setEntryForm({ ...entryForm, courierSentDate: e.target.value })} className={inputCls} />
+                </Field>
+              )}
               <Field label="Issuance Charge (bank fee)">
                 <input type="number" value={entryForm.issuanceCharge} onChange={(e) => setEntryForm({ ...entryForm, issuanceCharge: e.target.value })} className={inputCls} />
               </Field>
