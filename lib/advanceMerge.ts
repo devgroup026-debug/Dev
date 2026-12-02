@@ -19,20 +19,40 @@ export function normalizeInstitute(name: any): string {
 
 export type MergeAllocation = { id: string; orderNo: string; qty: number; use: number; left: number };
 
-// One official order absorbs several Advance entries, oldest first. Each
-// Advance gives min(its qty, what the official still needs); whatever is not
-// used stays pending on that Advance (so a surplus ends up on the latest
-// Advance that was touched, later ones are untouched).
-// `advances` must already be sorted oldest first.
+export type OfficialAllocation = {
+  id: string; orderNo: string; qty: number; got: number; short: number;
+  parts: { advanceId: string; qty: number }[];
+};
+
+// One or more official orders absorb one or more Advance entries, oldest first
+// on both sides: the oldest official is filled first, from the oldest Advance.
+// Whatever is not used stays pending on its Advance; an official that gets
+// nothing (got = 0) is left untouched.
+// Both lists must already be sorted oldest first.
 export function allocateAdvanceQty(
-  officialQty: number,
+  officials: { _id: any; orderNo?: string; reQty?: any }[],
   advances: { _id: any; orderNo?: string; reQty?: any }[],
-): MergeAllocation[] {
-  let need = Math.max(0, Number(officialQty) || 0);
-  return advances.map((a) => {
-    const qty = Math.max(0, Number(a.reQty) || 0);
-    const use = Math.min(qty, need);
-    need -= use;
-    return { id: String(a._id), orderNo: a.orderNo || "", qty, use, left: qty - use };
+): { advances: MergeAllocation[]; officials: OfficialAllocation[] } {
+  const toQty = (v: any) => Math.max(0, Number(v) || 0);
+  // Keep float noise (0.1 + 0.2) out of quantities like 1.5 MTR.
+  const r3 = (n: number) => Math.round(n * 1000) / 1000;
+  const adv: MergeAllocation[] = advances.map((a) => {
+    const qty = toQty(a.reQty);
+    return { id: String(a._id), orderNo: a.orderNo || "", qty, use: 0, left: qty };
   });
+  const off: OfficialAllocation[] = officials.map((o) => {
+    const qty = toQty(o.reQty);
+    const parts: { advanceId: string; qty: number }[] = [];
+    let need = qty;
+    for (const a of adv) {
+      const take = Math.min(a.left, need);
+      if (take <= 0) continue;
+      a.use = r3(a.use + take);
+      a.left = r3(a.left - take);
+      need = r3(need - take);
+      parts.push({ advanceId: a.id, qty: take });
+    }
+    return { id: String(o._id), orderNo: o.orderNo || "", qty, got: r3(qty - need), short: need, parts };
+  });
+  return { advances: adv, officials: off };
 }

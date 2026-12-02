@@ -167,6 +167,7 @@ export default function OrdersListPage() {
   const [bulkShipQtys, setBulkShipQtys] = useState<Record<string, number>>({});
   const [bulkError, setBulkError] = useState("");
   const [isBulkShipping, setIsBulkShipping] = useState(false);
+  const [isBulkStatusSaving, setIsBulkStatusSaving] = useState(false);
   const [bulkToCheckAction, setBulkToCheckAction] = useState<"DELIVERY" | null>(null);
 
   const [isShipping, setIsShipping] = useState(false);
@@ -181,12 +182,12 @@ export default function OrdersListPage() {
   const [checkingAdvanceMatch, setCheckingAdvanceMatch] = useState(false);
   const [mergingPairKey, setMergingPairKey] = useState<string | null>(null);
   // Modal state: chosen institute (searchable dropdown), optional item filter,
-  // per item card the chosen official order and the un-ticked advances.
+  // per item card the ticked official orders and the un-ticked advances.
   const [advInstitute, setAdvInstitute] = useState("");
   const [advInstituteOpen, setAdvInstituteOpen] = useState(false);
   const [advInstituteSearch, setAdvInstituteSearch] = useState("");
   const [advItemSearch, setAdvItemSearch] = useState("");
-  const [advOfficialSel, setAdvOfficialSel] = useState<Record<string, string>>({});
+  const [advOfficialSel, setAdvOfficialSel] = useState<Record<string, string[]>>({});
   const [advUnticked, setAdvUnticked] = useState<Record<string, boolean>>({});
 
   interface StockItem {
@@ -791,6 +792,62 @@ const shippingLock = useRef(false);
     }
   };
 
+  // Bulk version of the row's HISAB / CANCELL / FULFILLED choice on the
+  // TO CHECK tab - same request per order, whole order quantity moves.
+  const handleBulkStatusChange = async (newStatus: string) => {
+    if (!newStatus || isBulkShipping || isBulkStatusSaving) return;
+
+    const targets = selectedOrderIds.map(id => orders.find(o => o._id === id)).filter(Boolean) as any[];
+    if (targets.length === 0) return;
+    if (!window.confirm(`Change status of ${targets.length} order(s) to ${newStatus}?\n\nFull order quantity will move ("Qty to Ship Now" is not used).`)) return;
+
+    setIsBulkStatusSaving(true);
+    setBulkError("");
+    try {
+      const userName = JSON.parse(localStorage.getItem("oms_user") || "{}")?.username || "Unknown User";
+      const results = await Promise.all(targets.map(async (o) => {
+        try {
+          const res = await fetch(`/api/seller-orders/${o._id}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              status: newStatus,
+              activeTab: "TO CHECK",
+              itemName: o.itemName,
+              reQty: o.reQty,
+              userName,
+              sellerName: o.instituteName,
+            }),
+          });
+          if (res.ok) return { o, error: "" };
+          const data = await res.json().catch(() => ({}));
+          return { o, error: data.error || "Update failed" };
+        } catch {
+          return { o, error: "Network error" };
+        }
+      }));
+
+      const done = new Set<string>(results.filter(r => !r.error).map(r => String(r.o._id)));
+      const failed = results.filter(r => r.error);
+      setOrders(prev => prev.map(o => done.has(String(o._id)) ? { ...o, status: newStatus } : o));
+
+      if (failed.length > 0) {
+        // Failed ones stay selected so they can be retried.
+        setSelectedOrderIds(failed.map(r => r.o._id));
+        alert(`${done.size} changed to ${newStatus}, ${failed.length} failed:\n\n${failed.map(r => `${r.o.orderNo}: ${r.error}`).join("\n")}`);
+      } else {
+        alert(`All ${done.size} orders changed to ${newStatus}!`);
+        setShowBulkCheckModal(false);
+        setSelectedOrderIds([]);
+        setSelectMode(false);
+        setBulkShipQtys({});
+      }
+      fetchOrders();
+    } finally {
+      setIsBulkStatusSaving(false);
+    }
+  };
+
   const handleDeleteOrder = async (orderId: string, orderNo: string) => {
     if (!window.confirm(`Are you sure you want to DELETE order ${orderNo}?\nThis will remove the order and restore the stock reQty.`)) return;
 
@@ -1125,27 +1182,29 @@ const shippingLock = useRef(false);
     setAdvInstituteOpen(false);
   };
 
-  // Chosen official order of a card: explicit pick, else the only one there is.
-  const advOfficialFor = (card: any) =>
-    advOfficialSel[card.key] || (card.officials.length === 1 ? String(card.officials[0]._id) : "");
+  // Ticked official orders of a card: explicit ticks, else the only one there is.
+  const advOfficialsFor = (card: any): any[] => {
+    const ids = advOfficialSel[card.key] ?? (card.officials.length === 1 ? [String(card.officials[0]._id)] : []);
+    return card.officials.filter((o: any) => ids.includes(String(o._id)));
+  };
   const advTickedFor = (card: any) =>
     card.advances.filter((a: any) => !advUnticked[`${card.key}|${a._id}`]);
 
   const handleMergeAdvanceCard = async (card: any) => {
-    const officialId = advOfficialFor(card);
-    const official = card.officials.find((o: any) => String(o._id) === officialId);
+    const officials = advOfficialsFor(card);
     const ticked = advTickedFor(card);
-    if (!official) { alert("Select an official order first"); return; }
+    if (officials.length === 0) { alert("Tick at least one official order"); return; }
     if (ticked.length === 0) { alert("Tick at least one advance order"); return; }
 
-    const alloc = allocateAdvanceQty(official.reQty, ticked);
-    const used = alloc.filter(x => x.use > 0);
-    const lines = used.map(x => `• ${x.orderNo}: ${x.use} ${card.unit}${x.left > 0 ? ` (${x.left} stays pending)` : " (fully merged, entry removed)"}`);
-    const skipped = alloc.filter(x => x.use === 0).map(x => x.orderNo);
+    const alloc = allocateAdvanceQty(officials, ticked);
+    const officialLines = alloc.officials.map(x =>
+      `• ${x.orderNo}: ${x.got === 0 ? "gets nothing, not changed" : `${x.got} of ${x.qty} ${card.unit}`}`);
+    const advanceLines = alloc.advances.map(x =>
+      `• ${x.orderNo}: ${x.use === 0 ? "not needed, stays pending" : x.left > 0 ? `${x.use} used, ${x.left} ${card.unit} stays pending` : `${x.use} used (fully merged, entry removed)`}`);
+    const toDelivery = officials.filter((o: any, i: number) => o.status === "TO CHECK" && alloc.officials[i].got > 0).map((o: any) => o.orderNo);
     if (!window.confirm(
-      `Merge into ${official.orderNo} (${official.reQty} ${card.unit})?\n\n${lines.join("\n")}` +
-      (skipped.length ? `\n\nNot needed, stay pending: ${skipped.join(", ")}` : "") +
-      (official.status === "TO CHECK" ? `\n\n${official.orderNo} will be marked DELIVERY.` : "")
+      `Merge these orders?\n\nOFFICIAL\n${officialLines.join("\n")}\n\nADVANCE\n${advanceLines.join("\n")}` +
+      (toDelivery.length ? `\n\nWill be marked DELIVERY: ${toDelivery.join(", ")}` : "")
     )) return;
 
     setMergingPairKey(card.key);
@@ -1153,7 +1212,7 @@ const shippingLock = useRef(false);
       const res = await fetch("/api/seller-orders/merge", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ newOrderId: officialId, advanceOrderIds: ticked.map((a: any) => String(a._id)) }),
+        body: JSON.stringify({ newOrderIds: officials.map((o: any) => String(o._id)), advanceOrderIds: ticked.map((a: any) => String(a._id)) }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -1162,18 +1221,19 @@ const shippingLock = useRef(false);
       }
 
       const deleted = new Set<string>(data.deletedIds || []);
+      const merged = new Map<string, any>((data.orders || []).map((o: any) => [String(o._id), o]));
       const updated = new Map<string, any>((data.updatedAdvances || []).map((u: any) => [String(u._id), u]));
       setOrders(prev => prev
         .filter(o => !deleted.has(String(o._id)))
         .map(o => {
           const id = String(o._id);
-          if (id === officialId) return { ...o, ...data.order, _id: o._id };
+          if (merged.has(id)) return { ...o, ...merged.get(id), _id: o._id };
           const u = updated.get(id);
           return u ? { ...o, reQty: u.reQty, totalAmount: u.totalAmount, remark: u.remark } : o;
         })
       );
 
-      // The official order is merged now (never offered again); fully used
+      // Merged official orders are never offered again; fully used
       // advances are gone, a partly used one keeps its remaining qty.
       setAdvanceMatchGroups(prev => {
         if (!prev) return prev;
@@ -1182,7 +1242,7 @@ const shippingLock = useRef(false);
             const items = group.items
               .map((c: any) => c.key !== card.key ? c : {
                 ...c,
-                officials: c.officials.filter((o: any) => String(o._id) !== officialId),
+                officials: c.officials.filter((o: any) => !merged.has(String(o._id))),
                 advances: c.advances
                   .filter((a: any) => !deleted.has(String(a._id)))
                   .map((a: any) => updated.has(String(a._id)) ? { ...a, reQty: updated.get(String(a._id)).reQty } : a),
@@ -2751,14 +2811,14 @@ const shippingLock = useRef(false);
 
       {showBulkCheckModal && (
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[1000] flex items-center justify-center p-4">
-          <div className="bg-white w-full max-w-lg max-h-[85vh] overflow-y-auto rounded-[2.5rem] p-8 shadow-2xl border border-blue-100 relative">
+          <div className="bg-white w-full max-w-lg max-h-[85vh] flex flex-col overflow-hidden rounded-[2.5rem] shadow-2xl border border-blue-100 relative">
             <button
               onClick={() => setShowBulkCheckModal(false)}
-              className="absolute right-6 top-6 text-slate-400 hover:text-slate-600 transition-colors"
+              className="absolute right-6 top-6 z-10 text-slate-400 hover:text-slate-600 transition-colors"
             >
               <FiX size={20} />
             </button>
-            <div className="flex items-center gap-3 mb-6">
+            <div className="shrink-0 flex items-center gap-3 px-8 pt-8 pb-5">
               <div className="p-3 bg-blue-600 text-white rounded-2xl"><FiTruck size={24} /></div>
               <div>
                 <h2 className="text-xl font-black uppercase tracking-tight text-slate-800">Bulk Update</h2>
@@ -2766,7 +2826,7 @@ const shippingLock = useRef(false);
               </div>
             </div>
 
-            <div className="space-y-4 mb-4">
+            <div className="flex-1 min-h-0 overflow-y-auto space-y-4 px-8 pb-4">
               {selectedOrderIds.map(id => {
                 const o = orders.find(ord => ord._id === id);
                 if (!o) return null;
@@ -2797,22 +2857,31 @@ const shippingLock = useRef(false);
               })}
             </div>
 
+            <div className="shrink-0 px-8 pt-4 pb-8 border-t border-slate-100">
             {bulkError ? (
-              <p className="text-[10px] text-center text-red-500 mb-4 font-black uppercase italic animate-pulse">
+              <p className="text-[10px] text-center text-red-500 mb-3 font-black uppercase italic animate-pulse">
                 {bulkError}
               </p>
             ) : null}
 
-            <div className="flex gap-3 pt-2">
+            <div className="flex gap-3">
+              <div className="flex-1 relative">
+                <select
+                  value=""
+                  disabled={isBulkShipping || isBulkStatusSaving}
+                  onChange={(e) => e.target.value === "DELIVERY" ? handleBulkDirectDeliverClick() : handleBulkStatusChange(e.target.value)}
+                  className="w-full h-full p-4 pr-9 appearance-none bg-emerald-500 text-white rounded-2xl font-black uppercase text-[10px] text-center cursor-pointer outline-none hover:bg-emerald-600 transition-all disabled:opacity-50"
+                >
+                  <option value="" disabled hidden>{isBulkStatusSaving ? "Saving..." : "Direct Deliver"}</option>
+                  <option value="DELIVERY" className="bg-white text-slate-800">DIRECT DELIVER</option>
+                  <option value="HISAB" className="bg-white text-slate-800">HISAB</option>
+                  <option value="CANCELL ORDER" className="bg-white text-slate-800">CANCELL</option>
+                  <option value="FULFILLED" className="bg-white text-slate-800">FULFILLED</option>
+                </select>
+                <FiChevronDown size={14} className="absolute right-4 top-1/2 -translate-y-1/2 text-white pointer-events-none" />
+              </div>
               <button
-                type="button"
-                onClick={handleBulkDirectDeliverClick}
-                className="flex-1 p-4 bg-emerald-500 text-white rounded-2xl font-black uppercase text-[10px] hover:bg-emerald-600 active:scale-[0.98] transition-all"
-              >
-                Direct Deliver
-              </button>
-              <button
-                disabled={isBulkShipping}
+                disabled={isBulkShipping || isBulkStatusSaving}
                 onClick={submitBulkPartialShipment}
                 className={`flex-1 p-4 rounded-2xl font-black uppercase text-[10px] transition-all ${isBulkShipping
                   ? "bg-slate-300 text-slate-500 cursor-not-allowed animate-pulse"
@@ -2820,6 +2889,7 @@ const shippingLock = useRef(false);
                   }`}>
                 {isBulkShipping ? "Shipping..." : "Ship Partial"}
               </button>
+            </div>
             </div>
           </div>
         </div>
@@ -2927,38 +2997,53 @@ const shippingLock = useRef(false);
               ) : (
                 <div className="space-y-4">
                   {cards.map((card: any) => {
-                    const officialId = advOfficialFor(card);
-                    const official = card.officials.find((o: any) => String(o._id) === officialId);
+                    const officials = advOfficialsFor(card);
                     const ticked = advTickedFor(card);
-                    const alloc = official ? allocateAdvanceQty(official.reQty, ticked) : [];
-                    const totalAdv = ticked.reduce((s: number, a: any) => s + (Number(a.reQty) || 0), 0);
-                    const usedCount = alloc.filter(x => x.use > 0).length;
-                    const remainder = alloc.find(x => x.use > 0 && x.left > 0);
-                    const notNeeded = alloc.filter(x => x.use === 0).map(x => x.orderNo);
+                    const alloc = allocateAdvanceQty(officials, ticked);
+                    const sumQty = (list: any[]) => Math.round(list.reduce((s: number, x: any) => s + (Number(x.reQty) || 0), 0) * 1000) / 1000;
+                    const totalAdv = sumQty(ticked);
+                    const totalOff = sumQty(officials);
+                    const usedAdv = alloc.advances.filter(x => x.use > 0);
+                    const usedOff = alloc.officials.filter(x => x.got > 0);
+                    const leftover = usedAdv.filter(x => x.left > 0);
+                    const notNeeded = alloc.advances.filter(x => x.use === 0).map(x => x.orderNo);
+                    const shortOff = usedOff.filter(x => x.short > 0);
+                    const unchangedOff = alloc.officials.filter(x => x.got === 0).map(x => x.orderNo);
+                    const toDelivery = officials.filter((o: any, i: number) => o.status === "TO CHECK" && alloc.officials[i].got > 0).map((o: any) => o.orderNo);
                     const merging = mergingPairKey === card.key;
                     return (
                       <div key={card.key} className="bg-amber-50 border border-amber-200 rounded-2xl p-5">
                         <p className="font-black text-slate-800 text-sm mb-3">{card.itemName}</p>
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                           <div>
-                            <p className="text-[9px] font-black text-blue-600 uppercase mb-2">Official order (choose 1)</p>
+                            <p className="text-[9px] font-black text-blue-600 uppercase mb-2">Official order (tick 1 or more)</p>
                             <div className="space-y-2">
                               {card.officials.map((o: any) => {
                                 const id = String(o._id);
-                                const sel = id === officialId;
+                                const ol = alloc.officials.find(x => x.id === id);
+                                const sel = !!ol;
                                 return (
                                   <label key={id} className={`flex gap-3 items-start bg-white/80 rounded-xl p-3 cursor-pointer border ${sel ? "border-blue-400 ring-1 ring-blue-200" : "border-transparent hover:border-blue-200"}`}>
                                     <input
-                                      type="radio"
-                                      name={`adv-off-${card.key}`}
+                                      type="checkbox"
                                       checked={sel}
-                                      onChange={() => setAdvOfficialSel(prev => ({ ...prev, [card.key]: id }))}
+                                      onChange={() => setAdvOfficialSel(prev => {
+                                        const ids = officials.map((x: any) => String(x._id));
+                                        return { ...prev, [card.key]: sel ? ids.filter((x: string) => x !== id) : [...ids, id] };
+                                      })}
                                       className="mt-0.5 accent-blue-600"
                                     />
                                     <div className="min-w-0 flex-1">
                                       <div className="flex items-center justify-between gap-2">
                                         <p className="text-[10px] font-black text-blue-600 uppercase">{o.orderNo} ({o.firmCode})</p>
-                                        <span className="shrink-0 px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[8px] font-black uppercase">{o.status}</span>
+                                        <div className="shrink-0 flex items-center gap-1">
+                                          {ol && ticked.length > 0 && (
+                                            <span className={`px-2 py-0.5 rounded-full text-[8px] font-black uppercase ${ol.got === 0 ? "bg-slate-100 text-slate-500" : ol.short > 0 ? "bg-orange-100 text-orange-700" : "bg-emerald-100 text-emerald-700"}`}>
+                                              {ol.got === 0 ? "No change" : ol.short > 0 ? `Get ${ol.got} · ${ol.short} short` : `Get ${ol.got}`}
+                                            </span>
+                                          )}
+                                          <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 text-[8px] font-black uppercase">{o.status}</span>
+                                        </div>
                                       </div>
                                       <p className="text-[10px] font-bold text-slate-600">Qty: {o.reQty} {o.unit}</p>
                                       <p className="text-[10px] font-bold text-slate-600 truncate" title={o.contractNo || "N/A"}>Contract: {o.contractNo || "N/A"}</p>
@@ -2975,7 +3060,7 @@ const shippingLock = useRef(false);
                               {card.advances.map((a: any) => {
                                 const k = `${card.key}|${a._id}`;
                                 const on = !advUnticked[k];
-                                const al = alloc.find(x => x.id === String(a._id));
+                                const al = officials.length > 0 ? alloc.advances.find(x => x.id === String(a._id)) : undefined;
                                 return (
                                   <label key={k} className={`flex gap-3 items-start bg-white/80 rounded-xl p-3 cursor-pointer border ${on ? "border-amber-300" : "border-transparent opacity-60"}`}>
                                     <input
@@ -3004,30 +3089,29 @@ const shippingLock = useRef(false);
                         </div>
 
                         <div className="mt-4 px-4 py-2.5 rounded-xl bg-white/80 text-[11px] font-black text-slate-700">
-                          {!official ? (
-                            <span className="text-slate-400">Select an official order</span>
+                          {officials.length === 0 ? (
+                            <span className="text-slate-400">Tick at least one official order</span>
                           ) : ticked.length === 0 ? (
                             <span className="text-slate-400">Tick at least one advance order</span>
                           ) : (
                             <>
-                              Advance {totalAdv} · Official {official.reQty} {card.unit}
-                              {remainder
-                                ? <span className="text-orange-600"> → {remainder.left} {card.unit} stays pending in {remainder.orderNo}</span>
-                                : totalAdv < Number(official.reQty)
-                                  ? <span className="text-blue-600"> → all ticked advance merged ({Number(official.reQty) - totalAdv} {card.unit} less than official)</span>
-                                  : <span className="text-emerald-600"> → exact match</span>}
+                              Advance {totalAdv} · Official {totalOff} {card.unit}
+                              {totalAdv === totalOff && <span className="text-emerald-600"> → exact match</span>}
+                              {leftover.map(x => <span key={x.id} className="text-orange-600"> → {x.left} {card.unit} stays pending in {x.orderNo}</span>)}
+                              {shortOff.map(x => <span key={x.id} className="text-blue-600"> → {x.orderNo} is {x.short} {card.unit} short</span>)}
                               {notNeeded.length > 0 && <span className="text-slate-500"> · not needed: {notNeeded.join(", ")}</span>}
-                              {official.status === "TO CHECK" && <span className="text-slate-500"> · {official.orderNo} → DELIVERY</span>}
+                              {unchangedOff.length > 0 && <span className="text-slate-500"> · not changed: {unchangedOff.join(", ")}</span>}
+                              {toDelivery.length > 0 && <span className="text-slate-500"> · {toDelivery.join(", ")} → DELIVERY</span>}
                             </>
                           )}
                         </div>
 
                         <button
-                          disabled={merging || !official || usedCount === 0}
+                          disabled={merging || usedAdv.length === 0}
                           onClick={() => handleMergeAdvanceCard(card)}
                           className="w-full mt-3 px-4 py-2.5 bg-amber-500 text-white rounded-xl font-black uppercase text-[10px] hover:bg-amber-600 disabled:opacity-50 transition-all"
                         >
-                          {merging ? "Merging..." : official && usedCount > 0 ? `Merge ${usedCount} Advance → ${official.orderNo}` : "Merge"}
+                          {merging ? "Merging..." : usedAdv.length > 0 ? `Merge ${usedAdv.length} Advance → ${usedOff.map(x => x.orderNo).join(" + ")}` : "Merge"}
                         </button>
                       </div>
                     );
