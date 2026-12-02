@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import mongoose from "mongoose";
+import clientPromise from "@/lib/mongodb";
 import dbConnect from "@/lib/dbConnect";
+import { syncPurchaseRequest } from "@/lib/syncPurchaseRequest";
 import SellerOrder from "@/models/SellerOrder";
 import { ADVANCE_MERGE_STATUSES, OFFICIAL_MERGE_STATUSES, allocateAdvanceQty, normalizeInstitute } from "@/lib/advanceMerge";
 
@@ -24,8 +26,10 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 //     FULFILLED), takes the advance delivery date / transport if it has none,
 //     and records which Advance gave how much in advanceMerges. An official
 //     that got nothing is left as it was.
-// Stock is not touched: it was already deducted when the Advance shipped.
-// All writes happen in one transaction.
+// Stock quantity is not touched: it was already deducted when the Advance
+// shipped. All order writes happen in one transaction; afterwards the item's
+// pending Re-Qty (and its Purchase Request) is recomputed, because an official
+// that left TO CHECK is no longer pending demand.
 export async function POST(req: Request) {
   try {
     await dbConnect();
@@ -132,6 +136,15 @@ export async function POST(req: Request) {
       });
     } finally {
       await session.endSession();
+    }
+
+    // The merge itself is already saved - a failed recount must not report it as failed.
+    try {
+      const db = (await clientPromise).db("dev_oms_db");
+      const skus = Array.from(new Set<string>(result.orders.map((o: any) => String(o.sku || "").trim()).filter(Boolean)));
+      for (const sku of skus) await syncPurchaseRequest(db, sku);
+    } catch (syncErr) {
+      console.error("[RE-QTY SYNC ERROR] after advance merge:", syncErr);
     }
 
     return NextResponse.json(result);
