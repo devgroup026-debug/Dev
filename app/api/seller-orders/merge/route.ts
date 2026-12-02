@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import mongoose from "mongoose";
 import dbConnect from "@/lib/dbConnect";
 import SellerOrder from "@/models/SellerOrder";
-import { ADVANCE_MERGE_STATUSES, OFFICIAL_MERGE_STATUSES, allocateAdvanceQty } from "@/lib/advanceMerge";
+import { ADVANCE_MERGE_STATUSES, OFFICIAL_MERGE_STATUSES, allocateAdvanceQty, normalizeInstitute } from "@/lib/advanceMerge";
 
 class MergeError extends Error {
   constructor(message: string, public status = 400) { super(message); }
@@ -65,7 +65,7 @@ export async function POST(req: Request) {
           if (!ADVANCE_MERGE_STATUSES.includes(a.status)) {
             throw new MergeError(`${a.orderNo} is ${a.status} - only ${ADVANCE_MERGE_STATUSES.join(" / ")} Advance entries can be merged`);
           }
-          if (a.instituteName !== newOrder.instituteName || String(a.itemId) !== String(newOrder.itemId)) {
+          if (normalizeInstitute(a.instituteName) !== normalizeInstitute(newOrder.instituteName) || String(a.itemId) !== String(newOrder.itemId)) {
             throw new MergeError(`${a.orderNo} is for a different institute / item than ${newOrder.orderNo}`);
           }
         }

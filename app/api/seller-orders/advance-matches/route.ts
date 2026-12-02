@@ -1,13 +1,13 @@
 import { NextResponse } from "next/server";
 import clientPromise from "@/lib/mongodb";
 import { ObjectId } from "mongodb";
-import { ADVANCE_MERGE_STATUSES, OFFICIAL_MERGE_STATUSES } from "@/lib/advanceMerge";
+import { ADVANCE_MERGE_STATUSES, OFFICIAL_MERGE_STATUSES, normalizeInstitute } from "@/lib/advanceMerge";
 
 // Eligibility (same rules are enforced again in POST /api/seller-orders/merge):
 // Advance = un-merged, status DELIVERY. Official = TO CHECK / FULFILLED and
 // not already merged with an Advance (mergedFromOrderId set -> untouched).
 
-const NAME_SLICES = 12;
+const ITEM_SLICES = 12;
 const ADVANCE_PROJECTION = { orderNo: 1, instituteName: 1, itemId: 1, itemName: 1, reQty: 1, unit: 1, deliveryDate: 1, createdAt: 1, status: 1 };
 const OFFICIAL_PROJECTION = { orderNo: 1, instituteName: 1, itemId: 1, itemName: 1, reQty: 1, unit: 1, contractNo: 1, contractDate: 1, createdAt: 1, firmCode: 1, status: 1 };
 
@@ -35,23 +35,24 @@ export async function GET() {
       return NextResponse.json([]);
     }
 
-    const instituteNames = Array.from(new Set(advanceOrders.map((o) => o.instituteName)));
-    // Only orders that can actually pair (same institute AND same item),
-    // trimmed to the modal fields, read as parallel slices of the institute
-    // list - Atlas throttles each single query, so one big read of every
-    // order of those institutes took ~30 s.
+    // Only eligible orders of the same items, trimmed to the modal fields, read
+    // as parallel slices of the item list (Atlas throttles each single query).
+    // The institute is compared below, not in the query: spellings differ by
+    // spaces/punctuation, so an exact $in would miss real matches.
     const itemIds = Array.from(new Set(advanceOrders.map((o) => String(o.itemId))));
-    const itemIdForms: any[] = [...itemIds, ...itemIds.filter((x) => ObjectId.isValid(x)).map((x) => new ObjectId(x))];
-    const slices: string[][] = Array.from({ length: Math.min(NAME_SLICES, instituteNames.length) }, () => []);
-    instituteNames.forEach((n, i) => slices[i % slices.length].push(n));
-    const officialOrders = (await Promise.all(slices.map((names) => col
+    const slices: any[][] = Array.from({ length: Math.min(ITEM_SLICES, itemIds.length) }, () => []);
+    itemIds.forEach((x, i) => {
+      const slice = slices[i % slices.length];
+      slice.push(x);
+      if (ObjectId.isValid(x)) slice.push(new ObjectId(x));
+    });
+    const officialOrders = (await Promise.all(slices.map((ids) => col
       .find(
         {
           isAdvance: { $ne: true },
           status: { $in: OFFICIAL_MERGE_STATUSES },
           mergedFromOrderId: null,
-          instituteName: { $in: names },
-          itemId: { $in: itemIdForms },
+          itemId: { $in: ids },
         },
         { projection: OFFICIAL_PROJECTION },
       )
@@ -63,7 +64,7 @@ export async function GET() {
     // depending which creation path the order went through (see
     // app/api/seller-orders/route.ts) - comparing as strings here sidesteps
     // that instead of relying on a DB-level type-sensitive match.
-    const keyOf = (o: any) => `${o.instituteName}|||${String(o.itemId)}`;
+    const keyOf = (o: any) => `${normalizeInstitute(o.instituteName)}|||${String(o.itemId)}`;
     const officialsByKey = new Map<string, any[]>();
     for (const r of officialOrders) {
       const k = keyOf(r);
@@ -79,7 +80,8 @@ export async function GET() {
       if (!cardsByKey.has(k)) {
         cardsByKey.set(k, {
           key: k,
-          instituteName: a.instituteName,
+          // Official order's spelling is the one shown.
+          instituteName: officials[0].instituteName,
           itemId: String(a.itemId),
           itemName: a.itemName,
           unit: a.unit || "",
@@ -92,13 +94,14 @@ export async function GET() {
 
     const byInstitute = new Map<string, any[]>();
     for (const card of cardsByKey.values()) {
-      if (!byInstitute.has(card.instituteName)) byInstitute.set(card.instituteName, []);
-      byInstitute.get(card.instituteName)!.push(card);
+      const k = normalizeInstitute(card.instituteName);
+      if (!byInstitute.has(k)) byInstitute.set(k, []);
+      byInstitute.get(k)!.push(card);
     }
 
-    const groups = Array.from(byInstitute.entries())
-      .map(([instituteName, items]) => ({
-        instituteName,
+    const groups = Array.from(byInstitute.values())
+      .map((items) => ({
+        instituteName: String(items[0].instituteName || ""),
         advanceCount: items.reduce((s, c) => s + c.advances.length, 0),
         items: items.sort((x, y) => String(x.itemName).localeCompare(String(y.itemName))),
       }))

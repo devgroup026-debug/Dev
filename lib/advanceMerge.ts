@@ -9,6 +9,14 @@ export const ADVANCE_MERGE_STATUSES = ["DELIVERY"];
 // RETURN RECEIVED never match on either side.
 export const OFFICIAL_MERGE_STATUSES = ["TO CHECK", "FULFILLED"];
 
+// Institute names are typed/imported by hand, so the same institute can appear
+// as "BHAVNAGAR (MAHILA ) ITI" and "BHAVNAGAR(MAHILA ) ITI". Compare ignoring
+// case, spaces and punctuation (letters, marks and digits of any script kept).
+export function normalizeInstitute(name: any): string {
+  const raw = String(name || "").trim().toUpperCase();
+  return raw.replace(/[^\p{L}\p{M}\p{N}]/gu, "") || raw;
+}
+
 export type MergeAllocation = { id: string; orderNo: string; qty: number; use: number; left: number };
 
 // One official order absorbs several Advance entries, oldest first. Each
