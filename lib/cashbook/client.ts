@@ -1,6 +1,7 @@
 "use client";
 // Client helpers for the Cashbook pages.
 import { useEffect, useState } from "react";
+import { formatDate } from "@/lib/formatDate";
 
 export const CB_PERMISSIONS: { key: string; label: string }[] = [
   { key: "cashbookView", label: "Cashbook page dekhna (base access)" },
@@ -81,4 +82,4 @@ export function shiftDate(date: string, n: number) {
 export const fmtTime = (iso: string) =>
   new Date(iso).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: true, timeZone: "Asia/Kolkata" });
 export const fmtDateNice = (d: string) =>
-  new Date(d + "T00:00:00Z").toLocaleDateString("en-IN", { weekday: "short", day: "2-digit", month: "short", year: "numeric", timeZone: "UTC" });
+  `${new Date(d + "T00:00:00Z").toLocaleDateString("en-IN", { weekday: "short", timeZone: "UTC" })}, ${formatDate(d)}`;

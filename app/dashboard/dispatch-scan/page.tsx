@@ -4,6 +4,7 @@ import Link from "next/link";
 import { FiCamera, FiCheckCircle, FiAlertCircle, FiTruck, FiMapPin, FiRefreshCw, FiArrowLeft } from "react-icons/fi";
 import BlockGuard from "@/components/BlockGuard";
 import { decodeDispatchPayload, DispatchLabelPayload } from "@/lib/dispatchLabel";
+import { formatDate, formatDateTime } from "@/lib/formatDate";
 
 // Dispatch Scanner - the ONLY place a dispatch record gets created.
 // Printing a label saves nothing (see app/dashboard/print-labels/page.tsx);
@@ -291,11 +292,7 @@ export default function DispatchScanPage() {
                   <FiAlertCircle className="mt-0.5 shrink-0" />
                   <span>
                     Yeh parcel pehle hi scan ho chuka hai - <b>{alreadyScanned.transporterName}</b> se,{" "}
-                    {new Date(alreadyScanned.scannedAt).toLocaleDateString("en-IN", {
-                      day: "2-digit",
-                      month: "short",
-                      year: "numeric",
-                    })}{" "}
+                    {formatDate(alreadyScanned.scannedAt)}{" "}
                     ko.
                   </span>
                 </div>
@@ -410,13 +407,7 @@ export default function DispatchScanPage() {
                   {savedRecord.toInstituteName || savedRecord.toBuyerName} - {savedRecord.transporterName}
                 </div>
                 <div className="text-xs text-gray-400 mt-1">
-                  {new Date(savedRecord.scannedAt).toLocaleString("en-IN", {
-                    day: "2-digit",
-                    month: "short",
-                    year: "numeric",
-                    hour: "2-digit",
-                    minute: "2-digit",
-                  })}
+                  {formatDateTime(savedRecord.scannedAt)}
                 </div>
               </div>
               <button

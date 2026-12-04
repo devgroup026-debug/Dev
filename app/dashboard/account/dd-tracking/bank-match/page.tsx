@@ -3,6 +3,7 @@ import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { FiArrowLeft, FiLink, FiChevronDown, FiChevronUp, FiCheckCircle } from "react-icons/fi";
 import BlockGuard from "@/components/BlockGuard";
+import { formatDate } from "@/lib/formatDate";
 
 interface DDEntry {
   _id: string;
@@ -79,7 +80,7 @@ export default function BankMatchPage() {
   };
 
   const confirmMatch = async (entryId: string, candidate: Candidate) => {
-    if (!confirm(`Confirm this bank entry (₹${fmtMoney(candidate.credit)} on ${candidate.date}) as the refund for this DD?`)) return;
+    if (!confirm(`Confirm this bank entry (₹${fmtMoney(candidate.credit)} on ${formatDate(candidate.date)}) as the refund for this DD?`)) return;
     setConfirming(candidate.txnKey);
     try {
       const res = await fetch(`/api/dd-entries/${entryId}/confirm-match`, {
@@ -153,7 +154,7 @@ export default function BankMatchPage() {
                                   <span className={`inline-block border text-[9px] font-black uppercase px-2 py-0.5 rounded-full ${scorePill(c.score)}`}>
                                     {c.score}% match
                                   </span>
-                                  <span className="text-[11px] font-bold text-slate-500">{c.date}</span>
+                                  <span className="text-[11px] font-bold text-slate-500">{formatDate(c.date)}</span>
                                   <span className="text-xs font-black text-emerald-700">₹{fmtMoney(c.credit)}</span>
                                 </div>
                                 <p className="text-[11px] text-slate-600 truncate mt-1" title={c.description}>{c.description}</p>

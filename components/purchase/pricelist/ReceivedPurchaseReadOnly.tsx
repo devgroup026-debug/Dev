@@ -3,6 +3,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { FiSearch, FiCalendar, FiUser, FiTag, FiDownload, FiRefreshCw, FiPlus, FiX } from "react-icons/fi";
 import * as XLSX from "xlsx";
 import ReceivedTagDialog from "@/components/purchase/pricelist/ReceivedTagDialog";
+import { formatDate } from "@/lib/formatDate";
 
 // Read-only copy of the Received Purchase view for the Pricelist module: qty/rate are plain text and the
 // original data is never written. The only write is tagging an item with a bid item name
@@ -66,7 +67,7 @@ export default function ReceivedPurchaseReadOnly({ user }: { user: { username: s
     if (filtered.length === 0) return alert("No data to export");
     const data = filtered.map((r) => ({
       "Order ID": r.orderNo || r.orderNumber || "N/A",
-      Date: new Date(r.receivedAt || r.createdAt).toLocaleDateString(),
+      Date: formatDate(r.receivedAt || r.createdAt),
       "Item Name": r.itemName,
       SKU: r.sku || "N/A",
       Vendor: r.vendor,
@@ -146,7 +147,7 @@ export default function ReceivedPurchaseReadOnly({ user }: { user: { username: s
                     filtered.slice(0, limit).map((r) => (
                       <tr key={r._id} className="hover:bg-slate-50 transition-colors">
                         <td className="py-3 px-4 font-black text-blue-600 text-xs">{r.orderNumber || "---"}</td>
-                        <td className="py-3 px-4 text-[11px] font-bold text-slate-500">{new Date(r.receivedAt).toLocaleDateString("en-GB")}</td>
+                        <td className="py-3 px-4 text-[11px] font-bold text-slate-500">{formatDate(r.receivedAt)}</td>
                         <td className="py-3 px-4">
                           <div className="flex flex-col">
                             <span className="text-[9px] font-bold text-blue-500 mb-0.5">{r.sku || "N/A"}</span>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useEffect } from "react";
+import { formatDate } from "@/lib/formatDate";
 
 interface ItemHistory {
   type: string;
@@ -165,7 +166,7 @@ export default function MasterItemsPage() {
                                 : log.date;
 
                               const formattedLogDate = logDate
-                                ? new Date(logDate).toLocaleDateString("en-GB").replace(/\//g, "-")
+                                ? formatDate(logDate)
                                 : "---";
 
                               const isInward = log.type?.toLowerCase().includes("inward") || 

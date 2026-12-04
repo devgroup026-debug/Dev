@@ -14,6 +14,7 @@ import {
   FiChevronUp,
   FiChevronDown
 } from "react-icons/fi";
+import { formatDate } from "@/lib/formatDate";
 
 interface PurchaseOrder {
   _id: string;
@@ -273,7 +274,7 @@ export default function OrderPlaceTable({ data, vendors, onRefresh, onCancel }: 
     doc.setFontSize(12);
     doc.setFont("helvetica", "normal");
     doc.setTextColor(100);
-    doc.text(`Generated on: ${new Date().toLocaleDateString('en-GB')}`, pageWidth / 2, 28, { align: 'center' });
+    doc.text(`Generated on: ${formatDate(new Date())}`, pageWidth / 2, 28, { align: 'center' });
 
     // 2. Table Data
     const tableColumn = ["Order ID", "Date", "Item Name", "Order Qty"];
@@ -284,7 +285,7 @@ export default function OrderPlaceTable({ data, vendors, onRefresh, onCancel }: 
 
     const tableRows = dataToExport.map(item => [
       sanitizeForPdf(item.orderNumber || "N/A"),
-      new Date(item.orderedAt || item.createdAt).toLocaleDateString('en-GB'),
+      formatDate(item.orderedAt || item.createdAt),
       sanitizeForPdf(item.manualRemark ? `${item.itemName}\nNote: ${item.manualRemark}` : item.itemName),
       sanitizeForPdf(`${item.orderQty} ${item.unit}`)
     ]);
@@ -546,7 +547,7 @@ export default function OrderPlaceTable({ data, vendors, onRefresh, onCancel }: 
                   </td>
                   <td className="py-3 px-4 font-black text-blue-600 text-xs">{req.orderNumber || "---"}</td>
                   <td className="py-3 px-4 text-[11px] font-bold text-slate-500">
-                    {new Date(req.orderedAt || req.createdAt).toLocaleDateString('en-GB')}
+                    {formatDate(req.orderedAt || req.createdAt)}
                   </td>
                   <td className="py-3 px-4">
                     <div className="flex flex-col">

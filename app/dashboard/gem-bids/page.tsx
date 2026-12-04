@@ -6,6 +6,7 @@ import BlockGuard from "@/components/BlockGuard";
 import GemBidTable, { GemBid } from "@/components/GemBidTable";
 import { SECTIONS, SectionKey, SUBMITTED_STATUSES } from "@/lib/gemBids/columns";
 import { parseGemDate } from "@/lib/gemBids/expirySweep";
+import { formatDate, formatDateTime } from "@/lib/formatDate";
 
 interface LastRun {
   runAt: string;
@@ -715,7 +716,7 @@ export default function GemBidsPage() {
             {lastRun && (
               <div className="flex flex-wrap gap-x-4 gap-y-1 text-[10px] font-bold text-slate-500 pt-2 border-t border-slate-100">
                 <span>
-                  Last sync: <span className="text-slate-800">{new Date(lastRun.runAt).toLocaleString()}</span>
+                  Last sync: <span className="text-slate-800">{formatDateTime(lastRun.runAt)}</span>
                 </span>
                 <span>
                   Excluded: <span className="text-slate-800">{lastRun.excludedCount ?? 0}</span>
@@ -981,7 +982,7 @@ export default function GemBidsPage() {
             <h3 className="text-sm font-black uppercase tracking-wider text-slate-900 mb-2">Resume previous run?</h3>
             <p className="text-[11px] text-slate-500 mb-4">
               A sync run was stopped mid-way at {resumePrompt.progressPercent ?? 0}% (started{" "}
-              {new Date(resumePrompt.startedAt).toLocaleString()}). Keep resuming it, or discard it and start fresh?
+              {formatDateTime(resumePrompt.startedAt)}). Keep resuming it, or discard it and start fresh?
             </p>
             <div className="flex justify-end gap-2">
               <button
@@ -1036,7 +1037,7 @@ export default function GemBidsPage() {
                             <span className="text-red-500 line-through">{c.oldValue || "(blank)"}</span>
                             <span className="text-slate-400"> → </span>
                             <span className="text-emerald-600 font-bold">{c.newValue || "(blank)"}</span>
-                            <span className="block text-[9px] text-slate-400 mt-1">{new Date(c.runTimestamp).toLocaleString()}</span>
+                            <span className="block text-[9px] text-slate-400 mt-1">{formatDateTime(c.runTimestamp)}</span>
                           </div>
                         ))}
                       </div>
@@ -1055,7 +1056,7 @@ export default function GemBidsPage() {
                             <span className="font-bold text-slate-700">{m.toSection}</span>
                             {m.isReversal && <span className="ml-2 text-[9px] text-amber-600 font-black uppercase">Send Back</span>}
                             <span className="block text-[9px] text-slate-400 mt-1">
-                              {m.movedBy || "—"} · {new Date(m.movedAt).toLocaleString()}
+                              {m.movedBy || "—"} · {formatDateTime(m.movedAt)}
                             </span>
                             {m.remark && <span className="block text-[11px] text-slate-600 mt-1 italic">&ldquo;{m.remark}&rdquo;</span>}
                           </div>
@@ -1222,7 +1223,7 @@ function DeletedBidsPanel({
                     {b.items || "—"}
                   </td>
                   <td className="py-2 px-3 text-slate-400 whitespace-nowrap">
-                    {holdingAt ? holdingAt.toLocaleDateString() : "—"}
+                    {holdingAt ? formatDate(holdingAt) : "—"}
                   </td>
                   <td className="py-2 px-3 text-rose-600 font-bold whitespace-nowrap">
                     {daysLeft === null ? "—" : daysLeft === 0 ? "Today" : `${daysLeft} day${daysLeft === 1 ? "" : "s"}`}

@@ -28,6 +28,7 @@ import PricelistRateChip, { PricelistRate } from "@/components/purchase/pricelis
 import ReceivedRateChip, { ReceivedRate } from "@/components/purchase/pricelist/ReceivedRateChip";
 import BidItemTagDialog from "@/components/purchase/pricelist/BidItemTagDialog";
 import RateSuggestions, { RateSuggestion } from "@/components/purchase/pricelist/RateSuggestions";
+import { formatDate } from "@/lib/formatDate";
 
 interface Company {
   _id: string;
@@ -1233,7 +1234,7 @@ function DocumentMakerPageInner() {
                     <td className="pr-3 py-0.5 align-top" style={{ whiteSpace: "normal", wordBreak: "break-word" }}>
                       {s.party || "—"}
                     </td>
-                    <td className="pr-3 py-0.5 whitespace-nowrap align-top">{s.date ? new Date(s.date).toLocaleDateString("en-IN") : "—"}</td>
+                    <td className="pr-3 py-0.5 whitespace-nowrap align-top">{s.date ? formatDate(s.date) : "—"}</td>
                     <td className="py-0.5 align-top" style={{ whiteSpace: "normal", wordBreak: "break-word" }} title={s.place}>
                       {shortPlace(s.place) || "—"}
                     </td>
@@ -1277,7 +1278,7 @@ function DocumentMakerPageInner() {
     const m = purchaseMatches[normalizeName(itemMatchName(it.itemTitle, it.specification))];
     if (!m) return null;
     const rate = String(m.rate);
-    const dateLabel = m.receivedAt ? new Date(m.receivedAt).toLocaleDateString("en-IN") : "";
+    const dateLabel = m.receivedAt ? formatDate(m.receivedAt) : "";
     const vendor = m.vendor;
     return (
       <button

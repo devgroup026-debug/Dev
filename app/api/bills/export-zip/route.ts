@@ -1,11 +1,12 @@
 import { NextResponse } from "next/server";
+import { formatDate } from "@/lib/formatDate";
 import clientPromise from "@/lib/mongodb";
 import JSZip from "jszip";
 import { generateBillPdf, BillPdfData } from "@/lib/generateBillPdf";
 import { getFileFromR2Bills } from "@/lib/r2Bills";
 
 function formatDateDDMMYYYY(d: Date): string {
-  return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
+  return `${String(d.getDate()).padStart(2, "0")}-${String(d.getMonth() + 1).padStart(2, "0")}-${d.getFullYear()}`;
 }
 
 // Zip folder/file names can't contain these - swapped for "-" so a firm/
@@ -129,7 +130,7 @@ export async function GET(req: Request) {
     }
 
     const zipBuffer = await zip.generateAsync({ type: "nodebuffer", compression: "DEFLATE" });
-    const stamp = new Date().toISOString().slice(0, 10);
+    const stamp = formatDate(new Date());
 
     return new NextResponse(new Uint8Array(zipBuffer), {
       status: 200,

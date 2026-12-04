@@ -1,3 +1,4 @@
+import { formatDate as formatDMY } from "@/lib/formatDate";
 export function normalizeMatchText(s: string) {
   return s.toString().trim().toLowerCase().replace(/[.,]/g, "").replace(/\s+/g, " ");
 }
@@ -48,12 +49,5 @@ export function normalizeGemProductId(source: string): string {
 }
 
 export function formatDate(dateInput: Date | string) {
-  if (!dateInput) return "—";
-  const d = new Date(dateInput);
-  if (isNaN(d.getTime())) return "—";
-  const day = String(d.getDate()).padStart(2, "0");
-  const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-  const month = months[d.getMonth()].toLowerCase();
-  const year = String(d.getFullYear()).slice(-2);
-  return `${day}-${month}-${year}`;
+  return formatDMY(dateInput);
 }

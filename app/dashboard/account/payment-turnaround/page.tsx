@@ -3,6 +3,7 @@ import { useState, useEffect, useCallback, useMemo } from "react";
 import Link from "next/link";
 import { FiArrowLeft, FiClock, FiAward, FiAlertTriangle, FiList, FiFilter } from "react-icons/fi";
 import BlockGuard from "@/components/BlockGuard";
+import { formatDate } from "@/lib/formatDate";
 
 interface InstituteRow {
   instituteName: string;
@@ -43,7 +44,7 @@ interface AgeingBucket {
 }
 
 const fmtMoney = (n: number) => (n || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const fmtDate = (d?: string | null) => (d ? new Date(d).toLocaleDateString("en-IN") : "—");
+const fmtDate = (d?: string | null) => (d ? formatDate(d) : "—");
 
 const BAND_COLOR: Record<string, string> = {
   Excellent: "bg-emerald-100 text-emerald-800 border-emerald-300",

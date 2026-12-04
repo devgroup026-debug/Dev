@@ -11,6 +11,7 @@ import { LuRotateCcw, LuRefreshCw } from "react-icons/lu";
 import { allocateAdvanceQty } from "@/lib/advanceMerge";
 import { DEFAULT_LABEL_SETTINGS, loadLabelSettings, saveLabelSettings, printLabels, type LabelSettings } from "@/lib/printLabels";
 import { enqueueWa, pingWaExtension, WA_EXTENSION_MISSING_MSG, type WaItem } from "@/lib/waExtension";
+import { formatDate, formatDateTime } from "@/lib/formatDate";
 // jspdf, jspdf-autotable and xlsx are all heavy (500KB+) and only ever needed
 // when the user actually clicks an Export/Download button - dynamically
 // imported inside those handlers below instead of bundled into every load
@@ -30,7 +31,7 @@ const formatContractDate = (d: any): string => {
   if (m) return `${m[1]}-${m[2]}-${m[3]}`;
   const parsed = new Date(d);
   if (isNaN(parsed.getTime())) return "N/A";
-  return parsed.toLocaleDateString('en-GB', { day: '2-digit', month: '2-digit', year: 'numeric' }).replace(/\//g, '-');
+  return formatDate(parsed);
 };
 
 // Module level cache for static directories so navigation stays instant
@@ -1358,15 +1359,15 @@ const shippingLock = useRef(false);
         const company = companies.find(c => c.firmCode === order.firmCode);
 
         const orderDisplay = `${order.orderNo || 'N/A'}\n${order.createdAt
-          ? new Date(order.createdAt).toLocaleDateString('en-GB').replace(/\//g, '-')
+          ? formatDate(order.createdAt)
           : "N/A"}`;
 
         const contractDisplay = order.contractNo && order.contractNo !== 'N/A'
-          ? `${order.contractNo}\n(${order.contractDate || ''})`
+          ? `${order.contractNo}\n(${formatDate(order.contractDate, '')})`
           : '---';
 
         const transportDetails = order.transportName
-          ? `${String(order.transportName).trim()}\nDate: ${order.deliveryDate || '---'}` +
+          ? `${String(order.transportName).trim()}\nDate: ${formatDate(order.deliveryDate, '---')}` +
             (order.transportRemark ? `\nRemark: ${String(order.transportRemark).trim()}` : '')
           : 'Direct Delivery';
 
@@ -1456,8 +1457,7 @@ const shippingLock = useRef(false);
     const today = new Date();
     const dd = String(today.getDate()).padStart(2, '0');
     const mm = String(today.getMonth() + 1).padStart(2, '0');
-    const yy = String(today.getFullYear()).slice(-2);
-    return `${dd}-${mm}-${yy}`;
+    return `${dd}-${mm}-${today.getFullYear()}`;
   };
 
   // One challan (one table) per INSTITUTE, not per seller record - the same
@@ -1737,9 +1737,7 @@ const shippingLock = useRef(false);
       return {
         "Order No": order.orderNo,
         "Order Date": order.createdAt
-          ? new Date(order.createdAt).toLocaleDateString('en-GB', {
-            day: '2-digit', month: '2-digit', year: 'numeric'
-          }).replace(/\//g, '-')
+          ? formatDate(order.createdAt)
           : "N/A",
         "Firm Name": order.firmCode || "N/A",
         "Buyer Name": order.instituteName || "N/A",
@@ -1766,7 +1764,7 @@ const shippingLock = useRef(false);
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, ws, "Selling Report");
 
-    const fileName = `Selling_Report_${new Date().toISOString().split('T')[0]}.xlsx`;
+    const fileName = `Selling_Report_${formatDate(new Date())}.xlsx`;
     XLSX.writeFile(wb, fileName);
   };
 
@@ -2271,16 +2269,12 @@ const shippingLock = useRef(false);
                   {order.labelPrinted && (
                     <span
                       className="ml-1 text-[10px]"
-                      title={order.labelPrintedAt ? `Label printed ${new Date(order.labelPrintedAt).toLocaleString('en-GB')}` : "Label printed"}
+                      title={order.labelPrintedAt ? `Label printed ${formatDateTime(order.labelPrintedAt)}` : "Label printed"}
                     >🏷️</span>
                   )}
                   <span className="text-[9px] font-bold text-slate-800 block">
                     {order.createdAt
-                      ? new Date(order.createdAt).toLocaleDateString('en-GB', {
-                        day: '2-digit',
-                        month: '2-digit',
-                        year: 'numeric'
-                      }).replace(/\//g, '-')
+                      ? formatDate(order.createdAt)
                       : "N/A"}
                   </span>
                 </td>
@@ -2293,7 +2287,7 @@ const shippingLock = useRef(false);
                   {order.createdBy && (
                     <div
                       className="text-[9px] font-bold text-blue-500 truncate leading-tight"
-                      title={`Added by ${order.createdBy}${order.createdAt ? ` on ${new Date(order.createdAt).toLocaleString('en-GB')}` : ""}`}
+                      title={`Added by ${order.createdBy}${order.createdAt ? ` on ${formatDateTime(order.createdAt)}` : ""}`}
                     >
                       by {order.createdBy}
                     </div>
@@ -2354,11 +2348,7 @@ const shippingLock = useRef(false);
                         </div>
                         <div className="text-[9px] font-black text-emerald-600">
                           {order.deliveryDate
-                            ? new Date(order.deliveryDate).toLocaleDateString('en-GB', {
-                              day: '2-digit',
-                              month: '2-digit',
-                              year: 'numeric'
-                            }).replace(/\//g, '-')
+                            ? formatDate(order.deliveryDate)
                             : "N/A"}
                         </div>
                         <div className="text-[9px] font-bold text-slate-400 truncate max-w-[150px]">

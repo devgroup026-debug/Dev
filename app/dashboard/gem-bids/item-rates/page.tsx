@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { FiArrowLeft, FiList, FiSearch, FiX, FiPlus } from "react-icons/fi";
 import BlockGuard from "@/components/BlockGuard";
+import { formatDate } from "@/lib/formatDate";
 
 interface MarketSample {
   rate: number;
@@ -297,7 +298,7 @@ function MarketRateCell({ row }: { row: ItemRow }) {
                   <td className="pr-3 py-0.5 max-w-[110px] truncate" title={s.party}>
                     {s.party || "—"}
                   </td>
-                  <td className="pr-3 py-0.5 whitespace-nowrap">{s.date ? new Date(s.date).toLocaleDateString("en-IN") : "—"}</td>
+                  <td className="pr-3 py-0.5 whitespace-nowrap">{s.date ? formatDate(s.date) : "—"}</td>
                   <td className="pr-3 py-0.5 max-w-[140px] truncate" title={s.place}>
                     {s.place || "—"}
                   </td>

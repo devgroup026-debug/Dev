@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { formatDate } from "@/lib/formatDate";
 
 export interface ReceivedRate {
   sku: string;
@@ -11,7 +12,7 @@ export interface ReceivedRate {
 
 const GREEN = "#16A34A";
 const fmt = (n: number) => n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const day = (d: string | null) => (d ? new Date(d).toLocaleDateString("en-IN") : "");
+const day = (d: string | null) => (d ? formatDate(d) : "");
 const tip = (r: ReceivedRate) => [`Item: ${r.itemName}`, `SKU: ${r.sku}`, `Vendor: ${r.vendor || "-"}`, r.receivedAt ? `Received: ${day(r.receivedAt)}` : ""].filter(Boolean).join("\n");
 
 // Green "Received Purchase" rate under Base Rate: lowest of the tagged items' latest received rate.

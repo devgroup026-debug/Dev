@@ -5,7 +5,7 @@ import { generateBillPdf, BillPdfData } from "@/lib/generateBillPdf";
 import { getFileFromR2Bills } from "@/lib/r2Bills";
 
 function formatDateDDMMYYYY(d: Date): string {
-  return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
+  return `${String(d.getDate()).padStart(2, "0")}-${String(d.getMonth() + 1).padStart(2, "0")}-${d.getFullYear()}`;
 }
 
 // GET /api/bills/[id]/pdf - serves the PDF straight from R2 when it was

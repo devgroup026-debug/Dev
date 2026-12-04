@@ -3,6 +3,7 @@ import { useState, useEffect, useCallback, useRef } from "react";
 import Link from "next/link";
 import { FiArrowLeft, FiTruck, FiCornerUpLeft, FiX, FiFilter, FiEdit3, FiUpload, FiSave, FiLoader, FiCheckCircle, FiDownload, FiSearch } from "react-icons/fi";
 import BlockGuard from "@/components/BlockGuard";
+import { formatDate } from "@/lib/formatDate";
 
 interface DDEntry {
   _id: string;
@@ -51,7 +52,7 @@ const STATUS_COLOR: Record<string, string> = {
 };
 
 const fmtMoney = (n: number) => (n || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const fmtDate = (d?: string) => (d ? new Date(d).toLocaleDateString("en-IN") : "—");
+const fmtDate = (d?: string) => (d ? formatDate(d) : "—");
 
 type ModalKind = "sent" | "pending_return" | "returned_cancelled" | "entry" | null;
 

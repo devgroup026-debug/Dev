@@ -8,6 +8,7 @@ import {
 } from "react-icons/fi";
 import BlockGuard from "@/components/BlockGuard";
 import { submitBillToGem, retryGemDocumentFetch } from "@/lib/triggerGemSubmit";
+import { formatDate } from "@/lib/formatDate";
 
 interface Company {
   _id: string;
@@ -75,6 +76,8 @@ function fmt2(n: number | undefined | null): string {
   return (Number(n) || 0).toFixed(2);
 }
 
+// Kept as dd/mm/yyyy on purpose: only used for the contract date sent to
+// the GeM bill-submit form (same shape as contractDate stored from GeM).
 function formatDateDDMMYYYY(iso: string): string {
   const d = new Date(iso);
   return `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
@@ -882,7 +885,7 @@ export default function GenerateBillPage() {
       const url = URL.createObjectURL(blob);
       const a = document.createElement("a");
       a.href = url;
-      a.download = `Bills_Export_${new Date().toISOString().slice(0, 10)}.zip`;
+      a.download = `Bills_Export_${formatDate(new Date())}.zip`;
       a.click();
       URL.revokeObjectURL(url);
       setShowZipExportModal(false);
@@ -1210,7 +1213,7 @@ export default function GenerateBillPage() {
                                   <div>
                                     <p className="font-black text-slate-700 text-sm">{g.contractNo || "No Contract No."}</p>
                                     <p className="text-xs font-bold text-slate-400">
-                                      {g.instituteName}{g.buyerState ? ` · ${g.buyerState}` : ""}{g.contractDate ? ` · ${g.contractDate}` : ""}
+                                      {g.instituteName}{g.buyerState ? ` · ${g.buyerState}` : ""}{g.contractDate ? ` · ${formatDate(g.contractDate)}` : ""}
                                     </p>
                                   </div>
                                   <FiChevronRight className="text-slate-300 flex-shrink-0" />
@@ -1265,7 +1268,7 @@ export default function GenerateBillPage() {
                             <div key={key} className="flex items-center justify-between p-4">
                               <div>
                                 <p className="font-black text-slate-700 text-sm">{g.contractNo || "No Contract No."}</p>
-                                <p className="text-xs font-bold text-slate-400">{g.instituteName} · {g.orders.length} item(s){g.contractDate ? ` · ${g.contractDate}` : ""}</p>
+                                <p className="text-xs font-bold text-slate-400">{g.instituteName} · {g.orders.length} item(s){g.contractDate ? ` · ${formatDate(g.contractDate)}` : ""}</p>
                                 <p className="text-[10px] font-bold text-orange-500 mt-1">
                                   {first?.billExemptReason === "ALREADY_BILLED_EXTERNAL" ? "Already billed outside OMS" : "No bill needed"}
                                   {first?.billExemptNote ? ` · ${first.billExemptNote}` : ""}
@@ -1546,10 +1549,10 @@ export default function GenerateBillPage() {
                           </span>
                         )}
                       </td>
-                      <td className="p-4 font-bold text-slate-600">{new Date(b.invoiceDate).toLocaleDateString("en-GB")}</td>
+                      <td className="p-4 font-bold text-slate-600">{formatDate(b.invoiceDate)}</td>
                       <td className="p-4">
                         <div className="font-bold text-slate-700">{b.contractNo || "—"}</div>
-                        {b.contractDate && <div className="text-[10px] font-bold text-slate-400">{b.contractDate}</div>}
+                        {b.contractDate && <div className="text-[10px] font-bold text-slate-400">{formatDate(b.contractDate)}</div>}
                       </td>
                       <td className="p-4 font-bold text-slate-600">{b.buyerSnapshot?.instituteName}</td>
                       <td className="p-4 font-bold text-slate-600 text-right">₹{b.grandTotal?.toFixed(2)}</td>

@@ -22,6 +22,7 @@ import {
   FiBookOpen,
   FiDownload,
 } from "react-icons/fi";
+import { formatDate } from "@/lib/formatDate";
 
 interface Employee {
   _id: string;
@@ -101,7 +102,7 @@ const monthLabel = (m: string) => {
 const inr = (n: number) => `\u20b9${(Number(n) || 0).toLocaleString("en-IN")}`;
 
 const prettyDate = (d?: string | null) =>
-  d ? new Date(d).toLocaleDateString("en-GB", { day: "2-digit", month: "short", year: "numeric" }) : "\u2014";
+  d ? formatDate(d) : "\u2014";
 
 interface AttendanceRecord {
   employeeId: string;
@@ -733,8 +734,8 @@ export default function AttendancePage() {
     if (!detailEmp) return;
     const fromApproval = !!entry.approvalId;
     const msg = fromApproval
-      ? `${ledgerMeta(entry.type)?.label} ${inr(entry.amount)} (${entry.date}) ek salary approval ka hissa hai. Delete karne par us approval ki salary aur usse kati hui advance/loan, sab entries hat jayengi. Aage badhein?`
-      : `${ledgerMeta(entry.type)?.label} ${inr(entry.amount)} (${entry.date}) delete karein?`;
+      ? `${ledgerMeta(entry.type)?.label} ${inr(entry.amount)} (${formatDate(entry.date)}) ek salary approval ka hissa hai. Delete karne par us approval ki salary aur usse kati hui advance/loan, sab entries hat jayengi. Aage badhein?`
+      : `${ledgerMeta(entry.type)?.label} ${inr(entry.amount)} (${formatDate(entry.date)}) delete karein?`;
     if (!confirm(msg)) return;
     try {
       const res = await fetch(`/api/employee-ledger?id=${entry._id}`, { method: "DELETE" });
@@ -1566,7 +1567,7 @@ export default function AttendancePage() {
                       <div className="mt-3 pt-3 border-t border-slate-100 space-y-1">
                         {[...(detailEmp.salaryHistory || [])].reverse().map((h, i) => (
                           <div key={`${h.date}-${i}`} className="flex items-center justify-between gap-3 text-[11px]">
-                            <span className="font-bold text-slate-400 font-mono w-24 shrink-0">{h.date}</span>
+                            <span className="font-bold text-slate-400 font-mono w-24 shrink-0">{formatDate(h.date)}</span>
                             <span className="font-mono text-slate-700 flex-1">
                               {inr(h.oldSalary)} <span className="text-slate-300">&rarr;</span>{" "}
                               <span className="font-black">{inr(h.newSalary)}</span>
@@ -1729,7 +1730,7 @@ export default function AttendancePage() {
                                   const isCredit = meta?.side === "credit";
                                   return (
                                     <tr key={entry._id} className="hover:bg-slate-50/60">
-                                      <td className="py-1.5 px-2 font-bold text-slate-400 font-mono whitespace-nowrap">{entry.date}</td>
+                                      <td className="py-1.5 px-2 font-bold text-slate-400 font-mono whitespace-nowrap">{formatDate(entry.date)}</td>
                                       <td className="py-1.5 px-2">
                                         <span className={`font-black uppercase tracking-wider ${meta?.tone}`}>{meta?.label}</span>
                                         {entry.type === "salary" && entry.forMonth && (

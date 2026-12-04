@@ -1,6 +1,7 @@
 "use client";
 import { useState, useEffect } from "react";
 import { FiRotateCcw } from "react-icons/fi";
+import { formatDate } from "@/lib/formatDate";
 
 export default function PurchaseReturnPage() {
   const [stockList, setStockList] = useState([]);
@@ -207,7 +208,7 @@ export default function PurchaseReturnPage() {
                 returnHistory.map((item: any) => (
                   <tr key={item._id} className="hover:bg-red-50/30 transition-colors group">
                     <td className="py-4 px-6 text-[11px] font-bold text-slate-500">
-                      {new Date(item.createdAt).toLocaleDateString('en-GB')}
+                      {formatDate(item.createdAt)}
                     </td>
                     <td className="py-4 px-6">
                       <div className="flex flex-col">

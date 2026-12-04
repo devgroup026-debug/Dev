@@ -16,6 +16,7 @@ import {
   FiFilter,
   FiList
 } from "react-icons/fi";
+import { formatDate, formatDateTime } from "@/lib/formatDate";
 
 interface Task {
   _id: string;
@@ -507,13 +508,13 @@ export default function TodoChatPage() {
 
                             {task.dueDate && (
                               <span className="inline-flex items-center gap-1.5 bg-amber-50 border border-amber-200 text-amber-700 text-[10px] font-bold px-2 py-0.5 rounded-md">
-                                <FiCalendar size={10} /> {task.dueDate}
+                                <FiCalendar size={10} /> {formatDate(task.dueDate)}
                               </span>
                             )}
 
                             {task.reminder && (
                               <span className="inline-flex items-center gap-1.5 bg-blue-50 border border-blue-200 text-blue-700 text-[10px] font-bold px-2 py-0.5 rounded-md">
-                                <FiClock size={10} /> {new Date(task.reminder).toLocaleString([], { dateStyle: 'short', timeStyle: 'short' })}
+                                <FiClock size={10} /> {formatDateTime(task.reminder)}
                               </span>
                             )}
 

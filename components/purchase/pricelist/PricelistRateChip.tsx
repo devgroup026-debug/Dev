@@ -1,5 +1,6 @@
 "use client";
 import { useState } from "react";
+import { formatDate } from "@/lib/formatDate";
 
 export interface PricelistRate {
   sku_key: string;
@@ -29,7 +30,7 @@ function tooltipFor(r: PricelistRate) {
     `Discount: ${r.discount_pct || 0}%`,
     `GST: ${r.gst_pct ?? "-"}%${r.gst_included === "YES" ? " (included in price)" : ""}`,
     `Valid from: ${r.valid_from}`,
-    r.uploaded_at ? `Pricelist uploaded on ${new Date(r.uploaded_at).toLocaleDateString("en-IN")}` : "",
+    r.uploaded_at ? `Pricelist uploaded on ${formatDate(r.uploaded_at)}` : "",
   ].filter(Boolean).join("\n");
 }
 

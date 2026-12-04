@@ -54,7 +54,7 @@ export interface DcPdfFirm {
 
 export interface DcPdfData {
   dcNumberFormatted: string; // "01/26-27"
-  date: string; // "dd/mm/yyyy"
+  date: string; // "dd-mm-yyyy"
   /** Omitted entirely when the challan was raised without picking a firm. */
   firm?: DcPdfFirm | null;
   // Every consignee field optional - a challan may go out with none filled in,

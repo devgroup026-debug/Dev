@@ -3,6 +3,7 @@ import { useState, useEffect, useCallback } from "react";
 import Link from "next/link";
 import { FiArrowLeft, FiAlertTriangle } from "react-icons/fi";
 import BlockGuard from "@/components/BlockGuard";
+import { formatDate } from "@/lib/formatDate";
 
 interface Row {
   _id: string;
@@ -19,7 +20,7 @@ interface Row {
 }
 
 const fmtMoney = (n: number) => (n || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const fmtDate = (d?: string) => (d ? new Date(d).toLocaleDateString("en-IN") : "—");
+const fmtDate = (d?: string) => (d ? formatDate(d) : "—");
 
 export default function PendingReturnReportPage() {
   const [rows, setRows] = useState<Row[]>([]);

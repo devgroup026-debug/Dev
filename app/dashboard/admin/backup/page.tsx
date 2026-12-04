@@ -4,6 +4,7 @@ import JSZip from "jszip";
 import { FiDownload, FiDatabase, FiCheckCircle, FiAlertTriangle, FiCloud, FiClock, FiRefreshCw } from "react-icons/fi";
 import BlockGuard from "@/components/BlockGuard";
 import Link from "next/link";
+import { formatDate, formatDateTime } from "@/lib/formatDate";
 
 interface BackupHistoryLog {
   _id: string;
@@ -352,7 +353,7 @@ export default function BackupPage() {
                   <tbody className="divide-y divide-slate-100">
                     {autoStatus.history.map((log) => (
                       <tr key={log._id} className="hover:bg-slate-50/50">
-                        <td className="py-3 px-2 font-mono font-bold text-slate-800">{log.date}</td>
+                        <td className="py-3 px-2 font-mono font-bold text-slate-800">{formatDate(log.date)}</td>
                         <td className="py-3 px-2">
                           <span
                             className={`inline-block px-2 py-0.5 rounded font-black text-[10px] uppercase ${
@@ -373,7 +374,7 @@ export default function BackupPage() {
                           {log.fileSize ? `${(log.fileSize / 1024).toFixed(1)} KB` : "-"}
                         </td>
                         <td className="py-3 px-2 text-slate-500 font-mono">
-                          {new Date(log.timestamp).toLocaleString()}
+                          {formatDateTime(log.timestamp)}
                         </td>
                       </tr>
                     ))}

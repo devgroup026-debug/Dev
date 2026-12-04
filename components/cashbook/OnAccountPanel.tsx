@@ -3,6 +3,7 @@
 // "On account" balance and the "Order se jodo" allocation dialog.
 import { useEffect, useState } from "react";
 import { cbFetch, fmtPaise } from "@/lib/cashbook/client";
+import { formatDate } from "@/lib/formatDate";
 
 export interface CashReceipt {
   id: string;
@@ -105,7 +106,7 @@ export default function OnAccountPanel({ institute, receipts, onAccountPaise, ca
           <tbody>
             {receipts.map((r) => (
               <tr key={r.id} className={`border-t border-slate-100 ${r.status === "PENDING" ? "bg-amber-50" : ""}`}>
-                <td className="py-1.5">{r.date}</td>
+                <td className="py-1.5">{formatDate(r.date)}</td>
                 <td className="font-bold">{fmtPaise(r.amountPaise)}</td>
                 <td>{r.allocations.length ? r.allocations.map((a) => `${a.orderNo} ${fmtPaise(a.amountPaise)}`).join(", ") : "-"}</td>
                 <td>{r.onAccountPaise ? `${fmtPaise(r.onAccountPaise)}${r.onAccountRemainingPaise !== r.onAccountPaise ? ` (baaki ${fmtPaise(r.onAccountRemainingPaise)})` : ""}` : "-"}</td>
@@ -129,7 +130,7 @@ export default function OnAccountPanel({ institute, receipts, onAccountPaise, ca
                 <div key={o.id} className="flex items-center justify-between gap-2 text-sm border border-slate-200 rounded-lg px-3 py-2">
                   <div>
                     <p className="font-semibold">{o.orderNo}</p>
-                    <p className="text-[11px] text-slate-400">{o.contractDate} · baaki {fmtPaise(o.outstandingPaise)}</p>
+                    <p className="text-[11px] text-slate-400">{formatDate(o.contractDate)} · baaki {fmtPaise(o.outstandingPaise)}</p>
                   </div>
                   <input inputMode="decimal" value={amounts[o.id] || ""} onChange={(e) => setAmounts((a) => ({ ...a, [o.id]: e.target.value }))} placeholder="₹" className="w-28 border border-slate-300 rounded-lg px-2 py-1.5 text-right" />
                 </div>

@@ -20,6 +20,7 @@ import {
 import BlockGuard from "@/components/BlockGuard";
 import { buildClusters, OrderCluster } from "@/lib/reconciliation/clusterEngine";
 import { parseDateToSortable } from "@/lib/reconciliation/matchingEngine";
+import { formatDate } from "@/lib/formatDate";
 
 interface Match {
   _id: string;
@@ -272,7 +273,7 @@ function OrderLedgerMini({
                 <td className={`px-2 py-1.5 text-slate-600 truncate ${fullWidth ? "max-w-[220px]" : "max-w-[140px]"}`} title={o.itemName}>
                   {o.itemName || "—"}
                 </td>
-                <td className="px-2 py-1.5 font-mono text-slate-500 whitespace-nowrap">{o.contractDate || (o.createdAt ? o.createdAt.slice(0, 10) : "—")}</td>
+                <td className="px-2 py-1.5 font-mono text-slate-500 whitespace-nowrap">{formatDate(o.contractDate || o.createdAt)}</td>
                 <td className={`px-2 py-1.5 text-right font-mono font-bold whitespace-nowrap ${isMatch ? "text-emerald-700" : "text-slate-700"}`}>
                   {isMatch && "✓ "}₹{formatMoney(remaining)}
                 </td>
@@ -1626,7 +1627,7 @@ export default function ReconciliationPage() {
                                   className="w-3.5 h-3.5 accent-blue-600 cursor-pointer"
                                 />
                               </td>
-                              <td className="py-2.5 px-3 font-mono text-slate-600">{m.transactionDate}</td>
+                              <td className="py-2.5 px-3 font-mono text-slate-600">{formatDate(m.transactionDate)}</td>
                               <td className="py-2.5 px-3 font-black text-slate-700 uppercase">
                                 {m.firmCode}
                                 {m.statementId && accountLast4ByStatementId[m.statementId] && (
@@ -2071,7 +2072,7 @@ export default function ReconciliationPage() {
                     <tbody className="divide-y divide-slate-100">
                       {(tab === "excluded" ? sortedExcludedMatches : tab === "confirmed" ? filteredConfirmedMatches : matches).map((m) => (
                         <tr key={m._id} className="hover:bg-slate-50 transition-colors">
-                          <td className="py-2.5 px-3 font-mono text-slate-600">{m.transactionDate}</td>
+                          <td className="py-2.5 px-3 font-mono text-slate-600">{formatDate(m.transactionDate)}</td>
                           {tab === "excluded" ? (
                             <>
                               <td className="py-2.5 px-3 text-slate-700 max-w-[320px] whitespace-normal break-words">
@@ -2221,7 +2222,7 @@ export default function ReconciliationPage() {
                 <span className="text-[10px] font-black uppercase text-slate-400 tracking-wider block mb-2">Bank Statement Entry</span>
                 <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-1">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="font-mono text-slate-600">{ledgerModalFor.match.transactionDate}</span>
+                    <span className="font-mono text-slate-600">{formatDate(ledgerModalFor.match.transactionDate)}</span>
                     <span className="font-mono font-bold text-emerald-700">₹{formatMoney(ledgerModalFor.match.creditedAmount)}</span>
                   </div>
                   <p className="text-[11px] text-slate-700 break-words">{ledgerModalFor.match.transactionDescription}</p>
@@ -2461,7 +2462,7 @@ export default function ReconciliationPage() {
                         <span className="text-[11px] font-black text-slate-700">
                           Cluster {i + 1}
                           <span className="ml-2 font-mono font-normal text-slate-500">
-                            {cluster.startDate || "—"} → {cluster.endDate || "—"}
+                            {formatDate(cluster.startDate)} → {formatDate(cluster.endDate)}
                           </span>
                         </span>
                         <span className="text-[9px] font-bold text-slate-400 uppercase">{cluster.orders.length} order(s)</span>
@@ -2471,7 +2472,7 @@ export default function ReconciliationPage() {
                           {cluster.orders.map((o: any) => (
                             <tr key={o._id}>
                               <td className="py-1.5 px-3 font-mono text-slate-600">{o.orderNo}</td>
-                              <td className="py-1.5 px-3 text-slate-500">{o.contractDate || "—"}</td>
+                              <td className="py-1.5 px-3 text-slate-500">{formatDate(o.contractDate)}</td>
                               <td className="py-1.5 px-3 text-right font-mono text-slate-700">₹{formatMoney(o.totalAmount)}</td>
                               <td className="py-1.5 px-3 text-slate-400">{o.status}</td>
                             </tr>
@@ -2483,7 +2484,7 @@ export default function ReconciliationPage() {
                           <span className="text-[9px] font-black uppercase text-emerald-700 block mb-1">Matched Payment(s)</span>
                           {payments.map((p) => (
                             <div key={p._id} className="text-[10px] text-emerald-800 flex items-center justify-between">
-                              <span>{p.transactionDate} — {p.billIds.length > 1 ? "combo" : "single"}</span>
+                              <span>{formatDate(p.transactionDate)} — {p.billIds.length > 1 ? "combo" : "single"}</span>
                               <span className="font-mono">₹{formatMoney(p.creditedAmount)}</span>
                             </div>
                           ))}
@@ -2527,7 +2528,7 @@ export default function ReconciliationPage() {
                 <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 space-y-1.5">
                   <div className="flex items-center justify-between text-[11px]">
                     <span className="text-slate-500 font-bold uppercase">Date</span>
-                    <span className="font-mono text-slate-800">{detailsFor.transactionDate}</span>
+                    <span className="font-mono text-slate-800">{formatDate(detailsFor.transactionDate)}</span>
                   </div>
                   <div className="flex items-center justify-between text-[11px] gap-3">
                     <span className="text-slate-500 font-bold uppercase shrink-0">Credited</span>
@@ -2575,7 +2576,7 @@ export default function ReconciliationPage() {
                             <td className="py-2 px-3 font-mono text-slate-700">
                               {b.orderNo}
                               {b.contractDate && (
-                                <span className="block text-[9px] text-slate-400 font-normal">{b.contractDate}</span>
+                                <span className="block text-[9px] text-slate-400 font-normal">{formatDate(b.contractDate)}</span>
                               )}
                             </td>
                             <td className="py-2 px-3 text-slate-700">{b.itemName}</td>

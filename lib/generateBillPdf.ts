@@ -27,7 +27,7 @@ export interface BillPdfData {
   billType: "TAX_INVOICE" | "BILL_OF_SUPPLY";
   gstSplit: "CGST_SGST" | "IGST" | "UNKNOWN";
   invoiceNumber: string;
-  invoiceDate: string; // "dd/mm/yyyy"
+  invoiceDate: string; // "dd-mm-yyyy"
   placeOfSupply?: string;
   firm: {
     name: string;

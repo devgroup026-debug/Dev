@@ -5,6 +5,7 @@ import * as XLSX from "xlsx";
 import { FiArrowLeft, FiChevronLeft, FiChevronRight, FiDownload, FiPlus, FiMinus, FiEdit2, FiTrash2, FiPaperclip, FiSettings } from "react-icons/fi";
 import BlockGuard from "@/components/BlockGuard";
 import { cbFetch, fmtDateNice, fmtPaise, fmtTime, shiftDate, todayIST, useOmsUser } from "@/lib/cashbook/client";
+import { formatDate } from "@/lib/formatDate";
 
 type Entry = {
   id: string; date: string; createdAt: string; direction: "IN" | "OUT"; type: string; amountPaise: number; mode: string;
@@ -72,7 +73,7 @@ export default function CashbookDayPage() {
 
   const exportExcel = () => {
     const sheet = rows.map((e) => ({
-      Date: e.date, Time: fmtTime(e.createdAt), Particulars: e.particulars, Category: e.categoryName, Mode: e.mode,
+      Date: formatDate(e.date), Time: fmtTime(e.createdAt), Particulars: e.particulars, Category: e.categoryName, Mode: e.mode,
       "Entered by": e.enteredBy, In: e.direction === "IN" ? e.amountPaise / 100 : "", Out: e.direction === "OUT" ? e.amountPaise / 100 : "",
       Status: e.status, Remark: e.remark,
     }));

@@ -3,6 +3,7 @@ import { useEffect, useState, Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { FiTruck, FiMapPin, FiCalendar, FiAlertCircle, FiClock, FiCheckCircle } from "react-icons/fi";
 import { decodeDispatchPayload, DispatchLabelPayload } from "@/lib/dispatchLabel";
+import { formatDate } from "@/lib/formatDate";
 
 // Public read-only receipt the printed QR points at. Two ways in:
 //   ?d=<payload>  - straight off the sticker (works even before anyone has
@@ -146,8 +147,7 @@ function DispatchReceipt() {
                     <div style={value}>
                       {/* createdAt is only reached by rows left over from the
                           earlier design that saved at print time. */}
-                      {new Date((isDispatched ? (saved?.scannedAt || saved?.createdAt) : (saved?.printedAt || payload?.printedAt)) || Date.now())
-                        .toLocaleDateString("en-IN", { day: "2-digit", month: "long", year: "numeric" })}
+                      {formatDate((isDispatched ? (saved?.scannedAt || saved?.createdAt) : (saved?.printedAt || payload?.printedAt)) || Date.now())}
                     </div>
                   </div>
                 </div>

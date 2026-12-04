@@ -5,6 +5,7 @@ import * as XLSX from "xlsx";
 import { FiArrowLeft, FiDownload } from "react-icons/fi";
 import BlockGuard from "@/components/BlockGuard";
 import { cbFetch, fmtPaise, todayIST } from "@/lib/cashbook/client";
+import { formatDate } from "@/lib/formatDate";
 
 type Tab = "statement" | "account" | "category" | "staff";
 type Account = { id: string; name: string; type: string };
@@ -72,12 +73,12 @@ export default function ReportsPage() {
       name = data.account ? `Statement_${data.account.name}` : "Cashbook";
       aoa = [
         [data.account ? `Account statement — ${data.account.name}` : "Cashbook (all accounts)"],
-        [`${from} to ${to}`],
+        [`${formatDate(from)} to ${formatDate(to)}`],
         [],
         ["Date", "Account", "Particulars", "Category", "Type", "Mode", "Entered by", "In", "Out", "Balance", "Remark"],
         ["", "", "Opening balance", "", "", "", "", "", "", rs(data.openingPaise), ""],
         ...data.rows.map((r: any) => [
-          r.date, r.accountName, r.particulars, r.categoryName, typeLabel(r.type), r.mode, r.enteredBy,
+          formatDate(r.date), r.accountName, r.particulars, r.categoryName, typeLabel(r.type), r.mode, r.enteredBy,
           r.direction === "IN" ? rs(r.amountPaise) : "", r.direction === "OUT" ? rs(r.amountPaise) : "", rs(r.runningPaise), r.remark,
         ]),
         [],
@@ -87,7 +88,7 @@ export default function ReportsPage() {
     } else if (data.type === "category") {
       name = "Category-wise";
       aoa = [
-        ["Category-wise summary"], [`${from} to ${to}`], [],
+        ["Category-wise summary"], [`${formatDate(from)} to ${formatDate(to)}`], [],
         ["Category", "Entries", "In", "Out", "Net"],
         ...data.rows.map((r: any) => [r.category, r.count, rs(r.inPaise), rs(r.outPaise), rs(r.inPaise - r.outPaise)]),
         [],
@@ -96,11 +97,11 @@ export default function ReportsPage() {
     } else if (data.staff) {
       name = `Advance_${data.staff}`;
       aoa = [
-        [`Staff advance statement — ${data.staff}`], [`${from} to ${to}`], [],
+        [`Staff advance statement — ${data.staff}`], [`${formatDate(from)} to ${formatDate(to)}`], [],
         ["Date", "Particulars", "Type", "Top-up / Return", "Kharcha", "Balance"],
         ["", "Opening balance", "", "", "", rs(data.openingPaise)],
         ...data.rows.map((r: any) => [
-          r.date, r.particulars, typeLabel(r.type),
+          formatDate(r.date), r.particulars, typeLabel(r.type),
           r.type === "ADVANCE_TOPUP" ? rs(r.amountPaise) : r.type === "ADVANCE_RETURN" ? -rs(r.amountPaise) : "",
           r.type === "NORMAL" ? rs(r.amountPaise) : "", rs(r.runningPaise),
         ]),
@@ -109,7 +110,7 @@ export default function ReportsPage() {
     } else {
       name = "Staff_Advance";
       aoa = [
-        ["Staff advance — all staff"], [`${from} to ${to}`], [],
+        ["Staff advance — all staff"], [`${formatDate(from)} to ${formatDate(to)}`], [],
         ["Staff", "Opening", "Top-up", "Wapas", "Kharcha", "Closing"],
         ...data.rows.map((r: any) => [r.staff, rs(r.openingPaise), rs(r.topupPaise), rs(r.returnPaise), rs(r.spentPaise), rs(r.closingPaise)]),
       ];
@@ -175,7 +176,7 @@ export default function ReportsPage() {
                     {data.rows.length === 0 && <tr><td colSpan={7} className="p-6 text-center text-slate-400">Is period mein koi approved entry nahi</td></tr>}
                     {data.rows.map((r: any) => (
                       <tr key={r.id} className="border-t border-slate-100">
-                        <td className={`${td} whitespace-nowrap`}>{r.date}</td>
+                        <td className={`${td} whitespace-nowrap`}>{formatDate(r.date)}</td>
                         <td className={td}>{r.particulars}{r.type !== "NORMAL" && r.type !== "OPENING" && <span className="ml-1 text-[10px] text-slate-400">({typeLabel(r.type)})</span>}</td>
                         <td className={td}>{r.categoryName}</td>
                         {!data.account && <td className={td}>{r.accountName}</td>}
@@ -252,7 +253,7 @@ export default function ReportsPage() {
                     {data.rows.length === 0 && <tr><td colSpan={5} className="p-6 text-center text-slate-400">Is period mein koi activity nahi</td></tr>}
                     {data.rows.map((r: any) => (
                       <tr key={r.id} className="border-t border-slate-100">
-                        <td className={`${td} whitespace-nowrap`}>{r.date}</td>
+                        <td className={`${td} whitespace-nowrap`}>{formatDate(r.date)}</td>
                         <td className={td}>{r.particulars}<span className="ml-1 text-[10px] text-slate-400">({typeLabel(r.type)})</span></td>
                         <td className={`${num} text-green-600`}>{r.type === "ADVANCE_TOPUP" ? "+" + fmtPaise(r.amountPaise) : r.type === "ADVANCE_RETURN" ? "-" + fmtPaise(r.amountPaise) : ""}</td>
                         <td className={`${num} text-red-600`}>{r.type === "NORMAL" ? fmtPaise(r.amountPaise) : ""}</td>

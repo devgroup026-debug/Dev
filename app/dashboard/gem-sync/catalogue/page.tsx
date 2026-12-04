@@ -14,6 +14,7 @@ import {
 } from "react-icons/fi";
 import BlockGuard from "@/components/BlockGuard";
 import { tokenizeMatchText, scoreTokenSimilarity, formatDate, normalizeGemProductId } from "@/lib/gemSync/catalogueMatch";
+import { formatDateTime } from "@/lib/formatDate";
 
 interface FirmItemListing {
   id: string;
@@ -700,7 +701,7 @@ export default function GeMCataloguePage() {
                           <>
                             <td className="py-2 px-2.5 text-right font-mono text-[var(--gem-text-secondary)]">{entry.itemCount}</td>
                             <td className="py-2 px-2.5 font-mono text-[var(--gem-text-secondary)]">
-                              {new Date(entry.fetchedAt).toLocaleString("en-IN", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}
+                              {formatDateTime(entry.fetchedAt)}
                             </td>
                             <td className="py-2 px-2.5 text-right font-bold text-blue-600">{formatRelativeTime(entry.fetchedAt)}</td>
                           </>

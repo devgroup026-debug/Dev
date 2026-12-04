@@ -7,6 +7,7 @@ import { SellerLite } from "@/lib/institutMatcher";
 import * as XLSX from "xlsx";
 import OnAccountPanel, { CashReceipt } from "@/components/cashbook/OnAccountPanel";
 import { cbFetch } from "@/lib/cashbook/client";
+import { formatDate } from "@/lib/formatDate";
 
 interface Order {
   _id: string;
@@ -321,7 +322,7 @@ export default function BuyerLedgerPage() {
         "Closing Balance": openingBalance === 0 ? "NIL" : `${formatMoney(openingBalance)} ${openingBalance >= 0 ? "DB" : "CR"}`,
       },
       ...visibleRows.map((row) => ({
-        Date: row.date || "",
+        Date: formatDate(row.date, ""),
         Type: row.type,
         "Vou/Doc No.": row.voucherNo || "",
         "Account Name (Firm)": row.accountName,
@@ -556,7 +557,7 @@ export default function BuyerLedgerPage() {
                       ) : (
                         visibleRows.map((row) => (
                           <tr key={row.key} className="hover:bg-blue-50/40 transition-colors">
-                            <td className="py-2.5 px-4 font-mono text-slate-600">{row.date || "—"}</td>
+                            <td className="py-2.5 px-4 font-mono text-slate-600">{formatDate(row.date)}</td>
                             <td className="py-2.5 px-4">
                               <span
                                 className={`text-[10px] font-black uppercase px-2 py-0.5 rounded-full ${

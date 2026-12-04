@@ -41,6 +41,7 @@ import BlockGuard from "@/components/BlockGuard";
 import AddItemModal from "@/components/AddItemModal";
 import BuildSheetModal from "@/components/gemSync/BuildSheetModal";
 import { triggerGemCatalogueUpdate, triggerGemCataloguePublish, triggerGemBulkCatalogueUpdate } from "@/lib/triggerGemSubmit";
+import { formatDate as formatDMY, formatDateTime } from "@/lib/formatDate";
 
 // Types definition
 interface Buyer {
@@ -1872,16 +1873,7 @@ export default function GeMSyncPage() {
     return null;
   };
 
-  const formatDate = (dateInput: Date | string) => {
-    if (!dateInput) return "—";
-    const d = new Date(dateInput);
-    if (isNaN(d.getTime())) return "—";
-    const day = String(d.getDate()).padStart(2, "0");
-    const months = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
-    const month = months[d.getMonth()].toLowerCase();
-    const year = String(d.getFullYear()).slice(-2);
-    return `${day}-${month}-${year}`;
-  };
+  const formatDate = (dateInput: Date | string) => formatDMY(dateInput);
 
   // Lookup last quote hint for returning buyer - both lookups now go through
   // the pre-built maps (itemsById, rateHistoryByBuyerAndItemName,
@@ -2716,7 +2708,7 @@ export default function GeMSyncPage() {
           // whether it's cancelled/blanked here, so it goes out regardless.
           "Cart": mappedRow?.addedToCart ? "✓" : "",
           "Cart Date/Time": mappedRow?.addedToCart && mappedRow?.addedToCartAt
-            ? new Date(mappedRow.addedToCartAt).toLocaleString("en-IN")
+            ? formatDateTime(mappedRow.addedToCartAt)
             : "",
           // Comment sits ahead of the quote columns - it is about the item,
           // not about the quote, and reads next to the client's own columns.
@@ -2743,7 +2735,7 @@ export default function GeMSyncPage() {
         ...row,
         "Cart": mappedRow?.addedToCart ? "✓" : "",
         "Cart Date/Time": mappedRow?.addedToCart && mappedRow?.addedToCartAt
-          ? new Date(mappedRow.addedToCartAt).toLocaleString("en-IN")
+          ? formatDateTime(mappedRow.addedToCartAt)
           : "",
         "Comment": mappedRow?.comment || "",
         "Quoted Rate (₹)": source?.rate ?? mappedRow!.rate,
@@ -4414,7 +4406,7 @@ export default function GeMSyncPage() {
                                     }}
                                     title={
                                       row.addedToCart && row.addedToCartAt
-                                        ? `Added to cart${row.addedToCartBy ? ` by ${row.addedToCartBy}` : ""} on ${new Date(row.addedToCartAt).toLocaleString("en-IN")}`
+                                        ? `Added to cart${row.addedToCartBy ? ` by ${row.addedToCartBy}` : ""} on ${formatDateTime(row.addedToCartAt)}`
                                         : "Added to cart on GeM?"
                                     }
                                     className="w-2.5 h-2.5 accent-emerald-600 cursor-pointer"
@@ -5254,7 +5246,7 @@ export default function GeMSyncPage() {
                                   {lst.lastSyncError && (
                                     <span
                                       className="text-[10px] font-bold text-red-600 mt-1 inline-flex items-center gap-1"
-                                      title={lst.lastSyncErrorAt ? new Date(lst.lastSyncErrorAt).toLocaleString() : undefined}
+                                      title={lst.lastSyncErrorAt ? formatDateTime(lst.lastSyncErrorAt) : undefined}
                                     >
                                       <FiAlertTriangle size={11} /> Sync failed: {lst.lastSyncError}
                                     </span>
@@ -6020,7 +6012,7 @@ export default function GeMSyncPage() {
                               </span>
                               {lst.delisted && (
                                 <span
-                                  title={`Delisted${lst.delistedBy ? ` - by ${lst.delistedBy}` : ""}${lst.delistedAt ? ` on ${new Date(lst.delistedAt).toLocaleDateString("en-IN")}` : ""}`}
+                                  title={`Delisted${lst.delistedBy ? ` - by ${lst.delistedBy}` : ""}${lst.delistedAt ? ` on ${formatDMY(lst.delistedAt)}` : ""}`}
                                   className="ml-1.5 text-[9px] font-black uppercase tracking-wider text-rose-700 bg-rose-50 border border-rose-200 py-0.5 px-1.5 rounded"
                                 >
                                   Delisted
@@ -6444,7 +6436,7 @@ export default function GeMSyncPage() {
                                   }}
                                   title={
                                     groupedRow?.addedToCart && groupedRow?.addedToCartAt
-                                      ? `Added to cart${groupedRow.addedToCartBy ? ` by ${groupedRow.addedToCartBy}` : ""} on ${new Date(groupedRow.addedToCartAt).toLocaleString("en-IN")}`
+                                      ? `Added to cart${groupedRow.addedToCartBy ? ` by ${groupedRow.addedToCartBy}` : ""} on ${formatDateTime(groupedRow.addedToCartAt)}`
                                       : "Added to cart on GeM?"
                                   }
                                   className="w-3.5 h-3.5 accent-emerald-600 cursor-pointer"
@@ -6816,9 +6808,9 @@ export default function GeMSyncPage() {
                               <td className="py-2.5 px-4 text-[var(--gem-text-secondary)]">{dup.firmCode}</td>
                               <td className="py-2.5 px-4 text-[var(--gem-text-secondary)] truncate max-w-[160px]" title={dup.gemLink}>{dup.gemLink || "—"}</td>
                               <td className="py-2.5 px-4 text-center font-mono">₹{dup.rate}</td>
-                              <td className="py-2.5 px-4 text-[var(--gem-text-secondary)]">{dup.date ? new Date(dup.date).toLocaleDateString("en-IN") : "—"}</td>
+                              <td className="py-2.5 px-4 text-[var(--gem-text-secondary)]">{dup.date ? formatDMY(dup.date) : "—"}</td>
                               <td className="py-2.5 px-4 text-emerald-700">
-                                {keptListing ? `${keptListing.firmCode} · ₹${keptListing.rate} (${keptListing.date ? new Date(keptListing.date).toLocaleDateString("en-IN") : "—"})` : dup.keptId}
+                                {keptListing ? `${keptListing.firmCode} · ₹${keptListing.rate} (${keptListing.date ? formatDMY(keptListing.date) : "—"})` : dup.keptId}
                               </td>
                             </tr>
                           );

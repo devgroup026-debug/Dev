@@ -18,6 +18,7 @@ import {
 import { BID_COLUMNS, EDITABLE_FIELD_KEYS, CELL_DISPLAY_FORMATTERS, SECTIONS, SectionKey, AUTO_ONLY_SECTIONS, RAW_DATA_SECTIONS } from "@/lib/gemBids/columns";
 import { parseGemDate } from "@/lib/gemBids/expirySweep";
 import { guessInstituteForAddress } from "@/lib/gemBids/instituteMatch";
+import { formatDate } from "@/lib/formatDate";
 
 // Plain string sort (localeCompare) is wrong for the handful of columns
 // that aren't really text - a GeM date string ("16-10-2026 11:00:00") sorts
@@ -544,7 +545,7 @@ export default function GemBidTable({
                     <td className="pr-3 py-0.5 align-top" style={{ whiteSpace: "normal", wordBreak: "break-word" }}>
                       {s.party || "—"}
                     </td>
-                    <td className="pr-3 py-0.5 whitespace-nowrap align-top">{s.date ? new Date(s.date).toLocaleDateString("en-IN") : "—"}</td>
+                    <td className="pr-3 py-0.5 whitespace-nowrap align-top">{s.date ? formatDate(s.date) : "—"}</td>
                     <td className="py-0.5 align-top" style={{ whiteSpace: "normal", wordBreak: "break-word" }} title={s.place}>
                       {shortPlace(s.place) || "—"}
                     </td>
@@ -567,7 +568,7 @@ export default function GemBidTable({
   // this fills rate directly rather than a base/margin split.
   const renderPurchaseRateSuggestion = (it: BoqItem) => {
     if (!it.purchaseRate) return null;
-    const dateLabel = it.purchaseDate ? new Date(it.purchaseDate).toLocaleDateString("en-IN") : "";
+    const dateLabel = it.purchaseDate ? formatDate(it.purchaseDate) : "";
     return (
       <button
         type="button"

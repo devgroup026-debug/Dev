@@ -4,6 +4,7 @@ import Link from "next/link";
 import { FiArrowLeft } from "react-icons/fi";
 import BlockGuard from "@/components/BlockGuard";
 import { cbFetch, fmtPaise, todayIST } from "@/lib/cashbook/client";
+import { formatDate } from "@/lib/formatDate";
 
 type Account = { id: string; name: string; type: "CASH" | "BANK"; firmCode: string; openingPaise: number; openingDate: string; active: boolean };
 type Category = { id: string; name: string; direction: "IN" | "OUT" | "BOTH"; system: boolean; active: boolean };
@@ -81,7 +82,7 @@ export default function MastersPage() {
                   {accounts.map((a) => (
                     <tr key={a.id} className={`border-t border-slate-100 ${a.active ? "" : "opacity-50"}`}>
                       <td className="py-2 font-semibold">{a.name}</td><td>{a.type}</td><td>{a.firmCode || "-"}</td>
-                      <td className="text-right">{fmtPaise(a.openingPaise)}</td><td>{a.openingDate}</td>
+                      <td className="text-right">{fmtPaise(a.openingPaise)}</td><td>{formatDate(a.openingDate)}</td>
                       <td className="text-right whitespace-nowrap">
                         <button onClick={() => editAccount(a)} className="text-blue-600 text-xs font-bold mr-3">Edit</button>
                         <button onClick={() => run(() => cbFetch("/api/cashbook/accounts", { method: "PUT", json: { id: a.id, active: !a.active } }))} className="text-xs font-bold text-slate-600">{a.active ? "Band karo" : "Chalu karo"}</button>

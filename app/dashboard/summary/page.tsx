@@ -16,6 +16,7 @@ import {
   FiFileText,
 } from "react-icons/fi";
 import BlockGuard from "@/components/BlockGuard";
+import { formatDate, formatDateTime } from "@/lib/formatDate";
 
 // Same wording the two GeM fetch-history popups use on their own pages, so a
 // firm's "2 days ago" reads identically wherever it is seen.
@@ -85,6 +86,11 @@ interface SummaryData {
   statusBreakdown: StatusRow[];
   subPartyBreakdown: { subParty: string; count: number; value: number }[];
   ownerBreakdown: { owner: string; count: number; value: number }[];
+  monthlySales?: { month: string; value: number; count: number }[];
+  gemQueue?: {
+    fetched: { count: number; value: number };
+    intake: { count: number; value: number };
+  };
   bankStatements: {
     firmName: string;
     bankName: string;
@@ -153,6 +159,103 @@ function StatCard({
         <span className="text-[9px] font-black uppercase text-slate-400 tracking-wider block truncate">{label}</span>
         <span className="text-base sm:text-lg font-black text-slate-800 block leading-tight mt-0.5 truncate" title={value}>{value}</span>
         {sub && <span className="text-[10px] text-slate-400 font-bold block mt-0.5 truncate">{sub}</span>}
+      </div>
+    </div>
+  );
+}
+
+// ₹ in Indian short form for axis ticks and bar labels: 55.1L, 1.2Cr, 85K.
+function formatShortMoney(n: number) {
+  const v = n || 0;
+  if (v >= 1e7) return `₹${(v / 1e7).toFixed(v >= 1e8 ? 0 : 1)}Cr`;
+  if (v >= 1e5) return `₹${(v / 1e5).toFixed(v >= 1e6 ? 0 : 1)}L`;
+  if (v >= 1e3) return `₹${Math.round(v / 1e3)}K`;
+  return `₹${Math.round(v)}`;
+}
+
+const MONTH_NAMES = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+
+// Month-wise sales: one bar per month (last 12), one colour, hover for the
+// exact amount and order count. The current month is lighter because it is
+// still running.
+function MonthlySalesChart({ rows }: { rows: { month: string; value: number; count: number }[] }) {
+  const [hover, setHover] = useState<number | null>(null);
+  const currentMonth = new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Kolkata" }).slice(0, 7);
+  const max = Math.max(...rows.map((r) => r.value), 1);
+  // Round the top of the scale up to a tidy step so gridlines land on clean values.
+  const step = Math.pow(10, Math.floor(Math.log10(max)));
+  const top = Math.ceil(max / step) * step;
+  const ticks = [top, top / 2, 0];
+  const label = (m: string) => {
+    const [y, mo] = m.split("-");
+    return `${MONTH_NAMES[Number(mo) - 1]} ${y.slice(2)}`;
+  };
+  const best = rows.reduce((b, r, i) => (r.value > rows[b].value ? i : b), 0);
+
+  return (
+    <div className="relative">
+      <div className="flex">
+        <div className="w-12 shrink-0 relative h-48">
+          {ticks.map((t, i) => (
+            <span
+              key={i}
+              className="absolute right-2 text-[9px] font-bold text-slate-400 -translate-y-1/2"
+              style={{ top: `${(1 - t / top) * 100}%` }}
+            >
+              {formatShortMoney(t)}
+            </span>
+          ))}
+        </div>
+        <div className="flex-1 relative h-48">
+          {ticks.map((t, i) => (
+            <div key={i} className="absolute left-0 right-0 border-t border-slate-100" style={{ top: `${(1 - t / top) * 100}%` }} />
+          ))}
+          <div className="absolute inset-0 flex items-end gap-0.5">
+            {rows.map((r, i) => {
+              const running = r.month === currentMonth;
+              const h = (r.value / top) * 100;
+              return (
+                <div
+                  key={r.month}
+                  className="flex-1 h-full flex items-end justify-center cursor-default"
+                  onMouseEnter={() => setHover(i)}
+                  onMouseLeave={() => setHover(null)}
+                  aria-label={`${label(r.month)}: ₹${formatMoney(r.value)}, ${formatInt(r.count)} orders`}
+                >
+                  <div className="relative w-full max-w-[44px] flex flex-col items-center justify-end h-full">
+                    {(i === best || i === rows.length - 1) && (
+                      <span className="text-[9px] font-black text-slate-700 mb-0.5 whitespace-nowrap">{formatShortMoney(r.value)}</span>
+                    )}
+                    <div
+                      className={`w-full rounded-t ${running ? "bg-blue-300" : "bg-blue-600"} ${hover === i ? "opacity-80" : ""} transition-opacity`}
+                      style={{ height: `${Math.max(r.value > 0 ? 1 : 0, h)}%` }}
+                    />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          {hover !== null && (
+            <div
+              className="absolute z-10 -top-2 -translate-y-full -translate-x-1/2 bg-slate-900 text-white rounded-lg px-2.5 py-1.5 text-[10px] font-bold whitespace-nowrap pointer-events-none shadow-lg"
+              style={{ left: `${((hover + 0.5) / rows.length) * 100}%` }}
+            >
+              <div className="text-slate-300">
+                {label(rows[hover].month)}
+                {rows[hover].month === currentMonth ? " (chalu mahina)" : ""}
+              </div>
+              <div className="text-xs font-black">₹{formatMoney(rows[hover].value)}</div>
+              <div className="text-slate-300">{formatInt(rows[hover].count)} orders</div>
+            </div>
+          )}
+        </div>
+      </div>
+      <div className="flex pl-12 mt-1.5 gap-0.5">
+        {rows.map((r) => (
+          <span key={r.month} className="flex-1 text-center text-[9px] font-bold text-slate-500 truncate">
+            {label(r.month)}
+          </span>
+        ))}
       </div>
     </div>
   );
@@ -458,6 +561,45 @@ export default function SummaryDashboardPage() {
                   color="bg-fuchsia-600"
                 />
               </div>
+
+              {/* GeM orders waiting on the Fetch GeM Orders page */}
+              {data.gemQueue && (
+                <div className="grid grid-cols-2 gap-3">
+                  <Link href="/dashboard/orders/fetch-gem-orders" className="block">
+                    <StatCard
+                      icon={<FiPackage size={16} />}
+                      label="Fetched GeM Orders (verify baaki)"
+                      value={`₹${formatMoney(data.gemQueue.fetched.value)}`}
+                      sub={`${formatInt(data.gemQueue.fetched.count)} orders`}
+                      color="bg-sky-600"
+                    />
+                  </Link>
+                  <Link href="/dashboard/orders/fetch-gem-orders" className="block">
+                    <StatCard
+                      icon={<FiFileText size={16} />}
+                      label="GeM Intake (transfer baaki)"
+                      value={`₹${formatMoney(data.gemQueue.intake.value)}`}
+                      sub={`${formatInt(data.gemQueue.intake.count)} orders`}
+                      color="bg-violet-600"
+                    />
+                  </Link>
+                </div>
+              )}
+
+              {/* Month-wise sales */}
+              {data.monthlySales && data.monthlySales.length > 0 && (
+                <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-5">
+                  <div className="flex items-center justify-between flex-wrap gap-2 mb-6">
+                    <h3 className="text-xs font-black uppercase tracking-wider text-slate-900 flex items-center gap-1.5">
+                      <FiTrendingUp className="text-blue-600" size={14} /> Month-wise Sales
+                    </h3>
+                    <span className="text-[10px] font-bold text-slate-400">
+                      Order value, cancel/return chhod kar · halka bar = chalu mahina
+                    </span>
+                  </div>
+                  <MonthlySalesChart rows={data.monthlySales} />
+                </div>
+              )}
 
               {/* Order Status Pipeline */}
               <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-5">
@@ -934,7 +1076,7 @@ export default function SummaryDashboardPage() {
                           {f.lastFetchedAt ? (
                             <div className="text-right shrink-0">
                               <p className="text-xs font-bold text-slate-700 font-mono">
-                                {new Date(f.lastFetchedAt).toLocaleDateString("en-GB")}{" "}
+                                {formatDate(f.lastFetchedAt)}{" "}
                                 <span className="text-slate-400">{new Date(f.lastFetchedAt).toLocaleTimeString("en-GB")}</span>
                               </p>
                               <p className="text-[10px] font-bold text-blue-600">{formatRelativeTime(f.lastFetchedAt)}</p>
@@ -993,7 +1135,7 @@ export default function SummaryDashboardPage() {
                                 <>
                                   <td className="py-2.5 px-2.5 text-right font-mono text-slate-500">{entry.itemCount}</td>
                                   <td className="py-2.5 px-2.5 font-mono text-slate-500">
-                                    {new Date(entry.fetchedAt).toLocaleString("en-IN", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })}
+                                    {formatDateTime(entry.fetchedAt)}
                                   </td>
                                   <td className="py-2.5 px-5 text-right font-bold text-blue-600">{formatRelativeTime(entry.fetchedAt)}</td>
                                 </>
@@ -1061,7 +1203,7 @@ export default function SummaryDashboardPage() {
                                 ₹{formatMoney(s.closingBalance)}
                               </td>
                               <td className="py-2.5 px-2.5 font-mono text-slate-500">
-                                {s.updatedAt ? new Date(s.updatedAt).toLocaleDateString("en-GB") : "—"}
+                                {s.updatedAt ? formatDate(s.updatedAt) : "—"}
                               </td>
                               <td className="py-2.5 px-5 text-right">
                                 <span className={`inline-flex items-center gap-1 border text-[10px] font-black uppercase px-2 py-1 rounded-full ${tone}`}>

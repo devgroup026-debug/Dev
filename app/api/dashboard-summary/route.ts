@@ -79,6 +79,21 @@ export async function GET(req: Request) {
                 },
               },
             ],
+            // Sales per calendar month (India time), same rules as "This Month"
+            // above so the latest bar always equals that card.
+            monthly: [
+              { $match: notSplitOrder },
+              {
+                $group: {
+                  _id: { $dateToString: { format: "%Y-%m", date: "$createdAt", timezone: "Asia/Kolkata" } },
+                  value: { $sum: { $ifNull: ["$totalAmount", 0] } },
+                  count: { $sum: 1 },
+                },
+              },
+              { $match: { _id: { $ne: null } } },
+              { $sort: { _id: -1 } },
+              { $limit: 12 },
+            ],
             pending: [
               { $match: { status: { $in: PENDING_STATUSES } } },
               {
@@ -164,6 +179,26 @@ export async function GET(req: Request) {
       count: o.count,
       value: round2(o.value),
     }));
+
+    const monthlySales = (facetResult.monthly || [])
+      .map((m: any) => ({ month: m._id as string, value: round2(m.value), count: m.count }))
+      .reverse();
+
+    // GeM orders waiting on the Fetch GeM Orders page: "Fetched Orders" tab
+    // (raw_gem_orders) and "Intake" tab (gem_order_intake, minus disabled).
+    const queueMatch: Record<string, any> = { disabled: { $ne: true } };
+    if (firmCode) queueMatch.firmCode = firmCode;
+    const sumQueue = async (name: string) => {
+      const [r] = await db
+        .collection(name)
+        .aggregate([
+          { $match: queueMatch },
+          { $group: { _id: null, count: { $sum: 1 }, value: { $sum: { $ifNull: ["$totalAmount", 0] } } } },
+        ])
+        .toArray();
+      return { count: r?.count || 0, value: round2(r?.value || 0) };
+    };
+    const [fetchedQueue, intakeQueue] = await Promise.all([sumQueue("raw_gem_orders"), sumQueue("gem_order_intake")]);
 
     const pendingPaymentValue = Math.max(0, round2(totals.totalOrderValue - totals.totalReceived - totals.totalDeducted));
 
@@ -436,6 +471,8 @@ export async function GET(req: Request) {
       statusBreakdown,
       subPartyBreakdown,
       ownerBreakdown,
+      monthlySales,
+      gemQueue: { fetched: fetchedQueue, intake: intakeQueue },
       purchase: {
         todayPurchaseValue: round2(purchase.todayPurchaseValue || 0),
         todayPurchaseCount: purchase.todayPurchaseCount || 0,

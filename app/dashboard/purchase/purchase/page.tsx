@@ -11,6 +11,7 @@ import PurchaseReturnPage from "@/components/purchase/PurchaseReturnPage";
 import * as XLSX from 'xlsx';
 import BlockGuard from "@/components/BlockGuard";
 import Link from "next/link";
+import { formatDate } from "@/lib/formatDate";
 
 // 1. Define the Interface to fix "red line" property errors
 // interface StockItem {
@@ -244,7 +245,7 @@ export default function PurchaseLogisticsPage() {
 
     const reportData = filteredReceivedData.map(item => ({
       "Order ID": item.orderNo || item.orderNumber || "N/A",
-      "Date": new Date(item.createdAt).toLocaleDateString(),
+      "Date": formatDate(item.createdAt),
       "Item Name": item.itemName,
       "SKU": item.sku || "N/A",
       "Vendor": item.vendor,

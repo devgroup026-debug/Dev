@@ -18,6 +18,7 @@ import {
 import BlockGuard from "@/components/BlockGuard";
 import SearchableSelect from "@/app/dashboard/tasks/components/SearchableSelect";
 import { parseDateToSortable } from "@/lib/reconciliation/matchingEngine";
+import { formatDate, formatDateTime } from "@/lib/formatDate";
 
 interface Transaction {
   sno: string;
@@ -557,7 +558,7 @@ export default function StatementPage() {
     if (!viewingStatement) return;
     if (
       !confirm(
-        `Delete this entry?\n${txn.date} — ${txn.description || "(no description)"}\nDebit: ₹${formatMoney(txn.debit)}  Credit: ₹${formatMoney(txn.credit)}`
+        `Delete this entry?\n${formatDate(txn.date)} — ${txn.description || "(no description)"}\nDebit: ₹${formatMoney(txn.debit)}  Credit: ₹${formatMoney(txn.credit)}`
       )
     )
       return;
@@ -839,11 +840,11 @@ export default function StatementPage() {
                   <div className="space-y-1.5 pt-1">
                     {saveResult.gaps.map((g, idx) => (
                       <div key={idx} className="bg-white border border-red-200 rounded-lg p-2.5 text-[11px]">
-                        <span className="font-bold text-slate-700">{g.afterDate}</span>
+                        <span className="font-bold text-slate-700">{formatDate(g.afterDate)}</span>
                         <span className="text-slate-400"> (₹{formatMoney(g.afterBalance)}) </span>
                         <span className="text-red-600 font-bold">→ gap →</span>
                         <span className="text-slate-400"> </span>
-                        <span className="font-bold text-slate-700">{g.beforeDate}</span>
+                        <span className="font-bold text-slate-700">{formatDate(g.beforeDate)}</span>
                         <span className="text-slate-400"> (₹{formatMoney(g.beforeBalance)})</span>
                         <span className="text-red-600 font-bold"> — expected ₹{formatMoney(g.expectedBalance)}, off by ₹{formatMoney(Math.abs(g.difference))}</span>
                       </div>
@@ -974,7 +975,7 @@ export default function StatementPage() {
                           )}
                         </td>
                         <td className="py-3.5 px-5 text-center font-mono text-slate-500">
-                          {s.updatedAt ? new Date(s.updatedAt).toLocaleDateString() : "—"}
+                          {s.updatedAt ? formatDate(s.updatedAt) : "—"}
                           {daysSinceLabel(s.updatedAt) && (
                             <span className={`block text-[10px] font-bold normal-case mt-0.5 ${daysSinceLabel(s.updatedAt)!.tone}`}>
                               {daysSinceLabel(s.updatedAt)!.text}
@@ -1060,7 +1061,7 @@ export default function StatementPage() {
                 <div className="space-y-1">
                   {viewingStatement.gaps.map((g, idx) => (
                     <p key={idx} className="text-[11px] text-red-700">
-                      Between <span className="font-bold">{g.afterDate}</span> and <span className="font-bold">{g.beforeDate}</span> — balance jumps unexpectedly by ₹{formatMoney(Math.abs(g.difference))}
+                      Between <span className="font-bold">{formatDate(g.afterDate)}</span> and <span className="font-bold">{formatDate(g.beforeDate)}</span> — balance jumps unexpectedly by ₹{formatMoney(Math.abs(g.difference))}
                     </p>
                   ))}
                 </div>
@@ -1098,7 +1099,7 @@ export default function StatementPage() {
                     <div key={idx} className="flex items-center justify-between text-[11px] text-slate-600">
                       <span className="font-bold text-slate-800 truncate max-w-[200px]">{u.fileName || "Unnamed file"}</span>
                       <span>{u.addedCount} added{u.duplicateCount > 0 ? `, ${u.duplicateCount} duplicate` : ""}</span>
-                      <span className="text-slate-400">{u.uploadedAt ? new Date(u.uploadedAt).toLocaleString() : ""}</span>
+                      <span className="text-slate-400">{u.uploadedAt ? formatDateTime(u.uploadedAt) : ""}</span>
                     </div>
                   ))}
               </div>
@@ -1146,7 +1147,7 @@ export default function StatementPage() {
                           )}
                           <tr className="hover:bg-slate-50">
                             <td className="py-2.5 px-3 text-slate-400 font-mono">{t.sno || idx + 1}</td>
-                            <td className="py-2.5 px-3 font-mono text-slate-700">{t.date}</td>
+                            <td className="py-2.5 px-3 font-mono text-slate-700">{formatDate(t.date)}</td>
                             <td className="py-2.5 px-3 text-slate-700">{t.description || "—"}</td>
                             <td className="py-2.5 px-3">
                               {matchedInstitute ? (
@@ -1180,7 +1181,7 @@ export default function StatementPage() {
                                 onChange={() => handleToggleMiracle(t)}
                                 title={
                                   t.miracleEntered
-                                    ? `Entered in Miracle by ${t.miracleEnteredBy || "—"}${t.miracleEnteredAt ? ` on ${new Date(t.miracleEnteredAt).toLocaleString("en-IN")}` : ""}`
+                                    ? `Entered in Miracle by ${t.miracleEnteredBy || "—"}${t.miracleEnteredAt ? ` on ${formatDateTime(t.miracleEnteredAt)}` : ""}`
                                     : "Mark as entered in Miracle"
                                 }
                                 className="w-4 h-4 rounded border-slate-300 text-emerald-600 cursor-pointer"
@@ -1308,7 +1309,7 @@ export default function StatementPage() {
                           t.credit > 0 && !matchedInstitute ? allFirmsDdByKey[`${statementId}|${txnKey(t)}`] || null : null;
                         return (
                           <tr key={`${statementId}|${idx}`} className="hover:bg-slate-50">
-                            <td className="py-2.5 px-3 font-mono text-slate-700">{t.date}</td>
+                            <td className="py-2.5 px-3 font-mono text-slate-700">{formatDate(t.date)}</td>
                             <td className="py-2.5 px-3 font-mono text-slate-700">{firmLabel}</td>
                             <td className="py-2.5 px-3 text-slate-700">{t.description || "—"}</td>
                             <td className="py-2.5 px-3">

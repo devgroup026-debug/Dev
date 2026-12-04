@@ -1,6 +1,7 @@
 "use client";
 import { useState, useMemo, useEffect } from "react";
 import { FiSave, FiSearch, FiCalendar, FiUser, FiTag, FiDownload } from "react-icons/fi";
+import { formatDate } from "@/lib/formatDate";
 
 interface ReceivedPurchaseTableProps {
   data: any[];
@@ -258,7 +259,7 @@ export default function ReceivedPurchaseTable({
                 <tr key={item._id} className="hover:bg-slate-50 transition-colors">
                   <td className="py-4 px-6 font-black text-blue-600 text-xs">{item.orderNumber || "---"}</td>
                   <td className="py-4 px-6 text-[11px] font-bold text-slate-500">
-                    {new Date(item.receivedAt).toLocaleDateString('en-GB')}
+                    {formatDate(item.receivedAt)}
                   </td>
                   <td className="py-4 px-6">
                     <div className="flex flex-col">

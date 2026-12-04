@@ -22,6 +22,7 @@ import {
   FiX,
   FiPlus
 } from "react-icons/fi";
+import { formatDate } from "@/lib/formatDate";
 
 interface RawGeMOrder {
   _id: string;
@@ -990,7 +991,7 @@ export default function FetchGeMOrdersPage() {
                           {order.contractNo}
                           {order.contractUrl && <FiExternalLink size={11} />}
                         </a>
-                        {order.contractDate && <div className="text-[10px] text-slate-400 font-semibold">{order.contractDate}</div>}
+                        {order.contractDate && <div className="text-[10px] text-slate-400 font-semibold">{formatDate(order.contractDate)}</div>}
                       </td>
                       <td className="px-3 py-3 text-center font-bold text-slate-900">{order.qty} nos</td>
                       <td className="px-3 py-3 text-right font-bold text-slate-900">₹{order.rate}</td>
@@ -1146,7 +1147,7 @@ export default function FetchGeMOrdersPage() {
                           {order.contractNo}
                           {order.contractUrl && <FiExternalLink size={11} />}
                         </a>
-                        {order.contractDate && <div className="text-[10px] text-slate-400 font-semibold">{order.contractDate}</div>}
+                        {order.contractDate && <div className="text-[10px] text-slate-400 font-semibold">{formatDate(order.contractDate)}</div>}
                       </td>
                       <td className="px-3 py-3 text-center font-bold text-slate-900">{order.qty} nos</td>
                       <td className="px-3 py-3 text-right font-bold text-slate-900">₹{order.rate}</td>
@@ -1278,7 +1279,7 @@ export default function FetchGeMOrdersPage() {
                           {order.contractNo}
                           {order.contractUrl && <FiExternalLink size={11} />}
                         </a>
-                        {order.contractDate && <div className="text-[10px] text-slate-400 font-semibold">{order.contractDate}</div>}
+                        {order.contractDate && <div className="text-[10px] text-slate-400 font-semibold">{formatDate(order.contractDate)}</div>}
                       </td>
                       <td className="px-3 py-3 text-center font-bold text-slate-900">{order.qty} nos</td>
                       <td className="px-3 py-3 text-right font-bold text-slate-900">₹{order.rate}</td>
@@ -1718,7 +1719,7 @@ export default function FetchGeMOrdersPage() {
                     </div>
                     {f.lastFetchedAt ? (
                       <div className="text-right">
-                        <p className="text-xs font-bold text-slate-700">{new Date(f.lastFetchedAt).toLocaleDateString("en-GB")}</p>
+                        <p className="text-xs font-bold text-slate-700">{formatDate(f.lastFetchedAt)}</p>
                         <p className="text-[10px] font-bold text-slate-400">{new Date(f.lastFetchedAt).toLocaleTimeString("en-GB")}</p>
                       </div>
                     ) : (

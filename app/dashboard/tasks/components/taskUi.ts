@@ -1,4 +1,5 @@
 import type { TaskPriority, TaskRole, TaskStatus, TaskUserDTO } from "@/lib/tasks/types";
+import { formatDateTime } from "@/lib/formatDate";
 
 /* ---------------------------------------------------------------- session */
 
@@ -76,15 +77,9 @@ export const CATEGORY_LABEL = (c: string) => c.replace(/_/g, " ").toLowerCase();
 
 const IST = "Asia/Kolkata";
 
-/** dd-MMM-yyyy hh:mm a, in IST. */
+/** dd-mm-yyyy hh:mm AM, in IST. */
 export function fmtDateTime(d?: string | Date | null): string {
-  if (!d) return "-";
-  const date = new Date(d);
-  if (isNaN(date.getTime())) return "-";
-  const day = new Intl.DateTimeFormat("en-GB", { timeZone: IST, day: "2-digit", month: "short", year: "numeric" })
-    .format(date).replace(/ /g, "-");
-  const time = new Intl.DateTimeFormat("en-US", { timeZone: IST, hour: "2-digit", minute: "2-digit", hour12: true }).format(date);
-  return `${day} ${time}`;
+  return formatDateTime(d, "-");
 }
 
 const istDayKey = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: IST }).format(d); // YYYY-MM-DD

@@ -9,6 +9,7 @@ import {
   WA_RESULTS_SYNCED_EVENT,
   type WaEnqueueResponse,
 } from "@/lib/waExtension";
+import { formatDateTime } from "@/lib/formatDate";
 
 /** Human summary of what the extension did with a batch. */
 function describeEnqueue(r: WaEnqueueResponse, noun: string): string {
@@ -914,7 +915,7 @@ export default function CourierTrackingPage() {
                     {dcWhatsappRecords.map((r) => (
                       <tr key={r._id}>
                         <td className="py-2 pr-4 text-slate-500 font-mono whitespace-nowrap">
-                          {new Date(r.requestedAt).toLocaleString("en-GB", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })}
+                          {formatDateTime(r.requestedAt)}
                         </td>
                         <td className="py-2 pr-4 text-slate-700 font-bold">{r.instituteName}</td>
                         <td className="py-2 pr-4 text-slate-500">{(r.orderNos || []).join(", ")}</td>

@@ -1,6 +1,7 @@
 "use client";
 import { useState, useMemo } from "react";
 import { FiSave, FiTrash2, FiChevronUp, FiChevronDown, FiFilter, FiX } from "react-icons/fi";
+import { formatDate } from "@/lib/formatDate";
 
 interface Props {
   data: any[];
@@ -186,7 +187,7 @@ export default function PurchaseRequestTable({ data, vendors, stockData, onInput
               {filteredAndSortedData.map((req) => (
                 <tr key={req._id} className="hover:bg-slate-50 transition-colors">
                   <td className="py-2 px-2 text-[11px] font-medium text-slate-500 border-r border-slate-100">
-                    {new Date(req.createdAt).toLocaleDateString('en-GB')}
+                    {formatDate(req.createdAt)}
                   </td>
 
                   <td className="py-2 px-2 border-r border-slate-100">

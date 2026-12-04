@@ -6,6 +6,7 @@ import { FiArrowLeft } from "react-icons/fi";
 import BlockGuard from "@/components/BlockGuard";
 import { autoSplit } from "@/components/cashbook/OnAccountPanel";
 import { cbFetch, fmtPaise, todayIST, useOmsUser } from "@/lib/cashbook/client";
+import { formatDate } from "@/lib/formatDate";
 
 type Institute = { name: string; pendingOrders: number; outstanding: number; onAccount: number };
 type POrder = { id: string; orderNo: string; contractDate: string; itemName: string; outstandingPaise: number };
@@ -169,7 +170,7 @@ function Form() {
                       <div key={o.id} className="flex items-center justify-between gap-2 px-3 py-2">
                         <div className="min-w-0">
                           <p className="text-sm font-semibold truncate">{o.orderNo}</p>
-                          <p className="text-[11px] text-slate-400">{o.contractDate} · baaki {fmtPaise(o.outstandingPaise)}</p>
+                          <p className="text-[11px] text-slate-400">{formatDate(o.contractDate)} · baaki {fmtPaise(o.outstandingPaise)}</p>
                         </div>
                         <input inputMode="decimal" value={v} onChange={(e) => setAlloc((a) => ({ ...a, [o.id]: e.target.value }))} placeholder="₹" className={`w-28 border rounded-lg px-2 py-1.5 text-right ${bad ? "border-red-500 bg-red-50" : "border-slate-300"}`} />
                       </div>

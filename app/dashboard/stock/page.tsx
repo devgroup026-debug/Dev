@@ -6,6 +6,7 @@ import ItemReportModal from "@/components/ItemReportModal";
 import Link from "next/link";
 import { useState, useEffect, useMemo } from "react";
 import { FiMapPin, FiPackage, FiTrendingUp, FiSearch, FiEdit, FiDownload, FiArrowUp, FiArrowDown, FiEye, FiEyeOff } from "react-icons/fi";
+import { formatDate } from "@/lib/formatDate";
 
 
 export default function StockPage() {
@@ -215,7 +216,7 @@ export default function StockPage() {
     XLSX.utils.book_append_sheet(workbook, worksheet, "Stock Report");
 
     // Download the file
-    XLSX.writeFile(workbook, `Stock_Report_${new Date().toLocaleDateString()}.xlsx`);
+    XLSX.writeFile(workbook, `Stock_Report_${formatDate(new Date())}.xlsx`);
   };
 
   const isSuperAdmin = ["chintan", "hitesh"].includes(loginUser?.toLowerCase()) || userPermissions?.boss === true;
@@ -878,7 +879,7 @@ export default function StockPage() {
                             <div className="grid grid-cols-2 md:grid-cols-3 gap-2 text-xs">
                               <div className="bg-slate-50 rounded-lg p-2 border border-slate-100">
                                 <p className="text-[9px] font-black text-slate-400 uppercase tracking-wider mb-0.5">Date</p>
-                                <p className="font-bold text-slate-700">{d.date}</p>
+                                <p className="font-bold text-slate-700">{formatDate(d.date)}</p>
                               </div>
                               <div className="bg-slate-50 rounded-lg p-2 border border-slate-100">
                                 <p className="text-[9px] font-black text-slate-400 uppercase tracking-wider mb-0.5">Type</p>

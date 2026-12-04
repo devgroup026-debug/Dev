@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import mongoose from "mongoose";
 import { denyUnlessBoss } from "@/lib/auth";
+import { formatDate } from "@/lib/formatDate";
 import JSZip from "jszip";
 import BackupLog from "@/models/BackupLog";
 import { uploadFileToGoogleDrive } from "@/lib/googleDrive";
@@ -172,7 +173,7 @@ export async function POST(req: Request) {
           await sendBackupEmail(zipBuffer, fileName, {
             collectionsCount,
             recordsCount: totalRecordsCount,
-            dateLabel: todayDate,
+            dateLabel: formatDate(todayDate),
           });
           await BackupLog.updateOne({ date: todayDate }, { emailSentAt: new Date() });
           channelMessages.push("Emailed to Gmail successfully.");

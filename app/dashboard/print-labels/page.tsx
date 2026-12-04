@@ -6,6 +6,7 @@ import QRCode from 'qrcode';
 import BlockGuard from "@/components/BlockGuard";
 import Link from "next/link";
 import { newLabelId, dispatchScanUrl, DispatchLabelPayload } from "@/lib/dispatchLabel";
+import { formatDate } from "@/lib/formatDate";
 
 // Used only if a company has neither dispatchAddress nor mobile set (e.g. an
 // older record created before those fields existed) - keeps label generation
@@ -635,7 +636,7 @@ export default function PrintLabelsPage() {
                                             {/* createdAt fallback is only for rows left over from the
                                                 earlier design that saved at print time; drop it once
                                                 those are cleared out. */}
-                                            {new Date(h.scannedAt || h.createdAt || "").toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}
+                                            {formatDate(h.scannedAt || h.createdAt || "")}
                                         </td>
                                         <td className="py-2.5 pr-3 text-gray-600">{h.fromFirmName}</td>
                                         <td className="py-2.5 pr-3 font-semibold text-gray-800">{h.toInstituteName || h.toBuyerName}</td>

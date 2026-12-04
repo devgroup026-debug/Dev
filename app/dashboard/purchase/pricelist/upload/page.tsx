@@ -4,6 +4,7 @@ import { FiUploadCloud, FiCheckCircle, FiAlertTriangle, FiDownload } from "react
 import { applyDiscount } from "@/lib/pricelist/applyDiscount";
 import ManualItemForm from "@/components/purchase/pricelist/ManualItemForm";
 import PricelistShell from "@/components/purchase/pricelist/PricelistShell";
+import { formatDate, formatDateTime } from "@/lib/formatDate";
 
 const inr = (n: number | null | undefined) => (typeof n === "number" ? n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : "—");
 
@@ -99,7 +100,7 @@ function UploadBody({ user }: { user: { username: string; isAdmin: boolean } }) 
     const ok = window.confirm(
       `Delete this pricelist?
 
-${h.supplier_name} - ${h.row_count} rows (uploaded ${h.uploaded_at ? new Date(h.uploaded_at).toLocaleString("en-IN") : ""})
+${h.supplier_name} - ${h.row_count} rows (uploaded ${h.uploaded_at ? formatDateTime(h.uploaded_at) : ""})
 
 ${c.items ?? 0} items and their tags will be permanently removed. This cannot be undone.`
     );
@@ -287,10 +288,10 @@ ${c.items ?? 0} items and their tags will be permanently removed. This cannot be
                 <tr key={h._id} className="border-t border-slate-100">
                   <td className="p-2 font-bold">{h.supplier_name}</td>
                   <td className="p-2">{h.brand}</td>
-                  <td className="p-2">{h.valid_from ? new Date(h.valid_from).toLocaleDateString("en-IN") : "—"}</td>
+                  <td className="p-2">{h.valid_from ? formatDate(h.valid_from) : "—"}</td>
                   <td className="p-2 text-right">{h.row_count}</td>
                   <td className="p-2">{h.uploaded_by}</td>
-                  <td className="p-2">{h.uploaded_at ? new Date(h.uploaded_at).toLocaleString("en-IN") : "—"}</td>
+                  <td className="p-2">{h.uploaded_at ? formatDateTime(h.uploaded_at) : "—"}</td>
                   <td className="p-2 text-center">
                     <span className={`px-2 py-0.5 rounded-full text-[10px] font-black ${h.status === "ACTIVE" ? "bg-emerald-100 text-emerald-700" : "bg-slate-100 text-slate-500"}`}>
                       {h.status === "ACTIVE" && <FiCheckCircle className="inline mr-1" />}{h.status}
