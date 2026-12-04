@@ -1192,23 +1192,15 @@
 
     // Re-read rather than trust a passed-in snapshot - same reasoning as
     // runBatchStepIfActive's own re-reads elsewhere in this file. Used for
-    // the completion notification's city summary and to drop any city that
-    // came back empty this run from the cached city list (see
-    // pollAndMaybeStartAutoSync in background.js, which reads that cache
-    // for "All Cities" batches) - cheap, self-correcting housekeeping: a
-    // city pruned here just won't be tried again until "Load All Cities
-    // From GeM" is clicked in the popup to refresh the cache.
+    // the completion notification's city summary.
     const cbData = await chrome.storage.local.get(CITY_BATCH_KEY);
     const finishedBatch = cbData[CITY_BATCH_KEY] || {};
     const totalCities = (finishedBatch.cities || []).length;
     const emptyCities = finishedBatch.emptyCities || [];
     const unmatchedCities = finishedBatch.unmatchedCities || [];
-    if (emptyCities.length) {
-      sendToBackground("GEM_BID_CITIES_PRUNE", {
-        state: finishedBatch.state || "Gujarat",
-        removeCities: emptyCities,
-      }).catch(() => {});
-    }
+    // Empty cities are NOT removed from the cached list any more: a city
+    // with no bids today can have bids tomorrow, and pruning shrank
+    // Gujarat's list from 37 cities down to 3 over a few runs.
 
     const userData = await chrome.storage.local.get(OMS_USER_KEY);
     const applyResult = await sendToBackground("GEM_BID_SYNC_APPLY", {

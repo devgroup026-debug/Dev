@@ -38,10 +38,10 @@ function getFirmsFromBackground() {
   return new Promise((resolve) => {
     chrome.runtime.sendMessage({ type: "GEM_GET_FIRMS" }, (response) => {
       if (chrome.runtime.lastError || !response || !response.ok) {
-        resolve([]);
+        resolve({ firms: [], error: (response && response.error) || "" });
         return;
       }
-      resolve(response.firms);
+      resolve({ firms: response.firms, error: "" });
     });
   });
 }
@@ -139,7 +139,12 @@ function showResultModal(title, message, isError) {
 
 async function pickFirmCode() {
   const stored = await chrome.storage.local.get(["lastFirmCode"]);
-  const firms = await getFirmsFromBackground();
+  const { firms, error } = await getFirmsFromBackground();
+  if (/HTTP 401/.test(error)) {
+    // Orders cannot be sent without a Dev OMS login either, so stop here.
+    alert("Is Chrome me Dev OMS ka login nahi hai.\n\nNaye tab me https://dev-two-gilt.vercel.app/login kholo, login karo, phir yahan dobara Fetch dabao.");
+    return null;
+  }
 
   let firmCode;
   if (firms.length) {
@@ -147,7 +152,7 @@ async function pickFirmCode() {
   } else {
     // Backend list fetch failed - fall back to the old free-text prompt.
     const typed = prompt(
-      "Firm list load nahi ho payi. Firm Code likho (jaise MK, VARSH, SS):",
+      "Firm list load nahi ho payi" + (error ? " (" + error + ")" : "") + ". Firm Code likho (jaise MK, VARSH, SS):",
       stored.lastFirmCode || ""
     );
     firmCode = typed ? typed.trim().toUpperCase() : null;
