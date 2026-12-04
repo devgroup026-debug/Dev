@@ -3,6 +3,7 @@
 import { NextResponse } from "next/server";
 import mongoose from "mongoose";
 import dbConnect from "@/lib/dbConnect";
+import { getSessionUser } from "@/lib/auth";
 import CashAccount from "@/models/CashAccount";
 import CashCategory from "@/models/CashCategory";
 import CashbookEntry from "@/models/CashbookEntry";
@@ -28,37 +29,18 @@ export const CB_PERMISSION_KEYS = [
 ] as const;
 export type CbPermission = (typeof CB_PERMISSION_KEYS)[number];
 
-// Same hardcoded super-admins as app/api/login + lib/tasks/permissions.ts.
-const HARDCODED_ADMINS = ["admin", "chintan", "hitesh"];
-
 export interface CbActor {
   username: string;
   isAdmin: boolean;
   has: (p: CbPermission) => boolean;
 }
 
-/**
- * Identify the acting user from the x-oms-user header and re-read permissions
- * from the DB on every request. Same (spoofable) trust model as the rest of
- * the app: the username is client-supplied.
- */
+/** Identify the acting user from the signed login cookie; permissions are re-read from the DB. */
 export async function getCbActor(req: Request): Promise<CbActor> {
   await dbConnect();
-  const url = new URL(req.url);
-  const username = (req.headers.get("x-oms-user") || url.searchParams.get("username") || "").trim();
-  if (!username) throw new CbError(401, "Login karo pehle (user pehchaan nahi hui)");
-
-  let perms: Record<string, boolean> = {};
-  let isAdmin = HARDCODED_ADMINS.includes(username.toLowerCase());
-  if (!isAdmin) {
-    const db = mongoose.connection.db;
-    if (!db) throw new CbError(500, "Database connection not initialized");
-    const user: any = await db.collection("users").findOne({ username }, { projection: { permissions: 1 } });
-    if (!user) throw new CbError(401, "User nahi mila, dobara login karo");
-    perms = user.permissions || {};
-    isAdmin = perms.boss === true;
-  }
-  return { username, isAdmin, has: (p) => isAdmin || perms[p] === true };
+  const user = await getSessionUser(req);
+  if (!user) throw new CbError(401, "Login karo pehle (user pehchaan nahi hui)");
+  return { username: user.username, isAdmin: user.isBoss, has: (p) => user.isBoss || user.permissions[p] === true };
 }
 
 export function requirePerm(actor: CbActor, ...any: CbPermission[]) {

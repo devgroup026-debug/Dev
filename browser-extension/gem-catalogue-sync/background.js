@@ -13,7 +13,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   // Fetches the firm list for the "select your firm" dropdown, sourced from
   // Dev OMS's own companies collection instead of a free-text prompt.
   if (message.type === "GEM_GET_FIRMS") {
-    fetch(`${API_BASE}/api/companies`)
+    fetch(`${API_BASE}/api/companies`, { credentials: "include" })
       .then(async (res) => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const companies = await res.json();
@@ -30,7 +30,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === "GEM_SEND_CATALOGUE") {
-    fetch(`${API_BASE}/api/gem-sync?action=save_catalogue_links`, {
+    fetch(`${API_BASE}/api/gem-sync?action=save_catalogue_links`, { credentials: "include",
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ firmCode: message.firmCode, rows: message.rows })
@@ -47,7 +47,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === "GEM_SEND_STOCK") {
-    fetch(`${API_BASE}/api/gem-sync?action=save_stock_fields`, {
+    fetch(`${API_BASE}/api/gem-sync?action=save_stock_fields`, { credentials: "include",
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -238,7 +238,7 @@ async function fetchAllStock(firmCode, rows, sourceTabId) {
         // Stock marked invalid on GeM - deliberately not saved to OMS.
         invalidCount++;
       } else if (data && data.ready && (data.currentStock || data.minQtyPerConsignee)) {
-        const res = await fetch(`${API_BASE}/api/gem-sync?action=save_stock_fields`, {
+        const res = await fetch(`${API_BASE}/api/gem-sync?action=save_stock_fields`, { credentials: "include",
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({

@@ -27,9 +27,13 @@ async function init() {
     }
 
     const [credsRes, firmsRes] = await Promise.all([
-      fetch(`${OMS_ORIGIN}/api/gem-credentials?username=${encodeURIComponent(currentOmsUsername)}`),
-      fetch(`${OMS_ORIGIN}/api/companies`),
+      fetch(`${OMS_ORIGIN}/api/gem-credentials?username=${encodeURIComponent(currentOmsUsername)}`, { credentials: "include" }),
+      fetch(`${OMS_ORIGIN}/api/companies`, { credentials: "include" }),
     ]);
+    if (credsRes.status === 401) {
+      listEl.innerHTML = `<p style="color:#666;font-size:12px;">Dev OMS me login karo, phir yahan wapas aao.</p>`;
+      return;
+    }
     credsCache = await credsRes.json();
     const firms = await firmsRes.json();
     firmNameByCode = Object.fromEntries((Array.isArray(firms) ? firms : []).map((f) => [f.firmCode, f.firmName]));

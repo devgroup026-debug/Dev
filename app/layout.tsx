@@ -8,7 +8,10 @@ import Footer from "@/components/Footer";
 import WaExtensionSync from "@/components/WaExtensionSync";
 // DISABLED (Urgent Tasks): import UrgentTaskPopup from "@/components/UrgentTaskPopup";
 import { getPageTitle } from "@/lib/pageTitles";
+import { installAuthFetch } from "@/lib/authFetch";
 import "./globals.css";
+
+installAuthFetch();
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();

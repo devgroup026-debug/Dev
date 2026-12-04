@@ -139,7 +139,7 @@ export default function BackupPage() {
 
   return (
     <BlockGuard
-      permission="backup"
+      permission="boss"
       fallback={
         <div className="flex flex-col items-center gap-2 m-4 p-4 border border-red-200 rounded-xl bg-red-50 text-center">
           <p className="text-red-500 font-bold uppercase">You have no Access for this Page.</p>

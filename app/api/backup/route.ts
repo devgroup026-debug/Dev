@@ -1,11 +1,15 @@
 import { NextResponse } from "next/server";
 import mongoose from "mongoose";
+import { denyUnlessBoss } from "@/lib/auth";
 
 // Same collection-fetch + zip work as /api/backup/auto — same timeout risk.
 export const maxDuration = 60;
 
-export async function GET() {
+export async function GET(req: Request) {
   try {
+    const denied = await denyUnlessBoss(req);
+    if (denied) return denied;
+
     // 1. Force establish connection pool using your system environment variable
     if (mongoose.connection.readyState !== 1) {
       if (process.env.MONGODB_URI) {

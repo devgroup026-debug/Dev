@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import mongoose from "mongoose";
+import { denyUnlessBoss } from "@/lib/auth";
 import JSZip from "jszip";
 import BackupLog from "@/models/BackupLog";
 import { uploadFileToGoogleDrive } from "@/lib/googleDrive";
@@ -15,8 +16,15 @@ export const maxDuration = 60;
 
 const MAX_EMAIL_ATTACHMENT_BYTES = 20 * 1024 * 1024; // stay under Gmail's ~25MB message ceiling
 
-export async function GET() {
+// A run still IN_PROGRESS after this long was cut off by the function timeout
+// (maxDuration), so the next visit may take over.
+const STALE_RUN_MS = 10 * 60 * 1000;
+
+export async function GET(req: Request) {
   try {
+    const denied = await denyUnlessBoss(req);
+    if (denied) return denied;
+
     if (mongoose.connection.readyState !== 1 && process.env.MONGODB_URI) {
       await mongoose.connect(process.env.MONGODB_URI);
     }
@@ -43,6 +51,7 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  let claimed = false;
   try {
     if (mongoose.connection.readyState !== 1) {
       if (process.env.MONGODB_URI) {
@@ -65,6 +74,13 @@ export async function POST(req: Request) {
       // Body empty or invalid JSON, ignore
     }
 
+    // The once-a-day run is triggered by any logged-in user's visit; forcing
+    // an extra one is for the boss only.
+    if (forceRun) {
+      const denied = await denyUnlessBoss(req);
+      if (denied) return denied;
+    }
+
     if (existingLog && !forceRun) {
       return NextResponse.json({
         skipped: true,
@@ -73,12 +89,30 @@ export async function POST(req: Request) {
       });
     }
 
-    // Lock today's backup entry to prevent concurrency collisions
-    await BackupLog.findOneAndUpdate(
-      { date: todayDate },
-      { status: "IN_PROGRESS", timestamp: new Date(), error: null },
-      { upsert: true, new: true }
-    );
+    // Claim today's run atomically: only one visitor gets it. Everyone else
+    // (many staff logging in at once) skips. A FAILED or timed-out run may be
+    // taken over; a SUCCESS only by a boss's forced run.
+    const takeable: any[] = [{ status: "FAILED" }, { status: "IN_PROGRESS", timestamp: { $lt: new Date(Date.now() - STALE_RUN_MS) } }];
+    if (forceRun) takeable.push({ status: "SUCCESS" });
+    let claim: any = null;
+    try {
+      claim = await BackupLog.findOneAndUpdate(
+        { date: todayDate, $or: takeable },
+        { status: "IN_PROGRESS", timestamp: new Date(), error: null },
+        { upsert: true, new: true }
+      );
+    } catch (err: any) {
+      if (err?.code !== 11000) throw err;
+    }
+    if (!claim) {
+      // The date index is unique: a duplicate-key error means today's entry
+      // exists and is not takeable (another run is in progress, or done).
+      return NextResponse.json({ skipped: true, message: `Backup for ${todayDate} is already running or done.` });
+    }
+    claimed = true;
+    // Mail at most once a day: a run that mailed and then timed out must not
+    // mail again on the next visit. A boss's forced run always mails.
+    const emailAlreadySent = !!claim.emailSentAt && !forceRun;
 
     const db = mongoose.connection.db;
     if (!db) {
@@ -91,12 +125,15 @@ export async function POST(req: Request) {
     let totalRecordsCount = 0;
     let collectionsCount = 0;
 
-    for (const col of collectionsList) {
-      if (col.name.startsWith("system.")) continue;
-      const documents = await db.collection(col.name).find({}).toArray();
-      backupData[col.name] = documents;
-      totalRecordsCount += documents.length;
-      collectionsCount += 1;
+    // A few collections at a time - one by one was slow enough to hit the timeout.
+    const names = collectionsList.map((c) => c.name).filter((n) => !n.startsWith("system."));
+    for (let i = 0; i < names.length; i += 4) {
+      await Promise.all(names.slice(i, i + 4).map(async (name) => {
+        const documents = await db.collection(name).find({}).toArray();
+        backupData[name] = documents;
+        totalRecordsCount += documents.length;
+        collectionsCount += 1;
+      }));
     }
 
     // 2. Build ZIP File Buffer using JSZip
@@ -119,9 +156,14 @@ export async function POST(req: Request) {
     let anyChannelConfigured = false;
     let anyChannelSucceeded = false;
 
+    // Email and the cloud upload run side by side to stay inside maxDuration.
+    const emailJob = (async () => {
     if (isEmailBackupConfigured()) {
       anyChannelConfigured = true;
-      if (zipBuffer.length > MAX_EMAIL_ATTACHMENT_BYTES) {
+      if (emailAlreadySent) {
+        channelMessages.push("Email already sent today.");
+        anyChannelSucceeded = true;
+      } else if (zipBuffer.length > MAX_EMAIL_ATTACHMENT_BYTES) {
         channelMessages.push(
           `Email skipped — backup is ${(zipBuffer.length / (1024 * 1024)).toFixed(1)}MB, over Gmail's attachment limit.`
         );
@@ -132,6 +174,7 @@ export async function POST(req: Request) {
             recordsCount: totalRecordsCount,
             dateLabel: todayDate,
           });
+          await BackupLog.updateOne({ date: todayDate }, { emailSentAt: new Date() });
           channelMessages.push("Emailed to Gmail successfully.");
           anyChannelSucceeded = true;
         } catch (emailError: any) {
@@ -140,6 +183,9 @@ export async function POST(req: Request) {
         }
       }
     }
+    })();
+
+    const uploadJob = (async () => {
 
     if (process.env.R2_ACCOUNT_ID && process.env.R2_ACCESS_KEY_ID && process.env.R2_SECRET_ACCESS_KEY) {
       anyChannelConfigured = true;
@@ -164,6 +210,9 @@ export async function POST(req: Request) {
         channelMessages.push(`Google Drive upload failed: ${uploadError.message}`);
       }
     }
+
+    })();
+    await Promise.all([emailJob, uploadJob]);
 
     if (!anyChannelConfigured) {
       channelMessages.push("Backup compiled locally but no delivery channel (Gmail/R2/Drive) is configured in .env.local.");
@@ -208,12 +257,14 @@ export async function POST(req: Request) {
   } catch (error: any) {
     console.error("❌ Auto Backup Route Execution Error:", error);
 
-    const todayDate = new Date().toISOString().split("T")[0];
-    await BackupLog.findOneAndUpdate(
-      { date: todayDate },
-      { status: "FAILED", error: error.message || "Unknown backup error", timestamp: new Date() },
-      { upsert: true }
-    );
+    if (claimed) {
+      const todayDate = new Date().toISOString().split("T")[0];
+      await BackupLog.findOneAndUpdate(
+        { date: todayDate },
+        { status: "FAILED", error: error.message || "Unknown backup error", timestamp: new Date() },
+        { upsert: true }
+      ).catch(() => {});
+    }
 
     return NextResponse.json(
       { error: error.message || "Auto backup failed" },

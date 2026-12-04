@@ -1,89 +1,55 @@
 import { NextRequest, NextResponse } from "next/server";
 import clientPromise from "@/lib/mongodb";
+import { denyUnlessBoss, getSessionUser, loginRequired } from "@/lib/auth";
+import { hashPassword } from "@/lib/password";
+import { cleanUserInput } from "@/lib/userInput";
 
-// GET: Fetch all users or specific user by username query param
+// GET ?username=... : the logged-in user's own record (permission refresh).
+// GET : every user. Boss sees permissions too, others only names. Passwords
+// never leave the server.
 export async function GET(req: NextRequest) {
   try {
-    const { searchParams } = new URL(req.url);
-    const username = searchParams.get("username");
+    const me = await getSessionUser(req);
+    if (!me) return loginRequired();
 
-    if (username) {
-      const usernameLower = username.toLowerCase();
-      if (usernameLower === "admin" || usernameLower === "chintan" || usernameLower === "hitesh") {
-        return NextResponse.json({
-          username: username,
-          permissions: {
-            boss: true,
-            purchase: true,
-            stock: true,
-            manageStock: true,
-            users: true,
-            backup: true,
-            addSeller: true,
-            purchaseReq: true,
-            addOrder: true,
-            addTransporter: true,
-            addMyCompanies: true,
-            addNewItem: true,
-            addVendor: true,
-            receivePurchaseRate: true,
-            stockLastRate: true,
-            printLabels: true,
-            hideStockItem: true,
-          },
-        });
-      }
+    if (new URL(req.url).searchParams.get("username")) {
+      return NextResponse.json({
+        _id: me.id,
+        username: me.username,
+        permissions: me.permissions,
+        managerUsername: me.managerUsername,
+      });
     }
 
-    const client = await clientPromise;
-    const db = client.db();
-
-    if (username) {
-      const user = await db.collection("users").findOne({ username });
-      if (!user) {
-        return NextResponse.json({ error: "User not found" }, { status: 404 });
-      }
-      return NextResponse.json(user);
-    }
-
-    const users = await db.collection("users")
-      .find({})
-      .toArray();
-
-    return NextResponse.json(users);
-  } catch (error) {
+    const projection: Record<string, 0 | 1> = me.isBoss ? { password: 0, sessionVersion: 0 } : { username: 1 };
+    const db = (await clientPromise).db();
+    return NextResponse.json(await db.collection("users").find({}, { projection }).toArray());
+  } catch {
     return NextResponse.json({ error: "Failed to fetch users" }, { status: 500 });
   }
 }
 
-// POST: Create a new user
+// POST: Create a new user (boss only)
 export async function POST(req: Request) {
   try {
-    const client = await clientPromise;
-    const db = client.db();
-    
-    // Safety check for empty body
-    const body = await req.json();
-    if (!body || !body.username || !body.password) {
-      return NextResponse.json({ error: "Username and Password are required" }, { status: 400 });
-    }
+    const denied = await denyUnlessBoss(req);
+    if (denied) return denied;
 
-    const { username, password, permissions } = body;
+    const { error, data } = cleanUserInput(await req.json(), true);
+    if (error || !data) return NextResponse.json({ error }, { status: 400 });
 
-    // Check if user already exists
-    const existingUser = await db.collection("users").findOne({ username });
-    if (existingUser) {
+    const users = (await clientPromise).db().collection("users");
+    if (await users.findOne({ username: data.username }, { collation: { locale: "en", strength: 2 } })) {
       return NextResponse.json({ error: "Username already taken" }, { status: 400 });
     }
 
-    const newUser = {
-      username,
-      password, // Plain text as requested
-      permissions: permissions || {}, // Default to empty object if none provided
+    await users.insertOne({
+      username: data.username,
+      password: hashPassword(data.password!),
+      permissions: data.permissions || {},
       createdAt: new Date(),
-    };
-
-    await db.collection("users").insertOne(newUser);
+      ...(data.managerUsername ? { managerUsername: data.managerUsername } : {}),
+    });
     return NextResponse.json({ message: "User created successfully" }, { status: 201 });
   } catch (error) {
     console.error("POST Error:", error);

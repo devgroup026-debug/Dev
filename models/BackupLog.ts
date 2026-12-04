@@ -11,6 +11,7 @@ export interface IBackupLog extends Document {
   timestamp: Date;
   error?: string;
   triggeredBy?: string;
+  emailSentAt?: Date; // set the moment today's mail goes out, so a retry never mails again
 }
 
 const BackupLogSchema = new Schema<IBackupLog>(
@@ -25,6 +26,7 @@ const BackupLogSchema = new Schema<IBackupLog>(
     timestamp: { type: Date, default: Date.now },
     error: { type: String },
     triggeredBy: { type: String, default: "SYSTEM_AUTO" },
+    emailSentAt: { type: Date },
   },
   { timestamps: true }
 );

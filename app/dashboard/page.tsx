@@ -94,8 +94,8 @@ export default function DashboardPage() {
     { name: "Print Label", path: "/dashboard/print-labels", sub: "PRINT NOW", icon: <FiPrinter />, color: "bg-[#8b2ef5]", role: ["Owner", "Manager"] },
     { name: "Scan Dispatch", path: "/dashboard/dispatch-scan", sub: "SCAN PARCEL QR", icon: <FiCamera />, color: "bg-[#0d9488]", role: ["Owner", "Manager", "Storekeeper"] },
     { name: "GeM Links", path: "/dashboard/gem-sync", sub: "UPLOAD & SYNC", icon: <FiRefreshCw />, color: "bg-[#f59e0b]", role: ["Owner", "Manager"] },
-    { name: "Settings", path: "/dashboard/settings", sub: "MANAGE NOW", icon: <FiSettings />, color: "bg-[#5c5cf5]", role: ["Owner"], permissionKey: "users" },
-    { name: "Backup", path: "/dashboard/admin/backup", sub: "DOWNLOAD JSON", icon: <FiDatabase />, color: "bg-[#d97706]", role: ["Owner"], permissionKey: "backup" },
+    { name: "Settings", path: "/dashboard/settings", sub: "MANAGE NOW", icon: <FiSettings />, color: "bg-[#5c5cf5]", role: ["Owner"], permissionKey: "boss" },
+    { name: "Backup", path: "/dashboard/admin/backup", sub: "DOWNLOAD JSON", icon: <FiDatabase />, color: "bg-[#d97706]", role: ["Owner"], permissionKey: "boss" },
     { name: "Courier Tracking", path: "/dashboard/admin/courier-tracking", sub: "DAILY DISPATCH MATCHING", icon: <FiTruck />, color: "bg-[#16a34a]", role: ["Owner"] },
     { name: "Account", path: "/dashboard/account", sub: "BANK STATEMENTS", icon: <FiFileText />, color: "bg-[#0891b2]", role: ["Owner"], permissionKey: "accountStatements" },
     { name: "Attendance", path: "/dashboard/admin/attendance", sub: "DAILY REGISTER", icon: <FiUserCheck />, color: "bg-[#0a2540]", role: ["Owner"] }

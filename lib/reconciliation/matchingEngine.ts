@@ -138,26 +138,39 @@ export function normalizeText(text?: string): string {
     .trim();
 }
 
-/** Extracts candidate keyword(s) from a bank-statement description for learning a new alias. */
+// Narration words that only describe the transfer, never the payer.
+const NARRATION_WORDS = [
+  "cr\\.?for", "neft", "rtgs", "imps", "upi", "utr", "clg", "chq", "cheque", "cts",
+  "by", "to", "from", "transfer", "trf", "credit", "cr", "ref", "txn", "payment", "inb",
+];
+const NARRATION_RE = new RegExp(`(^|[^a-z0-9])(?:${NARRATION_WORDS.join("|")})(?=[^a-z0-9]|$)`, "gi");
+// A word with 6+ digits is a per-payment reference (UTR "RBISH00857876261",
+// IFSC "SBIN0012345", cheque/account numbers) - never seen again.
+const REFERENCE_RE = /[a-z0-9]*\d{6,}[a-z0-9]*/gi;
+
+/**
+ * Extracts the payer phrase of a bank-statement description for learning a
+ * new alias - e.g. "Cr.for UTR:RBISH00857876261 SUB TREASURY,HALOL,DIS" ->
+ * "SUB TREASURY,HALOL,DIS". Kept exactly as the bank writes it (commas
+ * included), because matching is a literal substring test on the raw
+ * description; reference numbers and narration words are cut out. At most
+ * one phrase, empty when nothing specific enough is left.
+ */
 export function extractKeywords(description?: string): string[] {
   if (!description) return [];
-  const normalized = normalizeText(description);
-
-  const tokens = normalized.split(" ").filter((token) => {
-    if (token.length < 3) return false;
-    if (STOPWORDS.has(token.toLowerCase())) return false;
-    if (/^\d+$/.test(token)) return false;
-    return true;
-  });
-  if (tokens.length === 0) return [];
-
-  const candidates = new Set<string>();
-  const longest = [...tokens].sort((a, b) => b.length - a.length)[0];
-  candidates.add(longest);
-  if (tokens.length >= 2) candidates.add(tokens.slice(0, 2).join(" "));
-  if (tokens.length >= 3) candidates.add(tokens.slice(0, 3).join(" "));
-
-  return [...candidates];
+  const pieces = description
+    .replace(REFERENCE_RE, "|")
+    .replace(NARRATION_RE, "$1|")
+    .split("|")
+    .map((p) => p.replace(/^[^a-z0-9]+|[^a-z0-9]+$/gi, "").replace(/\s+/g, " "))
+    .filter((p) => {
+      const letters = p.replace(/[^a-z]/gi, "");
+      if (letters.length < 6) return false;
+      const lower = p.toLowerCase();
+      return !GENERIC_REGISTERED_KEYWORDS.has(lower) && !STOPWORDS.has(lower);
+    });
+  if (pieces.length === 0) return [];
+  return [pieces.sort((a, b) => b.length - a.length)[0]];
 }
 
 // ============================================================

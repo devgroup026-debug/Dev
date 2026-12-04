@@ -28,7 +28,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.type === "GEM_GET_FIRMS") {
     (async () => {
       try {
-        const res = await fetch(`${API_BASE}/api/companies`);
+        const res = await fetch(`${API_BASE}/api/companies`, { credentials: "include" });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const companies = await res.json();
         const firms = (Array.isArray(companies) ? companies : [])
@@ -55,7 +55,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     (async () => {
       const order = message.order;
       try {
-        const res = await fetch(`${API_BASE}/api/gem-order-intake`, {
+        const res = await fetch(`${API_BASE}/api/gem-order-intake`, { credentials: "include",
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({

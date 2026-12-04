@@ -1,9 +1,13 @@
 ﻿import { NextResponse } from "next/server";
 import dbConnect from "@/lib/dbConnect";
 import mongoose from "mongoose";
+import { denyUnlessBoss } from "@/lib/auth";
 
-export async function GET() {
+export async function GET(req: Request) {
   try {
+    const denied = await denyUnlessBoss(req);
+    if (denied) return denied;
+
     await dbConnect();
     const db = mongoose.connection.db;
     if (!db) {

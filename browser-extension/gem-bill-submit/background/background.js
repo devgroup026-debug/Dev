@@ -287,7 +287,7 @@ async function handlePublishGemCatalogueItem(payload) {
 // on GeM - graduates the New Upload Link entry into a real Master List
 // listing, the same thing "Push to Stock" does by hand.
 async function markNewLinkPublished(omsOrigin, entryId) {
-  const res = await fetch(`${omsOrigin}/api/gem-sync?action=mark_new_link_published`, {
+  const res = await fetch(`${omsOrigin}/api/gem-sync?action=mark_new_link_published`, { credentials: "include",
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ id: entryId }),
@@ -303,7 +303,7 @@ async function markNewLinkPublished(omsOrigin, entryId) {
 // the plain POST action (no OMS login session needed, same as
 // save_stock_fields/save_catalogue_links already work from this extension).
 async function markChecklistSynced(omsOrigin, listingId) {
-  const res = await fetch(`${omsOrigin}/api/gem-sync?action=mark_listing_synced`, {
+  const res = await fetch(`${omsOrigin}/api/gem-sync?action=mark_listing_synced`, { credentials: "include",
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ id: listingId }),
@@ -318,7 +318,7 @@ async function markChecklistSynced(omsOrigin, listingId) {
 // (still needs a real sync) but visible on its own row, same reasoning as
 // markChecklistSynced above (no OMS session available from the GeM tab).
 async function markChecklistSyncFailed(omsOrigin, listingId, reason) {
-  const res = await fetch(`${omsOrigin}/api/gem-sync?action=mark_listing_sync_failed`, {
+  const res = await fetch(`${omsOrigin}/api/gem-sync?action=mark_listing_sync_failed`, { credentials: "include",
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ id: listingId, reason }),
@@ -1189,7 +1189,7 @@ async function fetchAndUploadGemDocument(gemDocumentUrl, billId, omsOrigin) {
     throw new Error("GeM se khaali file mili.");
   }
 
-  const uploadRes = await fetch(`${omsOrigin}/api/bills/${billId}/gem-document`, {
+  const uploadRes = await fetch(`${omsOrigin}/api/bills/${billId}/gem-document`, { credentials: "include",
     method: "POST",
     headers: { "Content-Type": "application/pdf" },
     body: pdfBytes,

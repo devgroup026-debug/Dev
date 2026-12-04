@@ -212,6 +212,7 @@ export default function ManageUsers() {
         if (!confirm("Are you sure?")) return;
         const res = await fetch(`/api/users/${id}`, { method: "DELETE" });
         if (res.ok) fetchUsers();
+        else alert((await res.json().catch(() => ({}))).error || "Delete failed");
     };
 
     // 4. Set form for editing
@@ -219,7 +220,7 @@ export default function ManageUsers() {
         setEditingId(user._id);
         setFormData({
             username: user.username || "",
-            password: user.password || "", // Ensure the existing password fills the box
+            password: "", // never sent by the server; blank = keep current
             managerUsername: user.managerUsername || "",
             permissions: {
                 addSeller: user.permissions?.addSeller || false,
@@ -266,7 +267,7 @@ export default function ManageUsers() {
 
     return (
         <BlockGuard
-            permission="users"
+            permission="boss"
             fallback={
                 <div className="flex flex-col items-center gap-2 m-4 p-4 border border-red-200 rounded-xl bg-red-50">
                     <p className="text-red-500 font-bold uppercase">You have no Access for this Page.</p>
@@ -307,12 +308,13 @@ export default function ManageUsers() {
                             />
                             <input
                                 type="text"
-                                placeholder="Password"
+                                placeholder={editingId ? "New password (blank = no change)" : "Password (min 8 characters)"}
+                                autoComplete="new-password"
                                 // The || "" prevents the "controlled/uncontrolled" warning
                                 value={formData.password || ""}
                                 className="p-3 border rounded-xl outline-none focus:ring-2 focus:ring-blue-500"
                                 onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                                required
+                                required={!editingId}
                             />
                             <input
                                 type="text"

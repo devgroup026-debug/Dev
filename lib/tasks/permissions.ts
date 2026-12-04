@@ -1,5 +1,6 @@
 import mongoose from "mongoose";
 import dbConnect from "@/lib/dbConnect";
+import { getSessionUser } from "@/lib/auth";
 import type { TaskRole } from "./types";
 
 export class TaskError extends Error {
@@ -11,10 +12,6 @@ export class TaskError extends Error {
     this.extra = extra;
   }
 }
-
-// Same hardcoded super-admins as app/api/login + app/api/users: they may not
-// exist in the users collection at all.
-const HARDCODED_ADMINS = ["admin", "chintan", "hitesh"];
 
 export function getTaskRole(user: { permissions?: Record<string, boolean> } | null | undefined): TaskRole {
   if (user?.permissions?.boss) return "admin";
@@ -36,24 +33,15 @@ export function usersCollection() {
 }
 
 /**
- * Identify the acting user. Mirrors the existing routes (client sends the
- * username) but re-reads permissions from the DB on every request.
- * Known gap: a forged username can impersonate a user (spec D4 / section 11).
+ * Identify the acting user from the signed login cookie; permissions are
+ * re-read from the DB on every request. A username sent by the client is ignored.
  */
-export async function getActor(req: Request, bodyUsername?: string | null): Promise<TaskActor> {
+export async function getActor(req: Request, _bodyUsername?: string | null): Promise<TaskActor> {
   await dbConnect();
-  const url = new URL(req.url);
-  const username = (req.headers.get("x-oms-user") || url.searchParams.get("username") || bodyUsername || "").trim();
-  if (!username) throw new TaskError(401, "Login karo pehle (user pehchaan nahi hui)");
-
-  let role: TaskRole;
-  if (HARDCODED_ADMINS.includes(username.toLowerCase())) {
-    role = "admin";
-  } else {
-    const user = await usersCollection().findOne({ username }, { projection: { permissions: 1 } });
-    if (!user) throw new TaskError(401, "User nahi mila, dobara login karo");
-    role = getTaskRole(user as any);
-  }
+  const user = await getSessionUser(req);
+  if (!user) throw new TaskError(401, "Login karo pehle (user pehchaan nahi hui)");
+  const { username } = user;
+  const role: TaskRole = user.isBoss ? "admin" : getTaskRole(user);
 
   let team: string[] = [];
   if (role === "manager") {

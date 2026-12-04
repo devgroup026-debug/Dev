@@ -287,7 +287,7 @@
   async function pushCityListToOms(state, cities) {
     const omsUrl = (omsUrlEl.value || DEFAULT_OMS_URL).trim().replace(/\/+$/, "");
     if (!omsUrl) return;
-    await fetch(`${omsUrl}/api/gem-bids/cities`, {
+    await fetch(`${omsUrl}/api/gem-bids/cities`, { credentials: "include",
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ state, cities }),
@@ -521,7 +521,7 @@
       }
 
       statusEl.textContent = `Sending ${rows.length} bid(s) to the OMS…`;
-      const res = await fetch(`${omsUrl}/api/gem-bids/import`, {
+      const res = await fetch(`${omsUrl}/api/gem-bids/import`, { credentials: "include",
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({

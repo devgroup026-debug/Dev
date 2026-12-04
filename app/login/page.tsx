@@ -13,9 +13,15 @@ export default function LoginPage() {
 
   // If already logged in, send them to dashboard immediately
   useEffect(() => {
-    if (localStorage.getItem("oms_user")) {
-      router.push("/dashboard");
-    }
+    // The server decides: a leftover localStorage entry is not a login.
+    fetch("/api/session")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (!data?.username) return;
+        localStorage.setItem("oms_user", JSON.stringify(data));
+        router.push("/dashboard");
+      })
+      .catch(() => {});
   }, [router]);
 
   const handleLogin = async (e: React.FormEvent) => {
@@ -35,7 +41,7 @@ export default function LoginPage() {
       if (res.ok) {
         // MATCH KEY WITH LAYOUT
         localStorage.setItem("oms_user", JSON.stringify(data));
-        router.push("/dashboard"); 
+        window.location.href = "/dashboard"; // full load: drops any cached redirect to /login
       } else {
         setError(data.error || "Login Failed");
         setLoading(false);

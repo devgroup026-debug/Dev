@@ -40,7 +40,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       try {
         const apiBase = await getApiBase();
         const qs = message.runId ? `?runId=${encodeURIComponent(message.runId)}` : "";
-        const res = await fetch(`${apiBase}/api/gem-bids/sync/status${qs}`);
+        const res = await fetch(`${apiBase}/api/gem-bids/sync/status${qs}`, { credentials: "include" });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = await res.json();
         sendResponse({ ok: true, run: data.run || null });
@@ -63,7 +63,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         // sends another one of these again).
         await chrome.storage.local.set({ [LAST_PROGRESS_KEY]: Date.now() });
         const apiBase = await getApiBase();
-        const res = await fetch(`${apiBase}/api/gem-bids/sync/progress`, {
+        const res = await fetch(`${apiBase}/api/gem-bids/sync/progress`, { credentials: "include",
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ runId: message.runId, percent: message.percent, phase: message.phase }),
@@ -81,7 +81,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     (async () => {
       try {
         const apiBase = await getApiBase();
-        const res = await fetch(`${apiBase}/api/gem-bids/sync/apply`, {
+        const res = await fetch(`${apiBase}/api/gem-bids/sync/apply`, { credentials: "include",
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
@@ -136,13 +136,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     (async () => {
       try {
         const apiBase = await getApiBase();
-        const getRes = await fetch(`${apiBase}/api/gem-bids/cities?state=${encodeURIComponent(message.state)}`);
+        const getRes = await fetch(`${apiBase}/api/gem-bids/cities?state=${encodeURIComponent(message.state)}`, { credentials: "include" });
         const getData = getRes.ok ? await getRes.json() : { cities: [] };
         const remove = new Set((message.removeCities || []).map((c) => String(c).trim().toLowerCase()));
         const existing = Array.isArray(getData.cities) ? getData.cities : [];
         const kept = existing.filter((c) => !remove.has(String(c).trim().toLowerCase()));
         if (kept.length !== existing.length) {
-          await fetch(`${apiBase}/api/gem-bids/cities`, {
+          await fetch(`${apiBase}/api/gem-bids/cities`, { credentials: "include",
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ state: message.state, cities: kept }),
@@ -165,7 +165,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 async function getCachedCities(state) {
   try {
     const apiBase = await getApiBase();
-    const res = await fetch(`${apiBase}/api/gem-bids/cities?state=${encodeURIComponent(state)}`);
+    const res = await fetch(`${apiBase}/api/gem-bids/cities?state=${encodeURIComponent(state)}`, { credentials: "include" });
     if (!res.ok) return [];
     const data = await res.json();
     return Array.isArray(data.cities) ? data.cities : [];
@@ -229,7 +229,7 @@ async function pollAll() {
   let hint = null;
   try {
     const apiBase = await getApiBase();
-    const res = await fetch(`${apiBase}/api/gem-bids/extension-poll`);
+    const res = await fetch(`${apiBase}/api/gem-bids/extension-poll`, { credentials: "include" });
     if (res.ok) hint = await res.json();
   } catch (e) {
     /* fall back below */
@@ -380,7 +380,7 @@ async function pollAndMaybeStartAutoSync() {
     if (existingBatch && existingBatch.running) return;
 
     const apiBase = await getApiBase();
-    const res = await fetch(`${apiBase}/api/gem-bids/sync/status`);
+    const res = await fetch(`${apiBase}/api/gem-bids/sync/status`, { credentials: "include" });
     if (!res.ok) return;
     const data = await res.json();
     const run = data.run;
@@ -459,7 +459,7 @@ async function pollAndMaybeStartAutoSync() {
           // Cache it so the next "All Cities" run for this state skips this
           // wait entirely - best-effort, a failed cache write here doesn't
           // block this run from using the list it already has.
-          fetch(`${apiBase}/api/gem-bids/cities`, {
+          fetch(`${apiBase}/api/gem-bids/cities`, { credentials: "include",
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ state, cities }),
@@ -475,7 +475,7 @@ async function pollAndMaybeStartAutoSync() {
         "- stopping this run rather than falling back to the unreliable combined search"
       );
       await chrome.storage.local.remove(CLAIMED_RUN_KEY);
-      await fetch(`${apiBase}/api/gem-bids/sync/stop`, {
+      await fetch(`${apiBase}/api/gem-bids/sync/stop`, { credentials: "include",
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ runId: run._id }),
@@ -593,7 +593,7 @@ async function uploadFetchedBidDoc(apiBase, bidId, kind, arrayBuffer) {
   fd.append("bidId", bidId);
   fd.append("kind", kind);
   fd.append("file", new Blob([arrayBuffer], { type: KIND_MIME[kind] }), `${kind}.${KIND_EXT[kind]}`);
-  const res = await fetch(`${apiBase}/api/gem-bids/fetch-documents/upload`, { method: "POST", body: fd });
+  const res = await fetch(`${apiBase}/api/gem-bids/fetch-documents/upload`, { credentials: "include", method: "POST", body: fd });
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
     throw new Error(data.error || `HTTP ${res.status}`);
@@ -607,7 +607,7 @@ async function pollAndMaybeFetchBidDocuments() {
   docFetchInFlight = true;
   try {
     const apiBase = await getApiBase();
-    const res = await fetch(`${apiBase}/api/gem-bids/fetch-documents`);
+    const res = await fetch(`${apiBase}/api/gem-bids/fetch-documents`, { credentials: "include" });
     if (!res.ok) return;
     const data = await res.json();
     const bid = data.bid;
@@ -659,7 +659,7 @@ async function pollAndMaybeFetchBidDocuments() {
       errors.boq = "No BOQ Detail Document on this bid";
     }
 
-    await fetch(`${apiBase}/api/gem-bids/fetch-documents/finish`, {
+    await fetch(`${apiBase}/api/gem-bids/fetch-documents/finish`, { credentials: "include",
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ bidId: bid._id, errors }),
@@ -699,7 +699,7 @@ async function pollAndMaybeRefreshBidStatuses() {
   let tabId = null;
   try {
     const apiBase = await getApiBase();
-    const res = await fetch(`${apiBase}/api/gem-bids/refresh-status`);
+    const res = await fetch(`${apiBase}/api/gem-bids/refresh-status`, { credentials: "include" });
     if (!res.ok) return;
     const data = await res.json();
     const pendingBids = Array.isArray(data.bids) ? data.bids : [];
@@ -736,7 +736,7 @@ async function pollAndMaybeRefreshBidStatuses() {
         result && result.ok
           ? { bidId: bid._id, status: result.status, endDate: result.endDate || "" }
           : { bidId: bid._id, error: (result && result.error) || "no response from tab" };
-      await fetch(`${apiBase}/api/gem-bids/refresh-status/complete`, {
+      await fetch(`${apiBase}/api/gem-bids/refresh-status/complete`, { credentials: "include",
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),

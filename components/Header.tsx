@@ -260,7 +260,9 @@ export default function Header() {
   const handleLogout = () => {
     localStorage.removeItem("oms_user");
     setUser(null);
-    router.push("/login");
+    fetch("/api/logout", { method: "POST", keepalive: true })
+      .catch(() => {})
+      .finally(() => { window.location.href = "/login"; });
   };
 
   // Alt+P opens / closes the Pricelist lookup popup from any page; Esc closes it. Same permission as the button.

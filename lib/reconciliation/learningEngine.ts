@@ -1,5 +1,5 @@
 import MatchFeedbackLog from "@/models/MatchFeedbackLog";
-import { extractKeywords, round2, DeductionType } from "./matchingEngine";
+import { extractKeywords, matchedKeywordLength, round2, DeductionType } from "./matchingEngine";
 
 const MAX_GAP_SAMPLES = 20;
 
@@ -101,8 +101,13 @@ export async function learnFromManualMatch(
   ctx: FeedbackContext
 ): Promise<string[]> {
   const candidates = extractKeywords(ctx.transactionDescription);
+  const desc = (ctx.transactionDescription || "").toLowerCase();
 
   await saveSellerWithRetry(seller, (s) => {
+    // Already recognisable by a keyword it has: learning more only adds clutter.
+    if ((s.statementDescriptionName || []).some((k: string) => k.trim().length >= 3 && matchedKeywordLength(desc, k.trim().toLowerCase()) > 0)) {
+      return false;
+    }
     const existingKeywords = new Set(
       (s.statementDescriptionName || []).map((k: string) => k.trim().toLowerCase())
     );
