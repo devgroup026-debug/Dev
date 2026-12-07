@@ -21,9 +21,17 @@ export async function GET(req: Request) {
     const db = client.db();
 
     const now = new Date();
-    const todayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+    // "Today" and "this month" are India days (midnight IST), not the server's.
+    // Vercel runs in UTC, where local midnight is 5:30 AM IST, so orders placed
+    // between 12:00 and 5:30 AM were landing in the previous day. India has no
+    // daylight saving, so a fixed +5:30 offset is exact.
+    const IST_OFFSET_MS = 330 * 60 * 1000;
+    const istNow = new Date(now.getTime() + IST_OFFSET_MS);
+    const todayStart = new Date(
+      Date.UTC(istNow.getUTCFullYear(), istNow.getUTCMonth(), istNow.getUTCDate()) - IST_OFFSET_MS
+    );
     const todayEnd = new Date(todayStart.getTime() + 24 * 60 * 60 * 1000);
-    const monthStart = new Date(now.getFullYear(), now.getMonth(), 1);
+    const monthStart = new Date(Date.UTC(istNow.getUTCFullYear(), istNow.getUTCMonth(), 1) - IST_OFFSET_MS);
 
     const baseMatch: Record<string, any> = { status: { $nin: RETURN_FAMILY } };
     if (firmCode) baseMatch.firmCode = firmCode;
