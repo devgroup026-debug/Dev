@@ -260,10 +260,20 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     // ================================================================
     const shipQty = Number(updateData.shipQty);
 
+    // HISAB / CANCELL / FULFILLED from TO CHECK can also be split: the chosen
+    // qty moves to that status as a new "-P" order and the rest stays in
+    // TO CHECK. These close the order without goods leaving the godown, so
+    // unlike Ready to Ship / Delivery they only release the pending reQty and
+    // never touch physical stock (same as the full-order branch below).
+    const isClosingSplit =
+      updateData.activeTab === "TO CHECK" &&
+      ["HISAB", "CANCELL ORDER", "FULFILLED"].includes(updateData.status);
+
     // Only enter this block if shipQty is LESS than total order qty
     if (
-      (updateData.status === "READY TO SHIP" || updateData.status === "DELIVERY") &&
+      (updateData.status === "READY TO SHIP" || updateData.status === "DELIVERY" || isClosingSplit) &&
       updateData.isPartialFulfillment &&
+      shipQty > 0 &&
       shipQty < originalOrder.reQty
     ) {
       const remainingQty = originalOrder.reQty - shipQty;
@@ -308,10 +318,24 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
         { new: true }
       );
       if (!updatedOriginal) {
+        // Someone else changed the order first - don't leave the split-off
+        // "-P" order behind with nothing taken out of the original.
+        await SellerOrder.deleteOne({ _id: shippedOrder._id });
         return NextResponse.json(
           { error: "This order has already been updated or processed by another action." },
           { status: 409 }
         );
+      }
+
+      if (isClosingSplit) {
+        // Only the split-off qty stops being pending; physical stock stays.
+        await db.collection("stock").updateOne(stockFilter, [
+          { $set: { reQty: { $max: [0, { $add: [{ $ifNull: ["$reQty", 0] }, -shipQty] }] } } },
+        ]);
+        await db.collection("items").updateOne({ sku: itemSku }, [
+          { $set: { reQty: { $max: [0, { $add: [{ $ifNull: ["$reQty", 0] }, -shipQty] }] } } },
+        ]);
+        return NextResponse.json({ updatedOriginal, newShippedOrder: shippedOrder }, { status: 200 });
       }
 
       // 3. Deduct ONLY the shipped amount from stock — floored at 0 (cannot go negative)

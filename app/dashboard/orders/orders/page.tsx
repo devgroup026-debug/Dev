@@ -794,43 +794,82 @@ const shippingLock = useRef(false);
   };
 
   // Bulk version of the row's HISAB / CANCELL / FULFILLED choice on the
-  // TO CHECK tab - same request per order, whole order quantity moves.
+  // TO CHECK tab. Uses each order's "Qty To Ship Now": the full qty moves the
+  // whole order; less than that splits it - the chosen qty goes to the new
+  // status as a "-P" order and the rest stays in TO CHECK. No stock check,
+  // since these statuses don't take goods out of the godown.
   const handleBulkStatusChange = async (newStatus: string) => {
     if (!newStatus || isBulkShipping || isBulkStatusSaving) return;
 
     const targets = selectedOrderIds.map(id => orders.find(o => o._id === id)).filter(Boolean) as any[];
     if (targets.length === 0) return;
-    if (!window.confirm(`Change status of ${targets.length} order(s) to ${newStatus}?\n\nFull order quantity will move ("Qty to Ship Now" is not used).`)) return;
+
+    for (const o of targets) {
+      const qty = Number(bulkShipQtys[o._id] ?? o.reQty);
+      if (!(qty > 0)) {
+        setBulkError(`${o.itemName}: Please add quantity!`);
+        return;
+      }
+      if (qty > o.reQty) {
+        setBulkError(`${o.itemName}: Quantity exceeds order limit`);
+        return;
+      }
+    }
+    setBulkError("");
+
+    const lines = targets.map(o => {
+      const qty = Number(bulkShipQtys[o._id] ?? o.reQty);
+      return qty < o.reQty
+        ? `${o.orderNo}: ${qty} → ${newStatus}, ${o.reQty - qty} TO CHECK me rahega`
+        : `${o.orderNo}: poora ${o.reQty} → ${newStatus}`;
+    });
+    if (!window.confirm(`Change status to ${newStatus}?\n\n${lines.join("\n")}`)) return;
 
     setIsBulkStatusSaving(true);
-    setBulkError("");
     try {
       const userName = JSON.parse(localStorage.getItem("oms_user") || "{}")?.username || "Unknown User";
       const results = await Promise.all(targets.map(async (o) => {
+        const qty = Number(bulkShipQtys[o._id] ?? o.reQty);
+        const isPartial = qty < o.reQty;
         try {
           const res = await fetch(`/api/seller-orders/${o._id}`, {
             method: "PATCH",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              status: newStatus,
-              activeTab: "TO CHECK",
-              itemName: o.itemName,
-              reQty: o.reQty,
-              userName,
-              sellerName: o.instituteName,
-            }),
+            body: JSON.stringify(
+              isPartial
+                ? {
+                    status: newStatus,
+                    activeTab: "TO CHECK",
+                    isPartialFulfillment: true,
+                    shipQty: qty,
+                    itemName: o.itemName,
+                    userName,
+                    sellerName: o.instituteName,
+                  }
+                : {
+                    status: newStatus,
+                    activeTab: "TO CHECK",
+                    itemName: o.itemName,
+                    reQty: o.reQty,
+                    userName,
+                    sellerName: o.instituteName,
+                  }
+            ),
           });
-          if (res.ok) return { o, error: "" };
+          if (res.ok) return { o, isPartial, error: "" };
           const data = await res.json().catch(() => ({}));
-          return { o, error: data.error || "Update failed" };
+          return { o, isPartial, error: data.error || "Update failed" };
         } catch {
-          return { o, error: "Network error" };
+          return { o, isPartial, error: "Network error" };
         }
       }));
 
+      // Split orders are picked up by the fetchOrders() below; only whole
+      // orders flip status locally.
       const done = new Set<string>(results.filter(r => !r.error).map(r => String(r.o._id)));
+      const doneWhole = new Set<string>(results.filter(r => !r.error && !r.isPartial).map(r => String(r.o._id)));
       const failed = results.filter(r => r.error);
-      setOrders(prev => prev.map(o => done.has(String(o._id)) ? { ...o, status: newStatus } : o));
+      setOrders(prev => prev.map(o => doneWhole.has(String(o._id)) ? { ...o, status: newStatus } : o));
 
       if (failed.length > 0) {
         // Failed ones stay selected so they can be retried.
