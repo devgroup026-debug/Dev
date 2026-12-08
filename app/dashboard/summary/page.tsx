@@ -91,6 +91,13 @@ interface SummaryData {
     fetched: { count: number; value: number };
     intake: { count: number; value: number };
   };
+  reconPending?: {
+    count: number;
+    value: number;
+    reviewCount: number;
+    unmatchedCount: number;
+    byFirm: { firmCode: string; count: number; value: number; reviewCount: number; unmatchedCount: number }[];
+  };
   bankStatements: {
     firmName: string;
     bankName: string;
@@ -145,22 +152,31 @@ function StatCard({
   value,
   sub,
   color,
+  href,
 }: {
   icon: React.ReactNode;
   label: string;
   value: string;
   sub?: string;
   color: string;
+  href?: string;
 }) {
-  return (
-    <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-4 flex items-start gap-3">
-      <div className={`${color} text-white p-2.5 rounded-xl shrink-0`}>{icon}</div>
+  const body = (
+    <div className="h-full bg-white border border-slate-200 rounded-xl shadow-sm px-3 py-2.5 flex items-start gap-2.5 hover:border-blue-300 transition-colors">
+      <div className={`${color} text-white p-1.5 rounded-lg shrink-0`}>{icon}</div>
       <div className="min-w-0">
-        <span className="text-[9px] font-black uppercase text-slate-400 tracking-wider block truncate">{label}</span>
-        <span className="text-base sm:text-lg font-black text-slate-800 block leading-tight mt-0.5 truncate" title={value}>{value}</span>
-        {sub && <span className="text-[10px] text-slate-400 font-bold block mt-0.5 truncate">{sub}</span>}
+        <span className="text-[9px] font-black uppercase text-slate-400 tracking-wider block truncate" title={label}>{label}</span>
+        <span className="text-sm sm:text-base font-black text-slate-800 block leading-tight truncate" title={value}>{value}</span>
+        {sub && <span className="text-[9px] text-slate-400 font-bold block truncate" title={sub}>{sub}</span>}
       </div>
     </div>
+  );
+  return href ? (
+    <Link href={href} className="block">
+      {body}
+    </Link>
+  ) : (
+    body
   );
 }
 
@@ -195,7 +211,7 @@ function MonthlySalesChart({ rows }: { rows: { month: string; value: number; cou
   return (
     <div className="relative">
       <div className="flex">
-        <div className="w-12 shrink-0 relative h-48">
+        <div className="w-12 shrink-0 relative h-36">
           {ticks.map((t, i) => (
             <span
               key={i}
@@ -206,7 +222,7 @@ function MonthlySalesChart({ rows }: { rows: { month: string; value: number; cou
             </span>
           ))}
         </div>
-        <div className="flex-1 relative h-48">
+        <div className="flex-1 relative h-36">
           {ticks.map((t, i) => (
             <div key={i} className="absolute left-0 right-0 border-t border-slate-100" style={{ top: `${(1 - t / top) * 100}%` }} />
           ))}
@@ -440,26 +456,27 @@ export default function SummaryDashboardPage() {
         </div>
       }
     >
-      <div className="p-4 md:p-8 bg-slate-50 min-h-screen">
-        <div className="max-w-7xl mx-auto flex flex-col gap-6">
-          {/* Header */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <Link href="/dashboard" className="flex items-center gap-2 text-slate-500 hover:text-blue-600 text-xs mb-2 transition-colors w-fit">
-                <FiArrowLeft /> Back to Dashboard
+      <div className="p-3 md:p-5 bg-slate-50 min-h-screen">
+        <div className="max-w-[1500px] mx-auto flex flex-col gap-3">
+          {/* Header: one line - back link, title, firm filter, scan */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-3 min-w-0">
+              <Link
+                href="/dashboard"
+                className="text-slate-400 hover:text-blue-600 transition-colors p-1.5 rounded-lg hover:bg-white"
+                title="Back to Dashboard"
+              >
+                <FiArrowLeft size={16} />
               </Link>
-              <h1 className="text-2xl font-black uppercase tracking-tight text-slate-900 flex items-center gap-2">
-                <FiBarChart2 className="text-blue-600" /> Summary Dashboard
+              <h1 className="text-lg font-black uppercase tracking-tight text-slate-900 flex items-center gap-2">
+                <FiBarChart2 className="text-blue-600" /> Summary
               </h1>
-              <p className="text-slate-500 text-[10px] uppercase font-bold tracking-widest mt-0.5">
-                Whole-System Business Overview
-              </p>
             </div>
-            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+            <div className="flex flex-wrap items-center gap-2">
               <select
                 value={firmFilter}
                 onChange={(e) => setFirmFilter(e.target.value)}
-                className="bg-white border border-slate-200 rounded-xl py-2 px-3 text-xs text-slate-700 focus:outline-none focus:border-blue-500 font-bold min-w-0 max-w-[45vw] sm:max-w-[220px] truncate"
+                className="bg-white border border-slate-200 rounded-lg py-1.5 px-2.5 text-xs text-slate-700 focus:outline-none focus:border-blue-500 font-bold min-w-0 max-w-[45vw] sm:max-w-[220px] truncate"
               >
                 <option value="">All Firms</option>
                 {companies.map((c) => (
@@ -471,7 +488,7 @@ export default function SummaryDashboardPage() {
               <button
                 onClick={fetchSummary}
                 disabled={loading}
-                className="flex items-center gap-1.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white rounded-xl py-2 px-4 text-[11px] font-black uppercase tracking-wide transition-colors shrink-0"
+                className="flex items-center gap-1.5 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white rounded-lg py-1.5 px-3 text-[11px] font-black uppercase tracking-wide transition-colors shrink-0"
               >
                 <FiRefreshCw size={12} className={loading ? "animate-spin" : ""} />
                 {loading ? "Scanning..." : data ? "Rescan" : "Scan Data"}
@@ -484,454 +501,444 @@ export default function SummaryDashboardPage() {
               <div className="animate-spin rounded-full h-6 w-6 border-t-2 border-blue-500"></div>
             </div>
           ) : !data ? (
-            <div className="bg-white border border-slate-200 rounded-2xl shadow-sm py-16 text-center text-slate-400 space-y-3">
+            <div className="bg-white border border-slate-200 rounded-xl shadow-sm py-12 text-center text-slate-400 space-y-3">
               <FiBarChart2 className="mx-auto text-2xl text-slate-300" />
-              <p className="text-xs uppercase font-black tracking-widest">Press "Scan Data" to load the business overview</p>
+              <p className="text-xs uppercase font-black tracking-widest">Press &quot;Scan Data&quot; to load the business overview</p>
               <button
                 onClick={fetchSummary}
-                className="inline-flex items-center gap-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl py-2.5 px-5 text-[11px] font-black uppercase tracking-wide transition-colors"
+                className="inline-flex items-center gap-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-lg py-2 px-4 text-[11px] font-black uppercase tracking-wide transition-colors"
               >
                 <FiRefreshCw size={12} /> Scan Data
               </button>
             </div>
           ) : (
             <>
-              {/* Row 1: Sales */}
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+              {/* All headline numbers in one dense grid */}
+              <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-2">
                 <StatCard
-                  icon={<FiTrendingUp size={16} />}
+                  icon={<FiTrendingUp size={14} />}
                   label="Total Order Value"
                   value={`₹${formatMoney(data.totals.totalOrderValue)}`}
                   sub={`${formatInt(data.totals.orderCount)} orders`}
                   color="bg-blue-600"
                 />
                 <StatCard
-                  icon={<FiClock size={16} />}
+                  icon={<FiClock size={14} />}
                   label="Today's Order Value"
                   value={`₹${formatMoney(data.today.todayOrderValue)}`}
                   sub={`${formatInt(data.today.todayOrderCount)} orders today`}
                   color="bg-cyan-600"
                 />
                 <StatCard
-                  icon={<FiPackage size={16} />}
-                  label="This Month's Order Value"
+                  icon={<FiPackage size={14} />}
+                  label="This Month"
                   value={`₹${formatMoney(data.thisMonth.monthOrderValue)}`}
                   sub={`${formatInt(data.thisMonth.monthOrderCount)} orders this month`}
                   color="bg-indigo-600"
                 />
-                <Link href="/dashboard/account/dd-tracking/ledger" className="block">
-                  <StatCard
-                    icon={<FiAlertCircle size={16} />}
-                    label="DD Outstanding"
-                    value={`₹${formatMoney(ddOutstanding?.totalValue || 0)}`}
-                    sub={`${formatInt(ddOutstanding?.count || 0)} DDs issued, not returned`}
-                    color="bg-amber-600"
-                  />
-                </Link>
-              </div>
-
-              {/* Row 2: Payments */}
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
                 <StatCard
-                  icon={<FiCheckCircle size={16} />}
+                  icon={<FiCheckCircle size={14} />}
                   label="Received Payment"
                   value={`₹${formatMoney(data.totals.totalReceived)}`}
                   sub="all-time"
                   color="bg-emerald-600"
                 />
                 <StatCard
-                  icon={<FiDollarSign size={16} />}
+                  icon={<FiDollarSign size={14} />}
                   label="Pending Payment"
                   value={`₹${formatMoney(data.totals.pendingPaymentValue)}`}
                   sub="all-time"
                   color="bg-red-600"
                 />
                 <StatCard
-                  icon={<FiDollarSign size={16} />}
+                  icon={<FiDollarSign size={14} />}
                   label="Total Deducted"
                   value={`₹${formatMoney(data.totals.totalDeducted)}`}
-                  sub="TDS + GST + Kasar, all-time"
+                  sub="TDS + GST + Kasar"
                   color="bg-orange-600"
                 />
                 <StatCard
-                  icon={<FiTruck size={16} />}
-                  label="Today's Purchase Value"
+                  href="/dashboard/account/dd-tracking/ledger"
+                  icon={<FiAlertCircle size={14} />}
+                  label="DD Outstanding"
+                  value={`₹${formatMoney(ddOutstanding?.totalValue || 0)}`}
+                  sub={`${formatInt(ddOutstanding?.count || 0)} DDs not returned`}
+                  color="bg-amber-600"
+                />
+                <StatCard
+                  icon={<FiTruck size={14} />}
+                  label="Today's Purchase"
                   value={`₹${formatMoney(data.purchase.todayPurchaseValue)}`}
                   sub={`${formatInt(data.purchase.openPurchaseRequests)} open purchase requests`}
                   color="bg-fuchsia-600"
                 />
-              </div>
-
-              {/* GeM orders waiting on the Fetch GeM Orders page */}
-              {data.gemQueue && (
-                <div className="grid grid-cols-2 gap-3">
-                  <Link href="/dashboard/orders/fetch-gem-orders" className="block">
+                {data.gemQueue && (
+                  <>
                     <StatCard
-                      icon={<FiPackage size={16} />}
-                      label="Fetched GeM Orders (verify baaki)"
+                      href="/dashboard/orders/fetch-gem-orders"
+                      icon={<FiPackage size={14} />}
+                      label="Fetched GeM (verify baaki)"
                       value={`₹${formatMoney(data.gemQueue.fetched.value)}`}
                       sub={`${formatInt(data.gemQueue.fetched.count)} orders`}
                       color="bg-sky-600"
                     />
-                  </Link>
-                  <Link href="/dashboard/orders/fetch-gem-orders" className="block">
                     <StatCard
-                      icon={<FiFileText size={16} />}
+                      href="/dashboard/orders/fetch-gem-orders"
+                      icon={<FiFileText size={14} />}
                       label="GeM Intake (transfer baaki)"
                       value={`₹${formatMoney(data.gemQueue.intake.value)}`}
                       sub={`${formatInt(data.gemQueue.intake.count)} orders`}
                       color="bg-violet-600"
                     />
-                  </Link>
-                </div>
-              )}
+                  </>
+                )}
+              </div>
 
-              {/* Month-wise sales */}
-              {data.monthlySales && data.monthlySales.length > 0 && (
-                <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-5">
-                  <div className="flex items-center justify-between flex-wrap gap-2 mb-6">
-                    <h3 className="text-xs font-black uppercase tracking-wider text-slate-900 flex items-center gap-1.5">
-                      <FiTrendingUp className="text-blue-600" size={14} /> Month-wise Sales
-                    </h3>
-                    <span className="text-[10px] font-bold text-slate-400">
-                      Order value, cancel/return chhod kar · halka bar = chalu mahina
-                    </span>
-                  </div>
-                  <MonthlySalesChart rows={data.monthlySales} />
-                </div>
-              )}
+              {/* Month-wise sales + status pipeline side by side */}
+              <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
+                {data.monthlySales && data.monthlySales.length > 0 && (
+                  <Panel
+                    className="lg:col-span-2"
+                    icon={<FiTrendingUp className="text-blue-600" size={13} />}
+                    title="Month-wise Sales"
+                    right={<span className="text-slate-400">cancel/return chhod kar · halka = chalu mahina</span>}
+                  >
+                    <div className="pt-4">
+                      <MonthlySalesChart rows={data.monthlySales} />
+                    </div>
+                  </Panel>
+                )}
+                <Panel
+                  className={data.monthlySales && data.monthlySales.length > 0 ? "" : "lg:col-span-3"}
+                  icon={<FiBarChart2 className="text-blue-600" size={13} />}
+                  title="Order Status Pipeline"
+                >
+                  {data.statusBreakdown.length === 0 ? (
+                    <Empty text="No orders yet" />
+                  ) : (
+                    <div className="space-y-1.5">
+                      {data.statusBreakdown.map((s) => (
+                        <div key={s.status}>
+                          <div className="flex items-baseline justify-between gap-2 text-[10px]">
+                            <span className="font-black uppercase text-slate-600 truncate">{s.status}</span>
+                            <span className="shrink-0">
+                              <span className="font-bold text-slate-400">{formatInt(s.count)} · </span>
+                              <span className="font-black text-slate-800">₹{formatMoney(s.value)}</span>
+                            </span>
+                          </div>
+                          <div className="bg-slate-100 rounded-full h-1.5 overflow-hidden mt-0.5">
+                            <div
+                              className={`h-full ${STATUS_COLORS[s.status] || "bg-slate-500"} rounded-full`}
+                              style={{ width: `${Math.max(2, (s.value / maxStatusValue) * 100)}%` }}
+                            />
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </Panel>
+              </div>
 
-              {/* Order Status Pipeline */}
-              <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-5">
-                <h3 className="text-xs font-black uppercase tracking-wider text-slate-900 flex items-center gap-1.5 mb-4">
-                  <FiBarChart2 className="text-blue-600" size={14} /> Order Status Pipeline
-                </h3>
-                {data.statusBreakdown.length === 0 ? (
-                  <p className="text-xs text-slate-400 uppercase font-bold tracking-widest text-center py-6">No orders yet</p>
-                ) : (
-                  <div className="space-y-2.5">
-                    {data.statusBreakdown.map((s) => (
-                      <div key={s.status} className="flex items-center gap-1.5 sm:gap-3">
-                        <span className="w-16 sm:w-36 shrink-0 text-[8px] sm:text-[10px] font-black uppercase text-slate-600 truncate">{s.status}</span>
-                        <div className="flex-1 min-w-0 bg-slate-100 rounded-full h-5 overflow-hidden">
-                          <div
-                            className={`h-full ${STATUS_COLORS[s.status] || "bg-slate-500"} rounded-full transition-all`}
-                            style={{ width: `${Math.max(4, (s.value / maxStatusValue) * 100)}%` }}
+              {/* Firm-wise work still waiting */}
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+                {data.reconPending && (
+                  <Panel
+                    href="/dashboard/account/reconciliation"
+                    icon={<FiCheckCircle className="text-blue-600" size={13} />}
+                    title="Bank Reconciliation — Solve Baaki"
+                    right={
+                      <span title={`${data.reconPending.reviewCount} confirm baaki · ${data.reconPending.unmatchedCount} unmatched`}>
+                        {formatInt(data.reconPending.count)} · ₹{formatMoney(data.reconPending.value)}
+                      </span>
+                    }
+                  >
+                    {data.reconPending.byFirm.length === 0 ? (
+                      <Empty text="Sab solve ho gaya" />
+                    ) : (
+                      <div className="flex flex-wrap gap-1.5">
+                        {data.reconPending.byFirm.map((f) => (
+                          <Chip
+                            key={f.firmCode}
+                            name={f.firmCode}
+                            count={f.count}
+                            value={f.value}
+                            tone="blue"
+                            title={`${f.reviewCount} confirm baaki · ${f.unmatchedCount} unmatched`}
                           />
-                        </div>
-                        <span className="w-8 sm:w-16 shrink-0 text-right text-[8px] sm:text-[10px] font-bold text-slate-500">{formatInt(s.count)}</span>
-                        <span className="w-20 sm:w-28 shrink-0 text-right text-[9px] sm:text-[11px] font-black text-slate-800 truncate" title={`₹${formatMoney(s.value)}`}>₹{formatMoney(s.value)}</span>
+                        ))}
                       </div>
-                    ))}
-                  </div>
+                    )}
+                  </Panel>
                 )}
-              </div>
 
-              {/* Sub-Party Order Totals (e.g. orders tagged "vinay" - handled by
-                  an outside party but billed under this firm's GST) */}
-              {data.subPartyBreakdown.length > 0 && (
-                <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-5">
-                  <div className="flex items-center justify-between flex-wrap gap-2 mb-4">
-                    <h3 className="text-xs font-black uppercase tracking-wider text-slate-900 flex items-center gap-1.5">
-                      <FiUsers className="text-blue-600" size={14} /> Sub-Party Order Totals (All-Time)
-                    </h3>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {data.subPartyBreakdown.map((s) => (
-                      <div
-                        key={s.subParty}
-                        className="flex items-center gap-2 bg-purple-50 border border-purple-200 rounded-xl px-3 py-2"
-                      >
-                        <span className="text-[11px] font-black text-slate-800 uppercase">{s.subParty}</span>
-                        <span className="text-[10px] font-bold text-purple-700">× {formatInt(s.count)}</span>
-                        <span className="text-[10px] font-bold text-slate-500">₹{formatMoney(s.value)}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Firm Order Totals — By Owner (Registered Companies' "Owner" field) */}
-              {data.ownerBreakdown.length > 0 && (
-                <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-5">
-                  <div className="flex items-center justify-between flex-wrap gap-2 mb-4">
-                    <h3 className="text-xs font-black uppercase tracking-wider text-slate-900 flex items-center gap-1.5">
-                      <FiUsers className="text-blue-600" size={14} /> Firm Order Totals — By Owner (All-Time)
-                    </h3>
-                  </div>
-                  <div className="flex flex-wrap gap-2">
-                    {data.ownerBreakdown.map((o) => (
-                      <div
-                        key={o.owner}
-                        className="flex items-center gap-2 bg-indigo-50 border border-indigo-200 rounded-xl px-3 py-2"
-                      >
-                        <span className="text-[11px] font-black text-slate-800 uppercase">{o.owner}</span>
-                        <span className="text-[10px] font-bold text-indigo-700">× {formatInt(o.count)}</span>
-                        <span className="text-[10px] font-bold text-slate-500">₹{formatMoney(o.value)}</span>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {/* Bills Generated Today */}
-              <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-5">
-                <div className="flex items-center justify-between flex-wrap gap-2 mb-4">
-                  <h3 className="text-xs font-black uppercase tracking-wider text-slate-900 flex items-center gap-1.5">
-                    <FiFileText className="text-blue-600" size={14} /> Bills Generated Today
-                  </h3>
-                  <span className="text-[10px] font-black text-slate-500">
-                    {formatInt(data.billsToday.totalCount)} bills · ₹{formatMoney(data.billsToday.totalValue)}
-                  </span>
-                </div>
-                {data.billsToday.byFirm.length === 0 ? (
-                  <p className="text-xs text-slate-400 uppercase font-bold tracking-widest text-center py-6">No bills generated today</p>
-                ) : (
-                  <div className="flex flex-wrap gap-2">
-                    {data.billsToday.byFirm.map((f) => (
-                      <div
-                        key={f.firmCode}
-                        className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2"
-                      >
-                        <span className="text-[11px] font-black text-slate-800 uppercase">{f.firmCode}</span>
-                        <span className="text-[10px] font-bold text-blue-700">× {f.count}</span>
-                        <span className="text-[10px] font-bold text-slate-400">₹{formatMoney(f.value)}</span>
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </div>
-
-              {/* Pending Bills by Firm + Bills Generated by Team Member */}
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-5">
-                  <div className="flex items-center justify-between flex-wrap gap-2 mb-4">
-                    <h3 className="text-xs font-black uppercase tracking-wider text-slate-900 flex items-center gap-1.5">
-                      <FiAlertCircle className="text-amber-600" size={14} /> Pending Bills — By Firm
-                    </h3>
-                    <span className="text-[10px] font-black text-slate-500">
-                      {formatInt(data.pendingBillsByFirm.reduce((s, f) => s + f.count, 0))} bills ·{" "}
-                      ₹{formatMoney(data.pendingBillsByFirm.reduce((s, f) => s + f.value, 0))}
-                    </span>
-                  </div>
+                <Panel
+                  icon={<FiAlertCircle className="text-amber-600" size={13} />}
+                  title="Pending Bills — By Firm"
+                  right={
+                    <>
+                      {formatInt(data.pendingBillsByFirm.reduce((s, f) => s + f.count, 0))} · ₹
+                      {formatMoney(data.pendingBillsByFirm.reduce((s, f) => s + f.value, 0))}
+                    </>
+                  }
+                >
                   {data.pendingBillsByFirm.length === 0 ? (
-                    <p className="text-xs text-slate-400 uppercase font-bold tracking-widest text-center py-6">No pending bills</p>
+                    <Empty text="No pending bills" />
                   ) : (
-                    <div className="flex flex-wrap gap-2">
+                    <div className="flex flex-wrap gap-1.5">
                       {data.pendingBillsByFirm.map((f) => (
-                        <div
-                          key={f.firmCode}
-                          className="flex items-center gap-2 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2"
-                        >
-                          <span className="text-[11px] font-black text-slate-800 uppercase">{f.firmCode}</span>
-                          <span className="text-[10px] font-bold text-amber-700">× {f.count}</span>
-                          <span className="text-[10px] font-bold text-slate-400">₹{formatMoney(f.value)}</span>
-                        </div>
+                        <Chip key={f.firmCode} name={f.firmCode} count={f.count} value={f.value} tone="amber" />
                       ))}
                     </div>
                   )}
-                </div>
+                </Panel>
 
-                <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-5">
-                  <div className="flex items-center justify-between flex-wrap gap-2 mb-4">
-                    <h3 className="text-xs font-black uppercase tracking-wider text-slate-900 flex items-center gap-1.5">
-                      <FiFileText className="text-blue-600" size={14} /> Bills Generated — By Team Member
-                    </h3>
-                  </div>
+                <Panel
+                  icon={<FiFileText className="text-blue-600" size={13} />}
+                  title="Bills Generated Today"
+                  right={
+                    <>
+                      {formatInt(data.billsToday.totalCount)} · ₹{formatMoney(data.billsToday.totalValue)}
+                    </>
+                  }
+                >
+                  {data.billsToday.byFirm.length === 0 ? (
+                    <Empty text="No bills generated today" />
+                  ) : (
+                    <div className="flex flex-wrap gap-1.5">
+                      {data.billsToday.byFirm.map((f) => (
+                        <Chip key={f.firmCode} name={f.firmCode} count={f.count} value={f.value} tone="slate" />
+                      ))}
+                    </div>
+                  )}
+                </Panel>
 
-                  <span className="text-[9px] font-black uppercase text-slate-400 tracking-wider block mb-2">Today</span>
+                <Panel icon={<FiFileText className="text-blue-600" size={13} />} title="Bills Generated — By Team Member">
+                  <SubLabel>Today</SubLabel>
                   {data.billsByUserToday.length === 0 ? (
-                    <p className="text-xs text-slate-400 uppercase font-bold tracking-widest text-center py-3">No bills generated today yet</p>
+                    <Empty text="No bills generated today yet" />
                   ) : (
-                    <div className="flex flex-wrap gap-2">
+                    <div className="flex flex-wrap gap-1.5">
                       {data.billsByUserToday.map((u) => (
-                        <div
-                          key={u.username}
-                          className="flex items-center gap-2 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2"
-                        >
-                          <span className="text-[11px] font-black text-slate-800 uppercase">{u.username}</span>
-                          <span className="text-[10px] font-bold text-emerald-700">× {u.count}</span>
-                          <span className="text-[10px] font-bold text-slate-400">₹{formatMoney(u.value)}</span>
-                        </div>
+                        <Chip key={u.username} name={u.username} count={u.count} value={u.value} tone="emerald" />
                       ))}
                     </div>
                   )}
-
-                  <span className="text-[9px] font-black uppercase text-slate-400 tracking-wider block mt-4 mb-2">All-time</span>
+                  <SubLabel className="mt-2.5">All-time</SubLabel>
                   {data.billsByUser.length === 0 ? (
-                    <p className="text-xs text-slate-400 uppercase font-bold tracking-widest text-center py-3">No bills generated yet</p>
+                    <Empty text="No bills generated yet" />
                   ) : (
-                    <div className="flex flex-wrap gap-2">
+                    <div className="flex flex-wrap gap-1.5">
                       {data.billsByUser.map((u) => (
-                        <div
-                          key={u.username}
-                          className="flex items-center gap-2 bg-blue-50 border border-blue-200 rounded-xl px-3 py-2"
-                        >
-                          <span className="text-[11px] font-black text-slate-800 uppercase">{u.username}</span>
-                          <span className="text-[10px] font-bold text-blue-700">× {u.count}</span>
-                          <span className="text-[10px] font-bold text-slate-400">₹{formatMoney(u.value)}</span>
-                        </div>
+                        <Chip key={u.username} name={u.username} count={u.count} value={u.value} tone="blue" />
                       ))}
                     </div>
                   )}
-                </div>
+                </Panel>
+
+                {data.ownerBreakdown.length > 0 && (
+                  <Panel icon={<FiUsers className="text-blue-600" size={13} />} title="Firm Order Totals — By Owner (All-Time)">
+                    <div className="flex flex-wrap gap-1.5">
+                      {data.ownerBreakdown.map((o) => (
+                        <Chip key={o.owner} name={o.owner} count={o.count} value={o.value} tone="indigo" />
+                      ))}
+                    </div>
+                  </Panel>
+                )}
+
+                {/* Orders tagged to an outside party (e.g. "vinay") but billed under this firm's GST */}
+                {data.subPartyBreakdown.length > 0 && (
+                  <Panel icon={<FiUsers className="text-blue-600" size={13} />} title="Sub-Party Order Totals (All-Time)">
+                    <div className="flex flex-wrap gap-1.5">
+                      {data.subPartyBreakdown.map((s) => (
+                        <Chip key={s.subParty} name={s.subParty} count={s.count} value={s.value} tone="purple" />
+                      ))}
+                    </div>
+                  </Panel>
+                )}
               </div>
 
-              {/* GeM Sync Report */}
-              {data.gemSync && (
-                <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-5">
-                  <h3 className="text-xs font-black uppercase tracking-wider text-slate-900 flex items-center gap-1.5 mb-4">
-                    <FiRefreshCw className="text-blue-600" size={14} /> GeM Sync Report
-                  </h3>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                    <div>
-                      <span className="text-[9px] font-black uppercase text-slate-400 tracking-wider block mb-2">
-                        Requirement Mapping Actions (All-Time)
-                      </span>
-                      <div className="flex flex-wrap gap-2">
-                        <div className="flex items-center gap-1.5 bg-emerald-50 border border-emerald-200 rounded-xl px-3 py-2">
-                          <span className="text-[10px] font-black text-emerald-700 uppercase">OK Link</span>
-                          <span className="text-xs font-black text-emerald-800">{formatInt(data.gemSync.actions.okLink)}</span>
+              {/* GeM Sync report + Team performance */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                {data.gemSync && (
+                  <Panel icon={<FiRefreshCw className="text-blue-600" size={13} />} title="GeM Sync Report">
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <SubLabel>Requirement Mapping (All-Time)</SubLabel>
+                        <div className="flex flex-wrap gap-1.5">
+                          <CountPill label="OK Link" value={data.gemSync.actions.okLink} tone="emerald" />
+                          <CountPill label="Update Stock" value={data.gemSync.actions.updateStock} tone="amber" />
+                          <CountPill label="New Link" value={data.gemSync.actions.newLink} tone="blue" />
                         </div>
-                        <div className="flex items-center gap-1.5 bg-amber-50 border border-amber-200 rounded-xl px-3 py-2">
-                          <span className="text-[10px] font-black text-amber-700 uppercase">Update Stock</span>
-                          <span className="text-xs font-black text-amber-800">{formatInt(data.gemSync.actions.updateStock)}</span>
-                        </div>
-                        <div className="flex items-center gap-1.5 bg-blue-50 border border-blue-200 rounded-xl px-3 py-2">
-                          <span className="text-[10px] font-black text-blue-700 uppercase">New Link</span>
-                          <span className="text-xs font-black text-blue-800">{formatInt(data.gemSync.actions.newLink)}</span>
+                      </div>
+                      <div>
+                        <SubLabel>Sync Checklist (Current)</SubLabel>
+                        <div className="space-y-1">
+                          <div className="flex items-center gap-1.5 text-[10px] font-black">
+                            <span className="text-slate-600 uppercase w-24">Stock Update</span>
+                            <span className="text-amber-700">{formatInt(data.gemSync.checklist.stockUpdate.pending)} pending</span>
+                            <span className="text-emerald-700">{formatInt(data.gemSync.checklist.stockUpdate.synced)} synced</span>
+                          </div>
+                          <div className="flex items-center gap-1.5 text-[10px] font-black">
+                            <span className="text-slate-600 uppercase w-24">New Upload Link</span>
+                            <span className="text-amber-700">{formatInt(data.gemSync.checklist.newUploadLink.pending)} pending</span>
+                            <span className="text-emerald-700">{formatInt(data.gemSync.checklist.newUploadLink.synced)} synced</span>
+                          </div>
                         </div>
                       </div>
                     </div>
 
-                    <div>
-                      <span className="text-[9px] font-black uppercase text-slate-400 tracking-wider block mb-2">
-                        Sync Checklist (Current)
-                      </span>
-                      <div className="flex flex-wrap gap-2">
-                        <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
-                          <span className="text-[10px] font-black text-slate-600 uppercase">Stock Update</span>
-                          <span className="text-xs font-black text-amber-700">{formatInt(data.gemSync.checklist.stockUpdate.pending)} pending</span>
-                          <span className="text-xs font-black text-emerald-700">{formatInt(data.gemSync.checklist.stockUpdate.synced)} synced</span>
-                        </div>
-                        <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-3 py-2">
-                          <span className="text-[10px] font-black text-slate-600 uppercase">New Upload Link</span>
-                          <span className="text-xs font-black text-amber-700">{formatInt(data.gemSync.checklist.newUploadLink.pending)} pending</span>
-                          <span className="text-xs font-black text-emerald-700">{formatInt(data.gemSync.checklist.newUploadLink.synced)} synced</span>
-                        </div>
+                    {data.gemSync.byUserToday.length > 0 && (
+                      <div className="mt-3 pt-2.5 border-t border-slate-100">
+                        <SubLabel>Requirement Mapping — By User (Today)</SubLabel>
+                        <MiniTable
+                          head={["User", "OK Link", "Update Stock", "New Link", "Total"]}
+                          rows={data.gemSync.byUserToday.map((u) => [
+                            u.username,
+                            <span key="a" className="text-emerald-700">{u.okLink || "—"}</span>,
+                            <span key="b" className="text-amber-700">{u.updateStock || "—"}</span>,
+                            <span key="c" className="text-blue-700">{u.newLink || "—"}</span>,
+                            u.total,
+                          ])}
+                        />
+                      </div>
+                    )}
+
+                    {data.gemSync.syncActionsByUserToday.length > 0 && (
+                      <div className="mt-3 pt-2.5 border-t border-slate-100">
+                        <SubLabel>Sync Checklist — By User (Today)</SubLabel>
+                        <MiniTable
+                          head={["User", "Stock Update", "New Upload Link", "Total"]}
+                          rows={data.gemSync.syncActionsByUserToday.map((u) => [
+                            u.username,
+                            <span key="a" className="text-amber-700">{u.stockUpdateSynced || "—"}</span>,
+                            <span key="b" className="text-blue-700">{u.newLinkSynced || "—"}</span>,
+                            u.total,
+                          ])}
+                        />
+                      </div>
+                    )}
+                  </Panel>
+                )}
+
+                {/* Team Performance - per-member day-wise / month-wise trend */}
+                <Panel
+                  className={data.gemSync ? "" : "lg:col-span-2"}
+                  icon={<FiTrendingUp className="text-blue-600" size={13} />}
+                  title={`Team Performance — ${dailyBucketBy === "day" ? "Day-wise" : "Month-wise"}`}
+                  right={
+                    <div className="flex items-center gap-1.5">
+                      <select
+                        value={selectedMember}
+                        onChange={(e) => setSelectedMember(e.target.value)}
+                        disabled={!perfData || perfData.length === 0}
+                        className="bg-slate-50 border border-slate-200 rounded-md py-0.5 px-1.5 text-[10px] font-black uppercase text-slate-700 focus:outline-none focus:border-blue-500 disabled:opacity-50"
+                      >
+                        {(perfData || []).map((r) => (
+                          <option key={r.username} value={r.username}>
+                            {r.username}
+                          </option>
+                        ))}
+                      </select>
+                      <div className="flex items-center bg-slate-100 rounded-md p-0.5">
+                        {(["month", "year"] as const).map((r) => (
+                          <button
+                            key={r}
+                            onClick={() => setPerfRange(r)}
+                            className={`px-2 py-0.5 rounded text-[9px] font-black uppercase transition-colors ${
+                              perfRange === r ? "bg-white text-blue-700 shadow-sm" : "text-slate-500 hover:text-slate-700"
+                            }`}
+                          >
+                            {r === "month" ? "Month" : "Year"}
+                          </button>
+                        ))}
                       </div>
                     </div>
-                  </div>
-
-                  {data.gemSync.byUserToday.length > 0 && (
-                    <div className="mt-4 pt-4 border-t border-slate-100">
-                      <span className="text-[9px] font-black uppercase text-slate-400 tracking-wider block mb-2">
-                        Requirement Mapping Actions — By User (Today)
-                      </span>
+                  }
+                >
+                  {perfLoading || dailyLoading ? (
+                    <Spinner />
+                  ) : !selectedMember || !dailySeries || dailySeries.length === 0 ? (
+                    <Empty text={`No activity logged ${perfRange === "month" ? "this month" : "this year"} yet`} />
+                  ) : (
+                    <>
                       <div className="overflow-x-auto">
-                        <table className="w-full text-left text-xs border-collapse">
-                          <thead>
-                            <tr className="bg-slate-50 text-slate-500 font-bold uppercase tracking-wider border-b border-slate-200">
-                              <th className="py-2 px-3">User</th>
-                              <th className="py-2 px-3 text-center">OK Link</th>
-                              <th className="py-2 px-3 text-center">Update Stock</th>
-                              <th className="py-2 px-3 text-center">New Link</th>
-                              <th className="py-2 px-3 text-center">Total</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-slate-100">
-                            {data.gemSync.byUserToday.map((u) => (
-                              <tr key={u.username} className="hover:bg-blue-50/40 transition-colors">
-                                <td className="py-2 px-3 font-black text-slate-800">{u.username}</td>
-                                <td className="py-2 px-3 text-center font-mono font-bold text-emerald-700">{u.okLink || "—"}</td>
-                                <td className="py-2 px-3 text-center font-mono font-bold text-amber-700">{u.updateStock || "—"}</td>
-                                <td className="py-2 px-3 text-center font-mono font-bold text-blue-700">{u.newLink || "—"}</td>
-                                <td className="py-2 px-3 text-center font-mono font-bold text-slate-800">{u.total}</td>
-                              </tr>
+                        <div className="min-w-[420px]">
+                          <div className="flex items-end gap-0.5 h-28 border-b border-slate-200 pb-0.5">
+                            {dailySeries.map((d) => {
+                              const score = dayScore(d);
+                              return (
+                                <div key={d.bucket} className="flex-1 h-full flex items-end">
+                                  <div
+                                    className={`w-full rounded-t ${score > 0 ? "bg-blue-600 hover:bg-blue-700" : "bg-slate-100"}`}
+                                    style={{ height: `${score > 0 ? Math.max(3, (score / maxDailyValue) * 100) : 2}%` }}
+                                    title={`${d.bucket}: ${score} actions — ${d.ordersCreated} orders, ${d.filesUploaded} files, ${d.productsCompleted} products`}
+                                  />
+                                </div>
+                              );
+                            })}
+                          </div>
+                          <div className="flex gap-0.5 mt-0.5">
+                            {dailySeries.map((d) => (
+                              <span key={d.bucket} className="flex-1 text-center text-[8px] font-bold text-slate-400">
+                                {formatBucketLabel(d.bucket, dailyBucketBy)}
+                              </span>
                             ))}
-                          </tbody>
-                        </table>
+                          </div>
+                        </div>
                       </div>
-                    </div>
+                      <p className="text-[10px] font-bold text-slate-500 mt-2">
+                        Total:{" "}
+                        <span className="text-slate-800">{formatInt(dailySeries.reduce((s, d) => s + dayScore(d), 0))} actions</span>
+                        {" · "}
+                        {formatInt(dailySeries.reduce((s, d) => s + d.ordersCreated, 0))} orders
+                        {" · "}
+                        {formatInt(dailySeries.reduce((s, d) => s + d.filesUploaded, 0))} files
+                        {" · "}
+                        {formatInt(dailySeries.reduce((s, d) => s + d.productsCompleted, 0))} products
+                      </p>
+                    </>
                   )}
-
-                  {data.gemSync.syncActionsByUserToday.length > 0 && (
-                    <div className="mt-4 pt-4 border-t border-slate-100">
-                      <span className="text-[9px] font-black uppercase text-slate-400 tracking-wider block mb-2">
-                        Sync Checklist Actions — By User (Today)
-                      </span>
-                      <div className="overflow-x-auto">
-                        <table className="w-full text-left text-xs border-collapse">
-                          <thead>
-                            <tr className="bg-slate-50 text-slate-500 font-bold uppercase tracking-wider border-b border-slate-200">
-                              <th className="py-2 px-3">User</th>
-                              <th className="py-2 px-3 text-center">Stock Update Synced</th>
-                              <th className="py-2 px-3 text-center">New Upload Link Synced</th>
-                              <th className="py-2 px-3 text-center">Total</th>
-                            </tr>
-                          </thead>
-                          <tbody className="divide-y divide-slate-100">
-                            {data.gemSync.syncActionsByUserToday.map((u) => (
-                              <tr key={u.username} className="hover:bg-blue-50/40 transition-colors">
-                                <td className="py-2 px-3 font-black text-slate-800">{u.username}</td>
-                                <td className="py-2 px-3 text-center font-mono font-bold text-amber-700">{u.stockUpdateSynced || "—"}</td>
-                                <td className="py-2 px-3 text-center font-mono font-bold text-blue-700">{u.newLinkSynced || "—"}</td>
-                                <td className="py-2 px-3 text-center font-mono font-bold text-slate-800">{u.total}</td>
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
+                </Panel>
+              </div>
 
               {/* Team Activity Today */}
-              <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
-                <div className="p-5 border-b border-slate-100">
-                  <h3 className="text-xs font-black uppercase tracking-wider text-slate-900 flex items-center gap-1.5">
-                    <FiUsers className="text-blue-600" size={14} /> Team Activity — Today
-                  </h3>
-                  <p className="text-[10px] text-slate-400 mt-1">
-                    Orders created, GeM Sync files uploaded / products completed, and order-status +
-                    purchase actions logged today — per team member.
-                  </p>
-                </div>
+              <Panel
+                icon={<FiUsers className="text-blue-600" size={13} />}
+                title="Team Activity — Today"
+                right={<span className="text-slate-400 hidden sm:inline">orders, GeM files/products, status + purchase actions</span>}
+                bodyClassName="p-0"
+              >
                 {data.teamActivity.length === 0 ? (
-                  <div className="text-center py-10 text-slate-400 text-xs font-bold uppercase tracking-widest">
-                    No activity logged today yet
-                  </div>
+                  <Empty text="No activity logged today yet" />
                 ) : (
                   <div className="overflow-x-auto">
-                    <table className="w-full text-left text-xs border-collapse">
+                    <table className="w-full text-left text-[11px] border-collapse">
                       <thead>
-                        <tr className="bg-slate-50 text-slate-500 font-bold uppercase tracking-wider border-b border-slate-200">
-                          <th className="py-2.5 px-4">Team Member</th>
-                          <th className="py-2.5 px-4 text-center">Orders Added</th>
-                          <th className="py-2.5 px-4 text-center">Order Qty</th>
-                          <th className="py-2.5 px-4 text-center">GeM Files Uploaded</th>
-                          <th className="py-2.5 px-4 text-center">GeM Products Completed</th>
-                          <th className="py-2.5 px-4 text-center">Other Actions</th>
-                          <th className="py-2.5 px-4">Breakdown</th>
+                        <tr className="bg-slate-50 text-slate-500 text-[9px] font-black uppercase tracking-wider border-b border-slate-200">
+                          <th className="py-1.5 px-3">Member</th>
+                          <th className="py-1.5 px-2 text-center">Orders</th>
+                          <th className="py-1.5 px-2 text-center">Qty</th>
+                          <th className="py-1.5 px-2 text-center">GeM Files</th>
+                          <th className="py-1.5 px-2 text-center">GeM Products</th>
+                          <th className="py-1.5 px-2 text-center">Other</th>
+                          <th className="py-1.5 px-3">Breakdown</th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100">
                         {data.teamActivity.map((row) => (
                           <tr key={row.username} className="hover:bg-blue-50/40 transition-colors">
-                            <td className="py-2.5 px-4 font-black text-slate-800">{row.username}</td>
-                            <td className="py-2.5 px-4 text-center font-mono font-bold text-blue-700">{row.ordersCreated || "—"}</td>
-                            <td className="py-2.5 px-4 text-center font-mono text-slate-500">{row.ordersCreatedQty || "—"}</td>
-                            <td className="py-2.5 px-4 text-center font-mono font-bold text-fuchsia-700">{row.filesUploaded || "—"}</td>
-                            <td className="py-2.5 px-4 text-center font-mono font-bold text-emerald-700">{row.productsCompleted || "—"}</td>
-                            <td className="py-2.5 px-4 text-center font-mono font-bold text-slate-700">{row.totalActions || "—"}</td>
-                            <td className="py-2.5 px-4">
-                              <div className="flex flex-wrap gap-1.5">
+                            <td className="py-1.5 px-3 font-black text-slate-800">{row.username}</td>
+                            <td className="py-1.5 px-2 text-center font-mono font-bold text-blue-700">{row.ordersCreated || "—"}</td>
+                            <td className="py-1.5 px-2 text-center font-mono text-slate-500">{row.ordersCreatedQty || "—"}</td>
+                            <td className="py-1.5 px-2 text-center font-mono font-bold text-fuchsia-700">{row.filesUploaded || "—"}</td>
+                            <td className="py-1.5 px-2 text-center font-mono font-bold text-emerald-700">{row.productsCompleted || "—"}</td>
+                            <td className="py-1.5 px-2 text-center font-mono font-bold text-slate-700">{row.totalActions || "—"}</td>
+                            <td className="py-1.5 px-3">
+                              <div className="flex flex-wrap gap-1">
                                 {Object.entries(row.actions).map(([action, count]) => (
                                   <span
                                     key={action}
-                                    className="bg-slate-50 border border-slate-200 text-slate-600 text-[9px] font-black uppercase px-2 py-0.5 rounded-full"
+                                    className="bg-slate-50 border border-slate-200 text-slate-600 text-[9px] font-black uppercase px-1.5 py-px rounded-full"
                                   >
                                     {action} × {count}
                                   </span>
@@ -944,284 +951,237 @@ export default function SummaryDashboardPage() {
                     </table>
                   </div>
                 )}
-              </div>
+              </Panel>
 
-              {/* Team Performance - per-member day-wise / month-wise trend */}
-              <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
-                <div className="p-5 border-b border-slate-100 flex items-center justify-between flex-wrap gap-3">
-                  <div>
-                    <h3 className="text-xs font-black uppercase tracking-wider text-slate-900 flex items-center gap-1.5">
-                      <FiTrendingUp className="text-blue-600" size={14} /> Team Performance
-                    </h3>
-                    <p className="text-[10px] text-slate-400 mt-1">
-                      {dailyBucketBy === "day" ? "Day-wise" : "Month-wise"} activity trend for the selected team member.
-                    </p>
-                  </div>
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <select
-                      value={selectedMember}
-                      onChange={(e) => setSelectedMember(e.target.value)}
-                      disabled={!perfData || perfData.length === 0}
-                      className="bg-slate-50 border border-slate-200 rounded-xl py-2 px-3 text-[11px] font-black uppercase text-slate-700 focus:outline-none focus:border-blue-500 disabled:opacity-50"
-                    >
-                      {(perfData || []).map((r) => (
-                        <option key={r.username} value={r.username}>
-                          {r.username}
-                        </option>
-                      ))}
-                    </select>
-                    <div className="flex items-center gap-1.5 bg-slate-100 rounded-xl p-1">
-                      <button
-                        onClick={() => setPerfRange("month")}
-                        className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wide transition-colors ${
-                          perfRange === "month" ? "bg-white text-blue-700 shadow-sm" : "text-slate-500 hover:text-slate-700"
-                        }`}
-                      >
-                        This Month
-                      </button>
-                      <button
-                        onClick={() => setPerfRange("year")}
-                        className={`px-3 py-1.5 rounded-lg text-[10px] font-black uppercase tracking-wide transition-colors ${
-                          perfRange === "year" ? "bg-white text-blue-700 shadow-sm" : "text-slate-500 hover:text-slate-700"
-                        }`}
-                      >
-                        This Year
-                      </button>
-                    </div>
-                  </div>
-                </div>
-
-                {perfLoading || dailyLoading ? (
-                  <div className="flex justify-center items-center py-10">
-                    <div className="animate-spin rounded-full h-5 w-5 border-t-2 border-blue-500"></div>
-                  </div>
-                ) : !selectedMember || !dailySeries || dailySeries.length === 0 ? (
-                  <p className="text-xs text-slate-400 uppercase font-bold tracking-widest text-center py-10">
-                    No activity logged {perfRange === "month" ? "this month" : "this year"} yet
-                  </p>
-                ) : (
-                  <div className="p-5">
-                    <div className="overflow-x-auto">
-                      <div className="min-w-[560px]">
-                        <div className="flex items-end gap-1 h-48 border-b border-slate-200 pb-1">
-                          {dailySeries.map((d) => {
-                            const score = dayScore(d);
-                            return (
-                              <div key={d.bucket} className="flex-1 h-full flex items-end">
-                                <div
-                                  className={`w-full rounded-t transition-all ${score > 0 ? "bg-blue-600 hover:bg-blue-700" : "bg-slate-100"}`}
-                                  style={{ height: `${score > 0 ? Math.max(3, (score / maxDailyValue) * 100) : 2}%` }}
-                                  title={`${d.bucket}: ${score} actions — ${d.ordersCreated} orders, ${d.filesUploaded} files, ${d.productsCompleted} products`}
-                                />
-                              </div>
-                            );
-                          })}
-                        </div>
-                        <div className="flex gap-1 mt-1">
-                          {dailySeries.map((d) => (
-                            <span key={d.bucket} className="flex-1 text-center text-[8px] font-bold text-slate-400">
-                              {formatBucketLabel(d.bucket, dailyBucketBy)}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
-                    <p className="text-[10px] font-bold text-slate-500 mt-4">
-                      Total this {perfRange === "month" ? "month" : "year"}:{" "}
-                      <span className="text-slate-800">{formatInt(dailySeries.reduce((s, d) => s + dayScore(d), 0))} actions</span>
-                      {" · "}
-                      {formatInt(dailySeries.reduce((s, d) => s + d.ordersCreated, 0))} orders
-                      {" · "}
-                      {formatInt(dailySeries.reduce((s, d) => s + d.filesUploaded, 0))} files
-                      {" · "}
-                      {formatInt(dailySeries.reduce((s, d) => s + d.productsCompleted, 0))} products
-                    </p>
-                  </div>
-                )}
-              </div>
-
-              {/* GeM fetch histories - both of these otherwise live behind a
-                  popup on their own page. Side by side here they answer the
-                  one question this dashboard should answer about them: which
-                  firm's data has gone stale. */}
-              <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
-
-                {/* Orders: one row per firm, last fetch only */}
-                <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
-                  <div className="p-5 border-b border-slate-100">
-                    <h3 className="text-xs font-black uppercase tracking-wider text-slate-900 flex items-center gap-1.5">
-                      <FiTruck className="text-blue-600" size={14} /> GeM Order Fetch — Firm-wise
-                    </h3>
-                    <p className="text-[10px] text-slate-400 mt-1">
-                      Last time each firm&apos;s GeM orders were pulled in, newest first.
-                    </p>
-                  </div>
-
+              {/* Freshness: GeM order fetch, catalogue fetch, bank statements -
+                  each answers "which firm's data has gone stale?" */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-3">
+                <Panel icon={<FiTruck className="text-blue-600" size={13} />} title="GeM Order Fetch — Firm-wise" bodyClassName="p-0">
                   {fetchHistoryLoading ? (
-                    <div className="flex justify-center items-center py-10">
-                      <div className="animate-spin rounded-full h-5 w-5 border-t-2 border-blue-500"></div>
-                    </div>
+                    <Spinner />
                   ) : visibleOrderFetchHistory.length === 0 ? (
-                    <p className="text-xs text-slate-400 uppercase font-bold tracking-widest text-center py-10">
-                      No firms fetched yet
-                    </p>
+                    <Empty text="No firms fetched yet" />
                   ) : (
-                    <div className="max-h-80 overflow-y-auto divide-y divide-slate-100">
+                    <div className="max-h-64 overflow-y-auto divide-y divide-slate-100">
                       {visibleOrderFetchHistory.map((f) => (
-                        <div key={f.firmCode} className="px-5 py-3 flex items-center justify-between gap-3">
-                          <div className="min-w-0">
-                            <p className="text-xs font-black text-slate-800 truncate">{f.firmName || f.firmCode}</p>
-                            <p className="text-[10px] font-bold text-slate-400 uppercase tracking-wider">{f.firmCode}</p>
-                          </div>
+                        <div key={f.firmCode} className="px-3 py-1.5 flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-black text-slate-800 truncate" title={f.firmName || f.firmCode}>
+                            {f.firmCode}
+                          </span>
                           {f.lastFetchedAt ? (
-                            <div className="text-right shrink-0">
-                              <p className="text-xs font-bold text-slate-700 font-mono">
-                                {formatDate(f.lastFetchedAt)}{" "}
-                                <span className="text-slate-400">{new Date(f.lastFetchedAt).toLocaleTimeString("en-GB")}</span>
-                              </p>
-                              <p className="text-[10px] font-bold text-blue-600">{formatRelativeTime(f.lastFetchedAt)}</p>
-                            </div>
-                          ) : (
-                            <span className="text-[10px] font-black uppercase tracking-wider text-amber-700 bg-amber-50 border border-amber-200 rounded-lg py-1 px-2 shrink-0">
-                              Never fetched
+                            <span className="text-right shrink-0 text-[10px] font-bold">
+                              <span className="font-mono text-slate-500">{formatDateTime(f.lastFetchedAt)}</span>
+                              <span className="text-blue-600 ml-2">{formatRelativeTime(f.lastFetchedAt)}</span>
                             </span>
+                          ) : (
+                            <StaleTag text="Never fetched" />
                           )}
                         </div>
                       ))}
                     </div>
                   )}
-                </div>
+                </Panel>
 
                 {/* Every firm's most recent catalogue fetch, including firms
                     never fetched at all - see app/api/gem-sync/route.ts's
                     catalogueFetchLog handler. */}
-                <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
-                  <div className="p-5 border-b border-slate-100">
-                    <h3 className="text-xs font-black uppercase tracking-wider text-slate-900 flex items-center gap-1.5">
-                      <FiPackage className="text-blue-600" size={14} /> GeM Catalogue Fetch History
-                    </h3>
-                    <p className="text-[10px] text-slate-400 mt-1">
-                      Every firm&apos;s most recent catalogue fetch, newest first.
-                    </p>
-                  </div>
-
+                <Panel icon={<FiPackage className="text-blue-600" size={13} />} title="GeM Catalogue Fetch" bodyClassName="p-0">
                   {fetchHistoryLoading ? (
-                    <div className="flex justify-center items-center py-10">
-                      <div className="animate-spin rounded-full h-5 w-5 border-t-2 border-blue-500"></div>
-                    </div>
+                    <Spinner />
                   ) : visibleCatalogueFetchLog.length === 0 ? (
-                    <p className="text-xs text-slate-400 uppercase font-bold tracking-widest text-center py-10">
-                      No catalogue fetch recorded yet
-                    </p>
+                    <Empty text="No catalogue fetch recorded yet" />
                   ) : (
-                    <div className="max-h-80 overflow-y-auto">
-                      <table className="w-full text-left text-xs border-collapse">
-                        <thead className="sticky top-0 bg-slate-50 text-slate-400 font-black uppercase tracking-wider text-[10px]">
-                          <tr>
-                            <th className="py-2 px-5">Firm</th>
-                            <th className="py-2 px-2.5 text-right">Items</th>
-                            <th className="py-2 px-2.5">Fetched At</th>
-                            <th className="py-2 px-5 text-right">How Long Ago</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-slate-100">
-                          {visibleCatalogueFetchLog.map((entry) => (
-                            <tr key={entry.firmCode}>
-                              <td className="py-2.5 px-5">
-                                <span className="font-black text-slate-800">{entry.firmCode}</span>
-                                <span className="block text-[10px] text-slate-400 font-bold uppercase">{entry.firmName}</span>
-                              </td>
-                              {entry.fetchedAt ? (
-                                <>
-                                  <td className="py-2.5 px-2.5 text-right font-mono text-slate-500">{entry.itemCount}</td>
-                                  <td className="py-2.5 px-2.5 font-mono text-slate-500">
-                                    {formatDateTime(entry.fetchedAt)}
-                                  </td>
-                                  <td className="py-2.5 px-5 text-right font-bold text-blue-600">{formatRelativeTime(entry.fetchedAt)}</td>
-                                </>
-                              ) : (
-                                <td colSpan={3} className="py-2.5 px-5 text-right">
-                                  <span className="text-[10px] font-black uppercase tracking-widest text-red-400">Never Fetched</span>
-                                </td>
-                              )}
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
+                    <div className="max-h-64 overflow-y-auto divide-y divide-slate-100">
+                      {visibleCatalogueFetchLog.map((entry) => (
+                        <div key={entry.firmCode} className="px-3 py-1.5 flex items-center justify-between gap-2">
+                          <span className="text-[11px] font-black text-slate-800 truncate" title={entry.firmName}>
+                            {entry.firmCode}
+                            {entry.fetchedAt && (
+                              <span className="text-[10px] font-bold text-slate-400 ml-1.5">{formatInt(entry.itemCount || 0)} items</span>
+                            )}
+                          </span>
+                          {entry.fetchedAt ? (
+                            <span className="text-right shrink-0 text-[10px] font-bold">
+                              <span className="font-mono text-slate-500">{formatDateTime(entry.fetchedAt)}</span>
+                              <span className="text-blue-600 ml-2">{formatRelativeTime(entry.fetchedAt)}</span>
+                            </span>
+                          ) : (
+                            <StaleTag text="Never fetched" />
+                          )}
+                        </div>
+                      ))}
                     </div>
                   )}
-                </div>
+                </Panel>
 
-              </div>
-
-              {/* Bank Statements: how long since each firm's account was last
-                  topped up with a fresh upload - most-stale first, so a
-                  forgotten account doesn't just sit there quietly. */}
-              <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
-                <div className="p-5 border-b border-slate-100">
-                  <h3 className="text-xs font-black uppercase tracking-wider text-slate-900 flex items-center gap-1.5">
-                    <FiFileText className="text-blue-600" size={14} /> Bank Statements — Last Updated
-                  </h3>
-                  <p className="text-[10px] text-slate-400 mt-1">
-                    Most stale first — how long since each firm&apos;s statement was last refreshed.
-                  </p>
-                </div>
-                {data.bankStatements.length === 0 ? (
-                  <p className="text-xs text-slate-400 uppercase font-bold tracking-widest text-center py-10">
-                    No statements uploaded yet
-                  </p>
-                ) : (
-                  <div className="max-h-96 overflow-y-auto">
-                    <table className="w-full text-left text-xs border-collapse">
-                      <thead className="sticky top-0 bg-slate-50 text-slate-400 font-black uppercase tracking-wider text-[10px]">
-                        <tr>
-                          <th className="py-2 px-5">Firm</th>
-                          <th className="py-2 px-2.5">Bank</th>
-                          <th className="py-2 px-2.5">Account No.</th>
-                          <th className="py-2 px-2.5 text-right">Closing Balance</th>
-                          <th className="py-2 px-2.5">Last Updated</th>
-                          <th className="py-2 px-5 text-right">Days Since Update</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {data.bankStatements.map((s, idx) => {
-                          const days = s.daysSinceUpdate;
-                          const tone =
-                            days === null
-                              ? "bg-slate-50 border-slate-200 text-slate-500"
-                              : days > 15
-                              ? "bg-red-50 border-red-200 text-red-700"
-                              : days > 7
-                              ? "bg-amber-50 border-amber-200 text-amber-700"
-                              : "bg-emerald-50 border-emerald-200 text-emerald-700";
-                          return (
-                            <tr key={`${s.firmName}-${s.accountNumber}-${idx}`}>
-                              <td className="py-2.5 px-5 font-black text-slate-800">{s.firmName}</td>
-                              <td className="py-2.5 px-2.5 text-slate-600">{s.bankName || "—"}</td>
-                              <td className="py-2.5 px-2.5 font-mono text-slate-500">{s.accountNumber || "—"}</td>
-                              <td className="py-2.5 px-2.5 text-right font-mono font-bold text-slate-800">
-                                ₹{formatMoney(s.closingBalance)}
-                              </td>
-                              <td className="py-2.5 px-2.5 font-mono text-slate-500">
-                                {s.updatedAt ? formatDate(s.updatedAt) : "—"}
-                              </td>
-                              <td className="py-2.5 px-5 text-right">
-                                <span className={`inline-flex items-center gap-1 border text-[10px] font-black uppercase px-2 py-1 rounded-full ${tone}`}>
-                                  {days === null ? "—" : `${days} day${days === 1 ? "" : "s"}`}
-                                </span>
-                              </td>
-                            </tr>
-                          );
-                        })}
-                      </tbody>
-                    </table>
-                  </div>
-                )}
+                {/* Bank Statements: most-stale first, so a forgotten account
+                    doesn't just sit there quietly. */}
+                <Panel
+                  className="lg:col-span-2 xl:col-span-1"
+                  icon={<FiFileText className="text-blue-600" size={13} />}
+                  title="Bank Statements — Last Updated"
+                  bodyClassName="p-0"
+                >
+                  {data.bankStatements.length === 0 ? (
+                    <Empty text="No statements uploaded yet" />
+                  ) : (
+                    <div className="max-h-64 overflow-y-auto divide-y divide-slate-100">
+                      {data.bankStatements.map((s, idx) => {
+                        const days = s.daysSinceUpdate;
+                        const tone =
+                          days === null
+                            ? "bg-slate-50 border-slate-200 text-slate-500"
+                            : days > 15
+                            ? "bg-red-50 border-red-200 text-red-700"
+                            : days > 7
+                            ? "bg-amber-50 border-amber-200 text-amber-700"
+                            : "bg-emerald-50 border-emerald-200 text-emerald-700";
+                        return (
+                          <div key={`${s.firmName}-${s.accountNumber}-${idx}`} className="px-3 py-1.5 flex items-center justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="text-[11px] font-black text-slate-800 truncate">{s.firmName}</p>
+                              <p className="text-[9px] font-bold text-slate-400 truncate">
+                                {s.bankName || "—"} · {s.accountNumber || "—"} · {s.updatedAt ? formatDate(s.updatedAt) : "—"}
+                              </p>
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                              <span className="text-[11px] font-mono font-bold text-slate-800">₹{formatMoney(s.closingBalance)}</span>
+                              <span className={`border text-[9px] font-black uppercase px-1.5 py-0.5 rounded-full ${tone}`}>
+                                {days === null ? "—" : `${days}d`}
+                              </span>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                </Panel>
               </div>
             </>
           )}
         </div>
       </div>
     </BlockGuard>
+  );
+}
+
+// ---- Small building blocks for the compact layout ----
+
+function Panel({
+  icon,
+  title,
+  right,
+  href,
+  className = "",
+  bodyClassName = "p-3",
+  children,
+}: {
+  icon: React.ReactNode;
+  title: string;
+  right?: React.ReactNode;
+  href?: string;
+  className?: string;
+  bodyClassName?: string;
+  children: React.ReactNode;
+}) {
+  const inner = (
+    <>
+      <div className="px-3 py-2 border-b border-slate-100 flex items-center justify-between gap-2">
+        <h3 className="text-[11px] font-black uppercase tracking-wider text-slate-900 flex items-center gap-1.5 min-w-0 truncate">
+          {icon} {title}
+        </h3>
+        {right && <div className="text-[10px] font-black text-slate-500 shrink-0">{right}</div>}
+      </div>
+      <div className={bodyClassName}>{children}</div>
+    </>
+  );
+  const cls = `bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden ${className}`;
+  return href ? (
+    <Link href={href} className={`${cls} block hover:border-blue-300 transition-colors`}>
+      {inner}
+    </Link>
+  ) : (
+    <div className={cls}>{inner}</div>
+  );
+}
+
+const CHIP_TONES: Record<string, string> = {
+  blue: "bg-blue-50 border-blue-200 text-blue-700",
+  amber: "bg-amber-50 border-amber-200 text-amber-700",
+  slate: "bg-slate-50 border-slate-200 text-blue-700",
+  emerald: "bg-emerald-50 border-emerald-200 text-emerald-700",
+  indigo: "bg-indigo-50 border-indigo-200 text-indigo-700",
+  purple: "bg-purple-50 border-purple-200 text-purple-700",
+};
+
+function Chip({ name, count, value, tone, title }: { name: string; count: number; value: number; tone: string; title?: string }) {
+  return (
+    <div className={`flex items-center gap-1.5 border rounded-lg px-2 py-1 ${CHIP_TONES[tone]}`} title={title}>
+      <span className="text-[10px] font-black text-slate-800 uppercase">{name}</span>
+      <span className="text-[10px] font-bold">× {formatInt(count)}</span>
+      <span className="text-[10px] font-bold text-slate-500">₹{formatMoney(value)}</span>
+    </div>
+  );
+}
+
+function CountPill({ label, value, tone }: { label: string; value: number; tone: string }) {
+  return (
+    <div className={`flex items-center gap-1.5 border rounded-lg px-2 py-1 ${CHIP_TONES[tone]}`}>
+      <span className="text-[9px] font-black uppercase">{label}</span>
+      <span className="text-[11px] font-black">{formatInt(value)}</span>
+    </div>
+  );
+}
+
+function SubLabel({ children, className = "" }: { children: React.ReactNode; className?: string }) {
+  return <span className={`text-[9px] font-black uppercase text-slate-400 tracking-wider block mb-1.5 ${className}`}>{children}</span>;
+}
+
+function Empty({ text }: { text: string }) {
+  return <p className="text-[10px] text-slate-400 uppercase font-bold tracking-widest text-center py-4">{text}</p>;
+}
+
+function Spinner() {
+  return (
+    <div className="flex justify-center items-center py-6">
+      <div className="animate-spin rounded-full h-5 w-5 border-t-2 border-blue-500"></div>
+    </div>
+  );
+}
+
+function StaleTag({ text }: { text: string }) {
+  return (
+    <span className="text-[9px] font-black uppercase tracking-wider text-amber-700 bg-amber-50 border border-amber-200 rounded-md py-0.5 px-1.5 shrink-0">
+      {text}
+    </span>
+  );
+}
+
+function MiniTable({ head, rows }: { head: string[]; rows: React.ReactNode[][] }) {
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-left text-[11px] border-collapse">
+        <thead>
+          <tr className="bg-slate-50 text-slate-500 text-[9px] font-black uppercase tracking-wider border-b border-slate-200">
+            {head.map((h, i) => (
+              <th key={h} className={`py-1 px-2 ${i === 0 ? "" : "text-center"}`}>
+                {h}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-slate-100">
+          {rows.map((r, ri) => (
+            <tr key={ri}>
+              {r.map((c, ci) => (
+                <td key={ci} className={`py-1 px-2 font-mono font-bold ${ci === 0 ? "font-sans font-black text-slate-800" : "text-center text-slate-800"}`}>
+                  {c}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }

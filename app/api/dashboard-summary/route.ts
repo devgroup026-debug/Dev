@@ -208,6 +208,54 @@ export async function GET(req: Request) {
     };
     const [fetchedQueue, intakeQueue] = await Promise.all([sumQueue("raw_gem_orders"), sumQueue("gem_order_intake")]);
 
+    // Bank credits still to be solved on the Reconciliation page, per firm.
+    // Same split as that page's Pending tab: "review" already has an
+    // institute and bill and only needs Confirm; "unmatched" still needs
+    // someone to pick them.
+    const reconMatch: Record<string, any> = { status: "pending" };
+    if (firmCode) reconMatch.firmCode = firmCode;
+    const reconAgg = await db
+      .collection("bank_reconciliation_matches")
+      .aggregate([
+        { $match: reconMatch },
+        {
+          $project: {
+            firmCode: 1,
+            amount: { $ifNull: ["$creditedAmount", 0] },
+            ready: {
+              $and: [
+                { $ifNull: ["$sellerId", false] },
+                { $gt: [{ $size: { $ifNull: ["$billIds", []] } }, 0] },
+              ],
+            },
+          },
+        },
+        {
+          $group: {
+            _id: "$firmCode",
+            count: { $sum: 1 },
+            value: { $sum: "$amount" },
+            reviewCount: { $sum: { $cond: ["$ready", 1, 0] } },
+            unmatchedCount: { $sum: { $cond: ["$ready", 0, 1] } },
+          },
+        },
+        { $sort: { value: -1 } },
+      ])
+      .toArray();
+    const reconPending = {
+      count: reconAgg.reduce((s: number, r: any) => s + r.count, 0),
+      value: round2(reconAgg.reduce((s: number, r: any) => s + r.value, 0)),
+      reviewCount: reconAgg.reduce((s: number, r: any) => s + r.reviewCount, 0),
+      unmatchedCount: reconAgg.reduce((s: number, r: any) => s + r.unmatchedCount, 0),
+      byFirm: reconAgg.map((r: any) => ({
+        firmCode: r._id || "—",
+        count: r.count,
+        value: round2(r.value),
+        reviewCount: r.reviewCount,
+        unmatchedCount: r.unmatchedCount,
+      })),
+    };
+
     const pendingPaymentValue = Math.max(0, round2(totals.totalOrderValue - totals.totalReceived - totals.totalDeducted));
 
     // Today's purchase intake (complements the sales-side numbers above)
@@ -481,6 +529,7 @@ export async function GET(req: Request) {
       ownerBreakdown,
       monthlySales,
       gemQueue: { fetched: fetchedQueue, intake: intakeQueue },
+      reconPending,
       purchase: {
         todayPurchaseValue: round2(purchase.todayPurchaseValue || 0),
         todayPurchaseCount: purchase.todayPurchaseCount || 0,
