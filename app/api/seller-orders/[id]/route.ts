@@ -294,8 +294,34 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       if (shippedOrderObj.createdAt) delete shippedOrderObj.createdAt;
       if (shippedOrderObj.updatedAt) delete shippedOrderObj.updatedAt;
 
+      // A payment already received on this order (e.g. an advance) is split
+      // by qty too. Copying the whole paidAmount onto the new "-P" order (as
+      // it used to) counted the same money twice - once on each half.
+      const r2 = (n: number) => Math.round(n * 100) / 100;
+      const paidBefore = Number(originalOrder.paidAmount || 0);
+      const dedBefore = Number(originalOrder.deductionAmount || 0);
+      const share = originalOrder.reQty > 0 ? shipQty / originalOrder.reQty : 0;
+      const payFields = (paid: number, ded: number, total: number) => {
+        const got = paid + ded;
+        const settled = got > 0 && got >= total - 5;
+        return {
+          paidAmount: paid,
+          deductionAmount: ded,
+          isPaid: settled,
+          paymentStatus: got <= 0 ? "Pending" : settled ? "Paid" : "Partial",
+        };
+      };
+      const hasPayment = paidBefore > 0 || dedBefore > 0;
+      const childPaid = r2(paidBefore * share);
+      const childDed = r2(dedBefore * share);
+      const childPay = hasPayment ? payFields(childPaid, childDed, shipQty * (originalOrder.rate || 0)) : {};
+      const originalPay = hasPayment
+        ? payFields(r2(paidBefore - childPaid), r2(dedBefore - childDed), remainingQty * (originalOrder.rate || 0))
+        : {};
+
       const shippedOrderData = {
         ...shippedOrderObj,
+        ...childPay,
         reQty: shipQty,
         totalAmount: shipQty * (originalOrder.rate || 0),
         status: updateData.status,
@@ -314,6 +340,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
         {
           reQty: remainingQty,
           totalAmount: remainingQty * (originalOrder.rate || 0),
+          ...originalPay,
         },
         { new: true }
       );

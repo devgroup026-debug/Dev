@@ -109,18 +109,37 @@ export async function applyComboPayment(
     (s, b) => s + (Number(b.totalAmount || 0) - Number(b.paidAmount || 0)),
     0
   );
-  const updatedBills = [];
-  for (const bill of bills) {
+  const shares = bills.map((bill) => {
     const billRemaining = Number(bill.totalAmount || 0) - Number(bill.paidAmount || 0);
     const share = totalRemaining > 0 ? billRemaining / totalRemaining : 0;
-    const updated = await applyPaymentToBill(
-      String(bill._id),
-      round2(creditedAmount * share),
-      round2(deductionAmount * share),
-      deductionType,
-      deductionReason
-    );
-    if (updated) updatedBills.push(updated);
+    return { bill, amount: round2(creditedAmount * share), deduction: round2(deductionAmount * share) };
+  });
+
+  // Check every bill before touching any: refusing on the 3rd bill after the
+  // first two were already paid used to leave those two paid while the match
+  // went back to pending, so that money was counted with nothing to show for it.
+  for (const s of shares) {
+    const after = Number(s.bill.paidAmount || 0) + Number(s.bill.deductionAmount || 0) + s.amount + s.deduction;
+    if (after > Number(s.bill.totalAmount || 0) + 5) {
+      throw new Error(
+        `Bill ${s.bill.orderNo || s.bill._id} would be overpaid: ₹${round2(after)} against a ₹${s.bill.totalAmount} total. It's likely already settled by another payment - re-run Matching and confirm the correct bills.`
+      );
+    }
   }
-  return { bills: updatedBills, contractDates };
+
+  const updatedBills = [];
+  const applied: { billId: string; amount: number; deduction: number }[] = [];
+  try {
+    for (const s of shares) {
+      const updated = await applyPaymentToBill(String(s.bill._id), s.amount, s.deduction, deductionType, deductionReason);
+      applied.push({ billId: String(s.bill._id), amount: s.amount, deduction: s.deduction });
+      if (updated) updatedBills.push(updated);
+    }
+  } catch (err) {
+    // A bill changed between the check and the write: take back what this
+    // call already posted so nothing is left half-applied.
+    for (const a of applied) await reversePaymentFromBill(a.billId, a.amount, a.deduction);
+    throw err;
+  }
+  return { bills: updatedBills, contractDates, applied };
 }

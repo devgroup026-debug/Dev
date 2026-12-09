@@ -1664,41 +1664,8 @@ const shippingLock = useRef(false);
     const safeName = fileNameBase.replace(/[^a-z0-9]/gi, '_');
     const downloadName = `Challan_${safeName}_${formattedDate}.pdf`;
     doc.save(downloadName);
-
-    // Ticked orders: the challan also goes to the institute's WhatsApp via
-    // the DEV WA Bulk Sender extension. "Download All" (nothing ticked) only
-    // downloads, so one click can never message every institute.
-    if (selectedOrderIds.length === 0) return;
-
-    setSendingDcWhatsapp(true);
-    try {
-      if (!(await pingWaExtension())) {
-        alert(`PDF download ho gayi, lekin WhatsApp nahi gaya:\n\n${WA_EXTENSION_MISSING_MSG}`);
-        return;
-      }
-
-      const recipients = groupChallansByRecipient(groupKeys.map((k) => groupedBySeller[k]), sellers);
-
-      if (recipients.length === 1) {
-        // One recipient: send exactly the PDF that was just downloaded, as
-        // a single message (even if it has several challan pages).
-        const { sellerInfo, groups } = recipients[0];
-        await queueDcWhatsapp([
-          { sellerInfo, items: groups.flat(), pdfBase64: pdfBase64Of(doc), fileName: downloadName, formattedDate },
-        ]);
-      } else {
-        // Several recipients: the combined download holds everyone's pages,
-        // so each one gets one PDF with only its own challan page(s).
-        const entries = recipients.map(({ sellerInfo, groups }) => {
-          const one = buildRecipientChallanPdf(jsPDF, autoTable, groups, sellers, companies, formattedDate);
-          const name = (sellerInfo.instituteName || groups[0][0].instituteName || "Challan").replace(/[^a-z0-9]/gi, '_');
-          return { sellerInfo, items: groups.flat(), pdfBase64: pdfBase64Of(one), fileName: `Challan_${name}_${formattedDate}.pdf`, formattedDate };
-        });
-        await queueDcWhatsapp(entries);
-      }
-    } finally {
-      setSendingDcWhatsapp(false);
-    }
+    // Download only. Sending to WhatsApp is the separate "Send DC WhatsApp"
+    // button, so downloading a challan never messages an institute.
   };
 
   // "Send DC WhatsApp" button - same as above but without downloading, and

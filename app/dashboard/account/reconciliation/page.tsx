@@ -650,7 +650,14 @@ export default function ReconciliationPage() {
           // false` forever despite being fully settled - confirmed live via
           // the DB (OD6021/OD3972/OD0816-RE-N1 etc.), showing as ₹0.00 "open"
           // orders here. Deriving straight from the amounts can't go stale.
-          (o.totalAmount || 0) - (o.paidAmount || 0) - (o.deductionAmount || 0) > 0.5 &&
+          // A bill marked Paid with a few paise/rupees left over (rounding when
+          // one payment is split across several bills, e.g. OD2835: ₹314.43
+          // of ₹315) is settled - the payment engine itself treats anything
+          // within ₹5 of the total as paid - so it isn't offered as open.
+          (() => {
+            const left = (o.totalAmount || 0) - (o.paidAmount || 0) - (o.deductionAmount || 0);
+            return left > 5 || (left > 0.5 && !o.isPaid);
+          })() &&
           !RETURN_FAMILY.has(o.status) &&
           // "No bill needed for this at all" orders aren't a real receivable -
           // a payment can never belong to one, so they're excluded from the

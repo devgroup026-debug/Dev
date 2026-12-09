@@ -94,12 +94,15 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 
     const newLeftoverBillIds: string[] = alert.suggestedReassignment.leftoverMatchNewBillIds;
     let newLeftoverBills: any[] = [];
+    let leftoverApplied: { billId: string; amount: number; deduction: number }[] = [];
     if (newLeftoverBillIds.length === 1) {
       const bill = await applyPaymentToBill(newLeftoverBillIds[0], leftoverMatch.creditedAmount, 0, null, "");
       if (bill) newLeftoverBills = [bill];
+      leftoverApplied = [{ billId: newLeftoverBillIds[0], amount: leftoverMatch.creditedAmount, deduction: 0 }];
     } else {
       const result = await applyComboPayment(newLeftoverBillIds, leftoverMatch.creditedAmount, 0, null, "");
       newLeftoverBills = result.bills;
+      leftoverApplied = result.applied;
     }
 
     await matchesCollection.updateOne(
@@ -108,6 +111,8 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
         $set: {
           billIds: [newSuspectBillId],
           billNos: newSuspectBill ? [newSuspectBill.orderNo] : suspectMatch.billNos,
+          // Keep Reverse in step with where the money now sits.
+          appliedPayments: [{ billId: newSuspectBillId, amount: suspectMatch.creditedAmount, deduction: suspectMatch.deductionAmount || 0 }],
           updatedAt: new Date(),
         },
       }
@@ -122,6 +127,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
           status: "confirmed",
           confirmedAt: new Date(),
           confirmedBy: userName || "",
+          appliedPayments: leftoverApplied,
           updatedAt: new Date(),
         },
       }

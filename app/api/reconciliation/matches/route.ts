@@ -45,6 +45,34 @@ export const maxDuration = 60;
 // how much work a mid-run timeout could still lose.
 const GENERATE_FLUSH_BATCH_SIZE = 150;
 
+// Unordered so one row that already exists (another Run Matching pass inserted
+// it a moment earlier - blocked by the unique transactionKey index) doesn't
+// stop the rest of the batch; that duplicate-key error is expected and ignored.
+async function writeMatchOps(db: any, ops: any[]) {
+  try {
+    await db.collection("bank_reconciliation_matches").bulkWrite(ops, { ordered: false });
+  } catch (err: any) {
+    const writeErrors = err?.writeErrors || err?.result?.result?.writeErrors || [];
+    const list = Array.isArray(writeErrors) ? writeErrors : [writeErrors];
+    const onlyDuplicates = list.length > 0 && list.every((e: any) => (e?.code ?? e?.err?.code) === 11000);
+    if (!onlyDuplicates) throw err;
+  }
+}
+
+// The database-level guarantee behind "one bank credit, one match row": with
+// this index a racing second insert fails instead of creating a twin. It can
+// only be built once no duplicates remain (a credit confirmed twice has to be
+// Reversed by a person first), so until then this quietly retries each run.
+async function ensureUniqueTransactionKey(db: any) {
+  try {
+    await db
+      .collection("bank_reconciliation_matches")
+      .createIndex({ transactionKey: 1 }, { unique: true, name: "transactionKey_unique" });
+  } catch (err: any) {
+    console.warn("transactionKey unique index not built yet:", err?.message);
+  }
+}
+
 // Builds (or refreshes, if still pending) a suggested match row for every credited
 // transaction across the given statements that doesn't already have a final
 // (confirmed/rejected) match on file.
@@ -57,7 +85,34 @@ async function generateSuggestions(db: any, statements: any[], firmCode: string 
     .find(firmCode ? { firmCode } : {})
     .project({ transactionKey: 1, status: 1, _id: 1, createdAt: 1, rejectedBillIds: 1, rejectedComboSignatures: 1 })
     .toArray();
-  const existingByKey = new Map(existing.map((m: any) => [m.transactionKey, m]));
+  // One bank credit must have exactly one match row. Two Run Matching passes
+  // racing each other once inserted the same credit twice; the user then
+  // confirmed one copy while the other stayed "pending" in Unmatched forever
+  // (and a credit could even be confirmed twice, against different bills).
+  // Pick the row that counts - a final one (confirmed/excluded) beats the
+  // rest - and delete the leftover copies.
+  const isFinal = (m: any) => m.status === "confirmed" || m.status === "excluded";
+  const existingByKey = new Map<string, any>();
+  const leftoverTwinIds: any[] = [];
+  for (const m of existing) {
+    const prev = existingByKey.get(m.transactionKey);
+    if (!prev) {
+      existingByKey.set(m.transactionKey, m);
+    } else if (isFinal(m) && !isFinal(prev)) {
+      existingByKey.set(m.transactionKey, m);
+      leftoverTwinIds.push(prev._id);
+    } else if (!isFinal(m)) {
+      leftoverTwinIds.push(m._id);
+    }
+    // Two final copies (confirmed twice) are left alone: money already moved
+    // for both, so only a person can decide which one to Reverse.
+  }
+  if (leftoverTwinIds.length > 0) {
+    await db.collection("bank_reconciliation_matches").deleteMany({
+      _id: { $in: leftoverTwinIds },
+      status: { $nin: ["confirmed", "excluded"] },
+    });
+  }
 
   // Same-date tie-breaker lookup for scoreInstituteCandidates - built ONCE
   // here (across every firm, not just this run's) instead of queried per
@@ -355,15 +410,16 @@ async function generateSuggestions(db: any, statements: any[], firmCode: string 
       // hit Vercel's 60s FUNCTION_INVOCATION_TIMEOUT and silently discarded
       // everything, including statements/transactions already fully scored).
       if (ops.length >= GENERATE_FLUSH_BATCH_SIZE) {
-        await db.collection("bank_reconciliation_matches").bulkWrite(ops);
+        await writeMatchOps(db, ops);
         ops.length = 0;
       }
     }
   }
 
   if (ops.length > 0) {
-    await db.collection("bank_reconciliation_matches").bulkWrite(ops);
+    await writeMatchOps(db, ops);
   }
+  await ensureUniqueTransactionKey(db);
 
   // Addition 4: leftover-entry-triggered recheck — scoped to a pending payment
   // whose institute is known but which has no valid bill/combo left to match.

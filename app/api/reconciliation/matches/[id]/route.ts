@@ -140,6 +140,26 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
         );
       }
 
+      // The same bank credit can't be posted twice - a leftover duplicate row
+      // of an already-confirmed credit once got confirmed again against other
+      // bills, counting one payment two times.
+      if (match.transactionKey) {
+        const alreadyPosted = await matchesCollection.findOne({
+          transactionKey: match.transactionKey,
+          _id: { $ne: match._id },
+          status: "confirmed",
+        });
+        if (alreadyPosted) {
+          await matchesCollection.deleteOne({ _id: match._id, status: { $in: ["pending", "rejected"] } });
+          return NextResponse.json(
+            {
+              error: `Ye payment pehle hi confirm ho chuka hai (${(alreadyPosted.billNos || []).join(", ") || alreadyPosted.instituteName || "link only"}). Duplicate entry hata di gayi - page refresh karein.`,
+            },
+            { status: 409 }
+          );
+        }
+      }
+
       // Reserve the row first (atomic pending -> confirmed) so a concurrent
       // confirm/reject can't double-apply the payment to the underlying bill(s).
       const reserved = await matchesCollection.findOneAndUpdate(
@@ -157,6 +177,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       // Populated only for a combo (multi-bill) confirm, so the cluster-pattern
       // learning hook below can record the gap between the orders it settled.
       let comboOrderDates: string[] = [];
+      let appliedPayments: { billId: string; amount: number; deduction: number }[] = [];
 
       try {
         if (!match.billIds || match.billIds.length === 0) {
@@ -171,6 +192,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
             finalType || null,
             deductionReason ?? match.deductionReason ?? ""
           );
+          appliedPayments = [{ billId: match.billIds[0], amount: match.creditedAmount, deduction: finalDeductionAmount }];
         } else {
           // Combination match: distribute the credited amount + any classified deduction
           // proportionally across the bills by their remaining-amount share, so a
@@ -184,6 +206,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
             deductionReason ?? match.deductionReason ?? ""
           );
           comboOrderDates = result.contractDates;
+          appliedPayments = result.applied;
         }
       } catch (applyError: any) {
         // applyPaymentToBill/applyComboPayment refused (would overpay a bill -
@@ -200,8 +223,26 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 
       await matchesCollection.updateOne(
         { _id: match._id },
-        { $set: { correctedType: finalType || null, deductionAmount: finalDeductionAmount, deductionReason: deductionReason ?? match.deductionReason ?? "", updatedAt: new Date() } }
+        {
+          $set: {
+            correctedType: finalType || null,
+            deductionAmount: finalDeductionAmount,
+            deductionReason: deductionReason ?? match.deductionReason ?? "",
+            updatedAt: new Date(),
+            // Exactly what this confirm posted to each bill, so Reverse can
+            // take back this payment only - not other payments on the same bill.
+            ...(appliedPayments.length ? { appliedPayments } : {}),
+          },
+        }
       );
+      // Any other copy of this same bank credit is now stale.
+      if (match.transactionKey) {
+        await matchesCollection.deleteMany({
+          transactionKey: match.transactionKey,
+          _id: { $ne: match._id },
+          status: { $in: ["pending", "rejected"] },
+        });
+      }
 
       const seller = await Seller.findById(match.sellerId);
       if (seller && match.billIds.length === 1) {
@@ -327,9 +368,17 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       return NextResponse.json({ error: "This match was already processed" }, { status: 409 });
     }
 
-    if (match.billIds && match.billIds.length === 1) {
+    if (Array.isArray(match.appliedPayments) && match.appliedPayments.length > 0) {
+      // Take back exactly what this confirm posted, bill by bill.
+      for (const p of match.appliedPayments) {
+        await reversePaymentFromBill(p.billId, Number(p.amount) || 0, Number(p.deduction) || 0);
+      }
+      await matchesCollection.updateOne({ _id: match._id }, { $unset: { appliedPayments: "" } });
+    } else if (match.billIds && match.billIds.length === 1) {
       await reversePaymentFromBill(match.billIds[0], match.creditedAmount, match.deductionAmount || 0);
     } else if (match.billIds && match.billIds.length > 1) {
+      // Older confirms didn't record their per-bill split; clearing each
+      // bill's payment is the only option for those.
       for (const billId of match.billIds) {
         const bill = await SellerOrder.findById(billId);
         if (!bill) continue;
