@@ -58,7 +58,8 @@ export default function ItemForm({ onSuccess, initialData }: ItemFormProps) {
     hsnSac: "",
     gstPercent: 0,
     variantGroup: "",
-    variantLabel: ""
+    variantLabel: "",
+    specification: ""
   });
 
   useEffect(() => {
@@ -76,7 +77,8 @@ export default function ItemForm({ onSuccess, initialData }: ItemFormProps) {
         hsnSac: initialData.hsnSac || "",
         gstPercent: initialData.gstPercent || 0,
         variantGroup: initialData.variantGroup || "",
-        variantLabel: initialData.variantLabel || ""
+        variantLabel: initialData.variantLabel || "",
+        specification: initialData.specification || ""
       });
     }
   }, [initialData]);
@@ -156,7 +158,8 @@ export default function ItemForm({ onSuccess, initialData }: ItemFormProps) {
         hsnSac: formData.hsnSac,
         gstPercent: formData.gstPercent,
         variantGroup: formData.variantGroup,
-        variantLabel: formData.variantLabel
+        variantLabel: formData.variantLabel,
+        specification: formData.specification
       }
       : formData;
 
@@ -473,6 +476,19 @@ const result = await res.json();
                   onChange={(e) => setFormData({ ...formData, gstPercent: Number(e.target.value) })}
                 />
               </div>
+            </div>
+            {/* Specification - free text, shown under the item name in the stock list */}
+            <div className="space-y-2 md:col-span-2">
+              <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">
+                Specification <span className="text-slate-400 font-normal lowercase">(optional - size, material, make, standard...)</span>
+              </label>
+              <textarea
+                rows={4}
+                value={formData.specification}
+                className="w-full px-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl outline-none font-semibold text-sm text-slate-700 focus:ring-4 focus:ring-blue-500/5 transition-all resize-y"
+                placeholder="E.G. Material: Mild Steel, Size: 300 mm, Make: Taparia, IS 2028"
+                onChange={(e) => setFormData({ ...formData, specification: e.target.value })}
+              />
             </div>
           </div>
 

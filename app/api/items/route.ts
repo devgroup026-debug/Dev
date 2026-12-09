@@ -89,6 +89,7 @@ export async function POST(req: Request) {
       reQty: 0,
       variantGroup: data.variantGroup || "",
       variantLabel: data.variantLabel || "",
+      specification: data.specification || "",
       lastUpdated: new Date()
     });
 

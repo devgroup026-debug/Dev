@@ -38,6 +38,8 @@ const ItemSchema = new Schema({
   // stock quantity - variantGroup links them, it never merges their stock.
   variantGroup: { type: String, required: false, default: "" },
   variantLabel: { type: String, required: false, default: "" },
+  // Free-text technical specification (size, material, make, standard...).
+  specification: { type: String, required: false, default: "" },
   history: [HistorySchema]
 }, { timestamps: true });
 

@@ -35,6 +35,7 @@ export async function PATCH(
     if (data.hsnGstConfirmed !== undefined) updateFields.hsnGstConfirmed = !!data.hsnGstConfirmed;
     if (data.variantGroup !== undefined) updateFields.variantGroup = data.variantGroup;
     if (data.variantLabel !== undefined) updateFields.variantLabel = data.variantLabel;
+    if (data.specification !== undefined) updateFields.specification = String(data.specification || "").trim();
 
     // 3. STEP A: Update the Stock document first
     const stockResult = await db.collection("stock").findOneAndUpdate(

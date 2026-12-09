@@ -202,6 +202,7 @@ export default function StockPage() {
     const excelData = filteredStock.map((item) => ({
       SKU: item.sku,
       "Item Name": item.itemName,
+      Specification: item.specification || "",
       Category: item.category,
       Location: item.location,
       "Required Qty": item.reQty || 0,
@@ -279,6 +280,13 @@ export default function StockPage() {
             <p className="text-slate-500 text-[10px] font-black uppercase tracking-[0.2em]">Warehouse Live Stock Balance</p>
           </div>
           <div className="flex items-center gap-3">
+
+            <Link
+              href="/dashboard/stock/low-stock"
+              className="flex items-center gap-2 bg-amber-500 text-white px-6 py-4 rounded-2xl font-black uppercase text-xs hover:bg-amber-600 hover:scale-105 active:scale-95 transition-all shadow-xl shadow-amber-100"
+            >
+              Low Stock Report
+            </Link>
 
             <button
               onClick={downloadExcel}
@@ -616,6 +624,15 @@ export default function StockPage() {
                             <FiPackage className="text-slate-400 group-hover:text-blue-500 transition-colors" />
                             {item.itemName}
                           </span>
+                          {/* Read-only here; the spec is added/changed only from the Edit button. */}
+                          {item.specification && (
+                            <p
+                              className="mt-1 ml-6 text-[11px] font-semibold text-slate-500 line-clamp-2 whitespace-pre-line normal-case"
+                              title={item.specification}
+                            >
+                              {item.specification}
+                            </p>
+                          )}
                         </td>
                       )}
 

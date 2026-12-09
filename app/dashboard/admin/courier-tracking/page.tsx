@@ -408,15 +408,27 @@ export default function CourierTrackingPage() {
       );
       if (parcels.length === 0) throw new Error("Selected parcels me koi WhatsApp number nahi hai.");
 
+      // Same WhatsApp number (= same institute) -> ONE message listing all
+      // its docket numbers instead of one message per parcel.
+      const groups = new Map<string, typeof parcels>();
+      for (const m of parcels) {
+        const key = String(m.whatsappNumber).replace(/\D/g, "").slice(-10);
+        groups.set(key, [...(groups.get(key) || []), m]);
+      }
+
       // 1) Hand the messages to the extension first - if that fails nothing
       //    gets marked Queued in the DB.
       const r = await enqueueWa(
-        parcels.map((m) => ({
-          phone: m.whatsappNumber!,
-          name: m.instituteName,
-          msg: buildCourierMessage(m),
-          ref: `courier|${todayLog.date}|${m.docketNo}`,
-        }))
+        [...groups.values()].map((list) => {
+          const first = list[0];
+          const docketNos = list.map((m) => m.docketNo);
+          return {
+            phone: first.whatsappNumber!,
+            name: first.instituteName,
+            msg: buildCourierMessage({ ...first, docketNos }),
+            ref: `courier|${todayLog.date}|${docketNos.join(",")}`,
+          };
+        })
       );
       if (!r.ok) throw new Error(r.error || "Extension ne queue nahi kiya");
 

@@ -6,7 +6,8 @@
 //
 // Every queued item carries a `ref` so its Sent/Failed result can be written
 // back to the right DB record later (see components/WaExtensionSync.tsx):
-//   courier|<runDate>|<docketNo>   -> CourierRunLog.matched[].whatsappStatus
+//   courier|<runDate>|<docketNo>[,<docketNo>...] -> CourierRunLog.matched[].whatsappStatus
+//     (several dockets when one message covers every parcel for one number)
 //   dc|<deliveryChallanWhatsappId> -> delivery_challan_whatsapp.status
 
 export interface WaFile {
@@ -97,13 +98,26 @@ export async function ackWaResults(refs: string[]): Promise<void> {
 /** Fired on window after results were written to the DB, so pages can refetch. */
 export const WA_RESULTS_SYNCED_EVENT = "devwa-results-synced";
 
-export function buildCourierMessage(p: { instituteName: string; buyerName?: string; docketNo: string }): string {
+// Several parcels for the same institute go out as ONE message listing every
+// docket number (pass docketNos); a single parcel keeps the original wording.
+export function buildCourierMessage(p: { instituteName: string; buyerName?: string; docketNo: string; docketNos?: string[] }): string {
+  const dockets = p.docketNos && p.docketNos.length ? p.docketNos : [p.docketNo];
+  if (dockets.length === 1) {
+    return (
+      `Namaste ${p.buyerName || p.instituteName},\n\n` +
+      `Your Parcel Dispatch From Our Side,\n` +
+      `Tracking\n` +
+      `Docket No: ${dockets[0]}\n\n` +
+      `Track at shreemahavircourier.com with this docket number.\n\n` +
+      `*DEV ENTERPRISE GROUPS (FIRMS)*`
+    );
+  }
   return (
     `Namaste ${p.buyerName || p.instituteName},\n\n` +
-    `Your Parcel Dispatch From Our Side,\n` +
+    `Your ${dockets.length} Parcels Dispatch From Our Side,\n` +
     `Tracking\n` +
-    `Docket No: ${p.docketNo}\n\n` +
-    `Track at shreemahavircourier.com with this docket number.\n\n` +
+    dockets.map((d, i) => `${i + 1}) Docket No: ${d}`).join("\n") +
+    `\n\nTrack at shreemahavircourier.com with these docket numbers.\n\n` +
     `*DEV ENTERPRISE GROUPS (FIRMS)*`
   );
 }

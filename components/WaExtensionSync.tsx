@@ -28,7 +28,10 @@ export default function WaExtensionSync() {
           const status = r.status === "Sent" ? "SENT" : "FAILED";
           const parts = r.ref.split("|");
           if (parts[0] === "courier" && parts.length >= 3) {
-            courier.push({ ref: r.ref, date: parts[1], docketNo: parts.slice(2).join("|"), status });
+            // One message can cover several parcels: "courier|date|d1,d2,d3".
+            for (const docketNo of parts.slice(2).join("|").split(",").map((d) => d.trim()).filter(Boolean)) {
+              courier.push({ ref: r.ref, date: parts[1], docketNo, status });
+            }
           } else if (parts[0] === "dc" && parts[1]) {
             dc.push({ ref: r.ref, id: parts[1], status, errorMessage: r.reason || "" });
           } else {
@@ -57,7 +60,7 @@ export default function WaExtensionSync() {
         }
 
         if (acked.length) {
-          await ackWaResults(acked);
+          await ackWaResults([...new Set(acked)]);
           window.dispatchEvent(new Event(WA_RESULTS_SYNCED_EVENT));
         }
       } catch (e) {
