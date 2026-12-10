@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { statementLastEntryAddedAt } from "@/lib/statementDates";
 import clientPromise from "@/lib/mongodb";
 import { computeTeamActivity } from "@/lib/teamActivity";
 
@@ -485,18 +486,24 @@ export async function GET(req: Request) {
     // needing attention surface at the top.
     const statementRows = await db
       .collection("account_statements")
-      .find({}, { projection: { firmName: 1, bankName: 1, accountNumber: 1, closingBalance: 1, updatedAt: 1 } })
-      .sort({ updatedAt: 1 })
+      .find({}, { projection: { firmName: 1, bankName: 1, accountNumber: 1, closingBalance: 1, updatedAt: 1, createdAt: 1, lastEntryAddedAt: 1, "uploadHistory.uploadedAt": 1, "uploadHistory.addedCount": 1 } })
       .toArray();
     const msPerDay = 24 * 60 * 60 * 1000;
-    const bankStatements = statementRows.map((s: any) => ({
-      firmName: s.firmName || "Unknown",
-      bankName: s.bankName || "",
-      accountNumber: s.accountNumber || "",
-      closingBalance: round2(s.closingBalance || 0),
-      updatedAt: s.updatedAt,
-      daysSinceUpdate: s.updatedAt ? Math.floor((now.getTime() - new Date(s.updatedAt).getTime()) / msPerDay) : null,
-    }));
+    // "Updated" = when new bank entries were last added, not updatedAt (which a
+    // Miracle tick or a line delete also moves) - see lib/statementDates.
+    const bankStatements = statementRows
+      .map((s: any) => {
+        const last = statementLastEntryAddedAt(s);
+        return {
+          firmName: s.firmName || "Unknown",
+          bankName: s.bankName || "",
+          accountNumber: s.accountNumber || "",
+          closingBalance: round2(s.closingBalance || 0),
+          updatedAt: last,
+          daysSinceUpdate: last ? Math.floor((now.getTime() - last.getTime()) / msPerDay) : null,
+        };
+      })
+      .sort((a, b) => (a.updatedAt?.getTime() ?? 0) - (b.updatedAt?.getTime() ?? 0));
 
     // Team activity today — merged from every user-attributed signal the app writes:
     // order status/purchase actions (items.history), new orders created (sellerorders.createdBy),

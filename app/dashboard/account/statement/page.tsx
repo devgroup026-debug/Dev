@@ -85,6 +85,8 @@ interface StatementRecord {
   gaps: Gap[];
   uploadHistory: UploadEvent[];
   updatedAt: string;
+  // When new bank entries were last added - what "Last Updated" shows.
+  lastEntryAddedAt?: string;
   createdAt: string;
 }
 
@@ -975,10 +977,10 @@ export default function StatementPage() {
                           )}
                         </td>
                         <td className="py-3.5 px-5 text-center font-mono text-slate-500">
-                          {s.updatedAt ? formatDate(s.updatedAt) : "—"}
-                          {daysSinceLabel(s.updatedAt) && (
-                            <span className={`block text-[10px] font-bold normal-case mt-0.5 ${daysSinceLabel(s.updatedAt)!.tone}`}>
-                              {daysSinceLabel(s.updatedAt)!.text}
+                          {s.lastEntryAddedAt ? formatDate(s.lastEntryAddedAt) : "—"}
+                          {daysSinceLabel(s.lastEntryAddedAt || "") && (
+                            <span className={`block text-[10px] font-bold normal-case mt-0.5 ${daysSinceLabel(s.lastEntryAddedAt || "")!.tone}`}>
+                              {daysSinceLabel(s.lastEntryAddedAt || "")!.text}
                             </span>
                           )}
                         </td>

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { statementLastEntryAddedAt } from "@/lib/statementDates";
 import clientPromise from "@/lib/mongodb";
 import { ObjectId } from "mongodb";
 
@@ -101,7 +102,8 @@ export async function GET() {
       .find({})
       .sort({ updatedAt: -1 })
       .toArray();
-    return NextResponse.json(statements);
+    // lastEntryAddedAt = when new bank entries last came in (see lib/statementDates).
+    return NextResponse.json(statements.map((s) => ({ ...s, lastEntryAddedAt: statementLastEntryAddedAt(s) })));
   } catch (error: any) {
     return NextResponse.json({ error: error.message || "Failed to fetch statements" }, { status: 500 });
   }
@@ -154,6 +156,7 @@ export async function POST(req: Request) {
         transactions: sorted,
         gaps,
         uploadHistory: [{ ...uploadEvent, addedCount: sorted.length, duplicateCount: 0 }],
+        lastEntryAddedAt: new Date(),
         createdAt: new Date(),
         updatedAt: new Date(),
       };
@@ -184,6 +187,9 @@ export async function POST(req: Request) {
       transactions: merged,
       gaps,
       uploadHistory: [...(existing.uploadHistory || []), { ...uploadEvent, addedCount: newOnes.length, duplicateCount }],
+      // Only moves when this upload really added entries - a duplicate-only
+      // re-upload, a Miracle tick or a line delete must not look like fresh data.
+      lastEntryAddedAt: newOnes.length > 0 ? new Date() : statementLastEntryAddedAt(existing),
       updatedAt: new Date(),
     };
 
@@ -231,7 +237,9 @@ export async function PATCH(req: Request) {
     }
 
     await collection.updateOne({ _id: new ObjectId(id) }, { $set: { transactions, updatedAt: new Date() } });
-    return NextResponse.json({ statement: { ...existing, transactions, updatedAt: new Date() } });
+    return NextResponse.json({
+      statement: { ...existing, transactions, updatedAt: new Date(), lastEntryAddedAt: statementLastEntryAddedAt(existing) },
+    });
   } catch (error: any) {
     return NextResponse.json({ error: error.message || "Failed to update entry" }, { status: 500 });
   }
@@ -291,7 +299,7 @@ export async function DELETE(req: Request) {
     };
     await collection.updateOne({ _id: new ObjectId(id) }, { $set: updatedDoc });
 
-    return NextResponse.json({ statement: { ...existing, ...updatedDoc } });
+    return NextResponse.json({ statement: { ...existing, ...updatedDoc, lastEntryAddedAt: statementLastEntryAddedAt(existing) } });
   } catch (error: any) {
     return NextResponse.json({ error: error.message || "Failed to delete" }, { status: 500 });
   }
