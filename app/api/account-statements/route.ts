@@ -92,11 +92,17 @@ const detectGaps = (sorted: Transaction[], openingBalance: number): Gap[] => {
   return gaps;
 };
 
-// GET: list all firms' merged statement ledgers (most recently updated first)
-export async function GET() {
+// GET: list all firms' merged statement ledgers (most recently updated first).
+// ?firmCodes=1 returns only the firm codes that have a statement uploaded
+// (used by Run Matching so it skips firms with nothing to match).
+export async function GET(req: Request) {
   try {
     const client = await clientPromise;
     const db = client.db();
+    if (new URL(req.url).searchParams.get("firmCodes") === "1") {
+      const codes = (await db.collection("account_statements").distinct("firmCode")).filter(Boolean).map(String).sort();
+      return NextResponse.json({ firmCodes: codes });
+    }
     const statements = await db
       .collection("account_statements")
       .find({})
