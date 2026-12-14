@@ -17,6 +17,10 @@ interface BidSummaryBid {
   _id: string;
   bidNo: string;
   bidLink: string;
+  currentSection: string;
+  savedFirmIds: string[];
+  percentByParty: Record<string, number>;
+  savedAtByParty: Record<string, string>;
   bidEndDateTime: string;
   items: string;
   address: string;
@@ -35,6 +39,8 @@ interface SummaryRow {
   partyId: string | null;
   firmName: string;
   finalRate: number | null;
+  rateSaved: boolean;
+  percent: number;
   result: string;
   remark: string;
 }
@@ -60,6 +66,8 @@ export default function BidSummaryPage() {
   const [instituteQuery, setInstituteQuery] = useState("");
   const [firmQuery, setFirmQuery] = useState("");
   const [resultFilter, setResultFilter] = useState("");
+  const [onlySaved, setOnlySaved] = useState(false);
+  const [notice, setNotice] = useState("");
 
   const loadBids = () => {
     setLoading(true);
@@ -96,7 +104,7 @@ export default function BidSummaryPage() {
       const matchedInstitute = guessInstituteForAddress(b.address || "", sellers);
       const bid = { ...b, address: matchedInstitute || b.address };
       if (b.partyIds.length === 0) {
-        out.push({ bid, partyId: null, firmName: "—", finalRate: b.hasRates ? b.baseTotal : null, result: "", remark: "" });
+        out.push({ bid, partyId: null, firmName: "—", finalRate: b.hasRates ? b.baseTotal : null, rateSaved: false, percent: 0, result: "", remark: "" });
         continue;
       }
       for (const pid of b.partyIds) {
@@ -106,6 +114,8 @@ export default function BidSummaryPage() {
           partyId: pid,
           firmName: companyById.get(pid)?.firmName || "Unknown firm",
           finalRate: b.hasRates ? b.finalRateByParty[pid] ?? b.baseTotal : null,
+          rateSaved: (b.savedFirmIds || []).includes(pid),
+          percent: b.percentByParty?.[pid] || 0,
           result: summary.result || "",
           remark: summary.remark || "",
         });
@@ -123,19 +133,26 @@ export default function BidSummaryPage() {
       if (instituteQ && !r.bid.address.toLowerCase().includes(instituteQ)) return false;
       if (firmQ && !r.firmName.toLowerCase().includes(firmQ)) return false;
       if (resultFilter && r.result !== resultFilter) return false;
+      if (onlySaved && !r.rateSaved) return false;
       return true;
     });
-  }, [rows, bidNoQuery, instituteQuery, firmQuery, resultFilter]);
+  }, [rows, bidNoQuery, instituteQuery, firmQuery, resultFilter, onlySaved]);
 
   const updateSummary = async (bidId: string, partyId: string, field: "result" | "remark", value: string) => {
     const rowKey = `${bidId}:${partyId}:${field}`;
     setSaving(rowKey);
     try {
-      await fetch("/api/gem-bids/bid-summary", {
+      const res = await fetch("/api/gem-bids/bid-summary", {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ bidId, partyId, [field]: value }),
       });
+      const out = await res.json().catch(() => ({}));
+      if (field === "result" && value) {
+        const n = Number(out?.ddUpdated) || 0;
+        setNotice(n > 0 ? `DD Ledger me ${n} DD ka Tender Status badal diya.` : "");
+        if (n > 0) setTimeout(() => setNotice(""), 4000);
+      }
       setBids((prev) =>
         prev.map((b) =>
           b._id === bidId
@@ -176,6 +193,9 @@ export default function BidSummaryPage() {
             </p>
           </div>
 
+          {notice && (
+            <div className="bg-emerald-50 border border-emerald-200 text-emerald-700 rounded-xl px-3 py-2 text-[11px] font-bold">{notice}</div>
+          )}
           <div className="bg-white border border-slate-200 rounded-2xl shadow-sm overflow-hidden">
             <div className="p-3 border-b border-slate-100 grid grid-cols-1 sm:grid-cols-4 gap-2.5">
               <div>
@@ -220,6 +240,10 @@ export default function BidSummaryPage() {
                   ))}
                 </select>
               </div>
+              <label className="sm:col-span-4 flex items-center gap-2 text-[10px] font-black uppercase text-slate-500 cursor-pointer w-fit">
+                <input type="checkbox" checked={onlySaved} onChange={(e) => setOnlySaved(e.target.checked)} />
+                Sirf jinka party-wise rate save hua hai
+              </label>
             </div>
             {loading ? (
               <div className="flex justify-center items-center py-16">
@@ -267,6 +291,9 @@ export default function BidSummaryPage() {
                               )}
                             </div>
                             <div className="text-[10px] font-normal text-slate-400">{r.bid.bidEndDateTime || "—"}</div>
+                            {r.bid.currentSection === "submitted_bids" && (
+                              <span className="inline-block mt-0.5 text-[8px] font-black uppercase bg-emerald-100 text-emerald-700 rounded px-1">Submitted</span>
+                            )}
                           </td>
                           <td className="py-2 px-2 max-w-[220px] truncate align-top" title={r.bid.items}>
                             {r.bid.items || "—"}
@@ -316,6 +343,11 @@ export default function BidSummaryPage() {
                           </td>
                           <td className="py-2 px-2 text-right font-black text-slate-900 whitespace-nowrap align-top">
                             {r.finalRate != null ? r.finalRate.toLocaleString("en-IN", { maximumFractionDigits: 2 }) : "—"}
+                            {r.rateSaved && (
+                              <div className="text-[9px] font-bold text-emerald-600">
+                                Saved{r.percent ? ` · +${r.percent}%` : " · L1"}
+                              </div>
+                            )}
                           </td>
                           <td className="py-2 px-2 whitespace-nowrap align-top">
                             <Link

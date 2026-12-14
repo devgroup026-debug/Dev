@@ -588,18 +588,13 @@ export default function GemBidsPage() {
                     Start Sync
                   </button>
                 )}
-                <Link
-                  href="/dashboard/gem-bids/bid-summary"
-                  className="flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white font-black uppercase text-[11px] tracking-wide py-2 px-3.5 rounded-xl transition-colors"
+                {/* Final Rates is switched off - saved firm rates now show in Bid Summary. */}
+                <span
+                  title="Band hai - saved rates ab Bid Summary me dikhte hain"
+                  className="flex items-center gap-1.5 bg-slate-300 text-slate-500 cursor-not-allowed font-black uppercase text-[11px] tracking-wide py-2 px-3.5 rounded-xl"
                 >
-                  <FiClipboard size={13} /> Bid Summary →
-                </Link>
-                <Link
-                  href="/dashboard/gem-bids/final-rates"
-                  className="flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white font-black uppercase text-[11px] tracking-wide py-2 px-3.5 rounded-xl transition-colors"
-                >
-                  <FiPercent size={13} /> Final Rates →
-                </Link>
+                  <FiPercent size={13} /> Final Rates
+                </span>
                 <Link
                   href="/dashboard/gem-bids/item-rates"
                   className="flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white font-black uppercase text-[11px] tracking-wide py-2 px-3.5 rounded-xl transition-colors"
@@ -631,7 +626,17 @@ export default function GemBidsPage() {
               >
                 All Bids <span className="ml-1 opacity-70">({counts.all ?? 0})</span>
               </button>
-              {SECTIONS.map((s) => (
+              {SECTIONS.map((s) =>
+                // Submitted Bids tab replaced by Bid Summary (submitted bids show there).
+                s.key === "submitted_bids" ? (
+                  <Link
+                    key={s.key}
+                    href="/dashboard/gem-bids/bid-summary"
+                    className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-[11px] font-black uppercase tracking-wide transition-colors text-slate-500 hover:text-slate-800"
+                  >
+                    <FiClipboard size={12} /> Bid Summary →
+                  </Link>
+                ) : (
                 <button
                   key={s.key}
                   onClick={() => setActiveSection(s.key)}
@@ -641,7 +646,8 @@ export default function GemBidsPage() {
                 >
                   {s.label} <span className="ml-1 opacity-70">({countFor(s.key)})</span>
                 </button>
-              ))}
+                )
+              )}
               <button
                 onClick={() => setActiveSection("expired_bids")}
                 className={`px-4 py-2 rounded-lg text-[11px] font-black uppercase tracking-wide transition-colors ${

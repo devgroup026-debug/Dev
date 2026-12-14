@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import clientPromise from "@/lib/mongodb";
-import { RESULT_OPTIONS } from "@/lib/gemBids/bidSummaryOptions";
+import { RESULT_OPTIONS, RESULT_TO_TENDER_STATUS } from "@/lib/gemBids/bidSummaryOptions";
 
 const DB_NAME = "dev_oms_db";
 
@@ -23,11 +23,20 @@ export async function GET() {
     const bids = await db
       .collection("gem_bids")
       .find(
-        { currentSection: { $in: ["bids_to_fill", "submitted_bids"] }, deletedAt: { $exists: false } },
+        {
+          deletedAt: { $exists: false },
+          // Bids to Fill / Submitted, plus any bid whose firm rates were saved
+          // from Bid Rate (Save Rates / BOQ Rate Variants party select).
+          $or: [
+            { currentSection: { $in: ["bids_to_fill", "submitted_bids"] } },
+            { firmRates: { $exists: true, $nin: [null, {}] } },
+          ],
+        },
         {
           projection: {
             bidNo: 1,
             bidLink: 1,
+            currentSection: 1,
             bidEndDateTime: 1,
             items: 1,
             address: 1,
@@ -46,7 +55,18 @@ export async function GET() {
       .toArray();
 
     const result = bids.map((b: any) => {
-      const partyIds: string[] = b.selectedPartyIds?.length ? b.selectedPartyIds : b.selectedPartyId ? [b.selectedPartyId] : [];
+      const selected: string[] = b.selectedPartyIds?.length ? b.selectedPartyIds : b.selectedPartyId ? [b.selectedPartyId] : [];
+      // Every firm with a saved final rate gets its own row too - e.g. the L2
+      // party picked in BOQ Rate Variants, even if not a selected party.
+      const savedFirmIds = Object.keys(b.firmRates || {});
+      const partyIds: string[] = [...new Set([...selected, ...savedFirmIds])];
+      const percentByParty: Record<string, number> = {};
+      const savedAtByParty: Record<string, string> = {};
+      for (const pid of savedFirmIds) {
+        percentByParty[pid] = Number(b.firmRates[pid]?.percent) || 0;
+        const at = b.firmRates[pid]?.savedAt;
+        if (at) savedAtByParty[pid] = new Date(at).toISOString();
+      }
       const percents: Record<string, number> = b.boqVariantPartyPercents || {};
       const baseTotal = (b.boqRates || []).reduce((sum: number, r: any) => {
         const qty = parseFloat(r.quantity) || 0;
@@ -75,6 +95,10 @@ export async function GET() {
         _id: b._id,
         bidNo: b.bidNo,
         bidLink: b.bidLink || "",
+        currentSection: b.currentSection || "",
+        savedFirmIds,
+        percentByParty,
+        savedAtByParty,
         bidEndDateTime: b.bidEndDateTime || "",
         items: b.items || "",
         address: b.address || "",
@@ -129,7 +153,41 @@ export async function PATCH(req: Request) {
       return NextResponse.json({ error: "Bid not found" }, { status: 404 });
     }
 
-    return NextResponse.json({ success: true });
+    // Result change -> same tender status on this firm's DD(s) for this bid
+    // in the DD Ledger (tenderReference = bid no, firm via its bank account).
+    let ddUpdated = 0;
+    const tenderStatus = result ? RESULT_TO_TENDER_STATUS[result] : undefined;
+    if (tenderStatus) {
+      try {
+        const bid = await db.collection("gem_bids").findOne({ _id: new ObjectId(bidId) }, { projection: { bidNo: 1 } });
+        const company = ObjectId.isValid(partyId)
+          ? await db.collection("companies").findOne({ _id: new ObjectId(partyId) }, { projection: { firmCode: 1 } })
+          : null;
+        const firmCode = String(company?.firmCode || "").trim().toUpperCase();
+        const bidNo = String(bid?.bidNo || "").trim();
+        if (bidNo && firmCode) {
+          const accountIds = (
+            await db.collection("firmbankaccounts").find({ firmCode }, { projection: { _id: 1 } }).toArray()
+          ).map((a) => a._id);
+          if (accountIds.length) {
+            const escaped = bidNo.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+            const upd = await db.collection("ddentries").updateMany(
+              {
+                tenderReference: { $regex: `^\\s*${escaped}\\s*$`, $options: "i" },
+                firmBankAccount: { $in: accountIds },
+                tenderStatus: { $ne: tenderStatus },
+              },
+              { $set: { tenderStatus, updatedAt: new Date() } }
+            );
+            ddUpdated = upd.modifiedCount;
+          }
+        }
+      } catch (e) {
+        console.error("DD tender status sync failed:", e);
+      }
+    }
+
+    return NextResponse.json({ success: true, ddUpdated });
   } catch (error: any) {
     console.error("GeM bid summary update error:", error);
     return NextResponse.json({ error: error.message || "Failed to update" }, { status: 500 });
