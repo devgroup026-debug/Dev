@@ -15,6 +15,7 @@ import {
   FiChevronDown
 } from "react-icons/fi";
 import { formatDate } from "@/lib/formatDate";
+import SearchSelect from "@/components/purchase/SearchSelect";
 
 interface PurchaseOrder {
   _id: string;
@@ -72,6 +73,52 @@ export default function OrderPlaceTable({ data, vendors, onRefresh, onCancel }: 
   const [filterDate, setFilterDate] = useState("");
   const [filterItem, setFilterItem] = useState("");
   const [filterVendor, setFilterVendor] = useState("");
+  const [filterPlace, setFilterPlace] = useState("");
+
+  // Vendor name -> place (from the vendor master), keys trimmed + uppercased.
+  const vendorKey = (v?: string) => (v || "").trim().toUpperCase();
+  const placeByVendor = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const v of vendors || []) {
+      const k = vendorKey(v?.name);
+      if (k) m.set(k, String(v?.place || "").trim().toUpperCase());
+    }
+    return m;
+  }, [vendors]);
+
+  // Only places / vendors that actually have orders sitting in Order Place.
+  const placeOptions = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const item of Array.isArray(data) ? data : []) {
+      const place = placeByVendor.get(vendorKey(item.vendor));
+      if (place) counts.set(place, (counts.get(place) || 0) + 1);
+    }
+    // MEHSANA always first, the rest A-Z.
+    return [...counts.entries()]
+      .sort((a, b) => (a[0] === "MEHSANA" ? -1 : b[0] === "MEHSANA" ? 1 : a[0].localeCompare(b[0])))
+      .map(([place, count]) => ({ value: place, label: place, count }));
+  }, [data, placeByVendor]);
+
+  const vendorOptions = useMemo(() => {
+    const counts = new Map<string, { label: string; count: number }>();
+    for (const item of Array.isArray(data) ? data : []) {
+      const k = vendorKey(item.vendor);
+      if (!k) continue;
+      if (filterPlace && placeByVendor.get(k) !== filterPlace) continue;
+      const cur = counts.get(k);
+      if (cur) cur.count += 1;
+      else counts.set(k, { label: (item.vendor || "").trim(), count: 1 });
+    }
+    return [...counts.entries()]
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .map(([k, v]) => ({ value: k, label: v.label, count: v.count }));
+  }, [data, filterPlace, placeByVendor]);
+
+  // Changing place clears a vendor that is not in that place.
+  const changePlace = (place: string) => {
+    setFilterPlace(place);
+    if (place && filterVendor && placeByVendor.get(filterVendor) !== place) setFilterVendor("");
+  };
 
   const filteredData = useMemo(() => {
     if (!Array.isArray(data)) return [];
@@ -80,10 +127,12 @@ export default function OrderPlaceTable({ data, vendors, onRefresh, onCancel }: 
       const dateMatch = filterDate ? dateStr.includes(filterDate) : true;
       const itemMatch = item.itemName.toLowerCase().includes(filterItem.toLowerCase()) ||
         (item.sku && item.sku.toLowerCase().includes(filterItem.toLowerCase()));
-      const vendorMatch = (item.vendor || "").toLowerCase().includes(filterVendor.toLowerCase());
-      return dateMatch && itemMatch && vendorMatch;
+      const k = vendorKey(item.vendor);
+      const vendorMatch = !filterVendor || k === filterVendor;
+      const placeMatch = !filterPlace || placeByVendor.get(k) === filterPlace;
+      return dateMatch && itemMatch && vendorMatch && placeMatch;
     });
-  }, [data, filterDate, filterItem, filterVendor]);
+  }, [data, filterDate, filterItem, filterVendor, filterPlace, placeByVendor]);
 
   // Column sort - click a header to sort ascending, click again for
   // descending. "date" is a virtual key (orderedAt falling back to
@@ -450,7 +499,23 @@ export default function OrderPlaceTable({ data, vendors, onRefresh, onCancel }: 
         </div>
         <div className="flex-1 min-w-[180px]">
           <label className="text-[10px] font-black uppercase text-slate-400 mb-1.5 block">Vendor</label>
-          <input type="text" placeholder="Vendor..." className="w-full p-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs font-bold" onChange={(e) => setFilterVendor(e.target.value)} />
+          <SearchSelect
+            value={filterVendor}
+            onChange={setFilterVendor}
+            options={vendorOptions}
+            placeholder="Vendor search..."
+            allLabel="All Vendors"
+          />
+        </div>
+        <div className="flex-1 min-w-[160px]">
+          <label className="text-[10px] font-black uppercase text-slate-400 mb-1.5 block">Vendor Place</label>
+          <SearchSelect
+            value={filterPlace}
+            onChange={changePlace}
+            options={placeOptions}
+            placeholder="Place search..."
+            allLabel="All Places"
+          />
         </div>
         <button
           onClick={downloadPDF}

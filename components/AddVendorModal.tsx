@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { FiX, FiSave, FiUserPlus, FiMapPin, FiPhone, FiHome } from "react-icons/fi";
 
 interface AddVendorModalProps {
@@ -13,16 +13,71 @@ interface AddVendorModalProps {
 
 const emptyForm = { name: "", place: "", mobile: "", address: "" };
 
+const normPlace = (p: string) => p.trim().replace(/\s+/g, " ").toUpperCase();
+
+// Edit distance between two short strings (typo check for city names).
+function editDistance(a: string, b: string): number {
+  const row = Array.from({ length: b.length + 1 }, (_, j) => j);
+  for (let i = 1; i <= a.length; i++) {
+    let prev = row[0];
+    row[0] = i;
+    for (let j = 1; j <= b.length; j++) {
+      const tmp = row[j];
+      row[j] = Math.min(row[j] + 1, row[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1));
+      prev = tmp;
+    }
+  }
+  return row[b.length];
+}
+
+// Existing place that looks like a misspelling of the typed one.
+function similarPlace(typed: string, places: string[]): string | null {
+  const squash = (s: string) => s.replace(/[^A-Z]/g, "").replace(/[AEIOU]/g, "");
+  let best: string | null = null;
+  let bestD = Infinity;
+  for (const p of places) {
+    if (p === typed) return null;
+    const d = editDistance(typed, p);
+    const limit = Math.max(1, Math.floor(Math.min(typed.length, p.length) / 4));
+    if ((d <= limit || squash(typed) === squash(p)) && d < bestD) {
+      best = p;
+      bestD = d;
+    }
+  }
+  return best;
+}
+
 export default function AddVendorModal({ isOpen, onClose, onCreated }: AddVendorModalProps) {
   const [formData, setFormData] = useState(emptyForm);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [placeCounts, setPlaceCounts] = useState<Record<string, number>>({});
+  const [placeSuggestion, setPlaceSuggestion] = useState<string | null>(null);
 
   useEffect(() => {
     if (!isOpen) return;
     setFormData(emptyForm);
     setError("");
+    setPlaceSuggestion(null);
+    // Existing places from the vendor master, for the Place dropdown.
+    fetch("/api/vendors")
+      .then((r) => r.json())
+      .then((list) => {
+        if (!Array.isArray(list)) return;
+        const counts: Record<string, number> = {};
+        for (const v of list) {
+          const p = normPlace(String(v?.place || ""));
+          if (p) counts[p] = (counts[p] || 0) + 1;
+        }
+        setPlaceCounts(counts);
+      })
+      .catch(() => {});
   }, [isOpen]);
+
+  const knownPlaces = useMemo(
+    () => Object.keys(placeCounts).sort((a, b) => (placeCounts[b] - placeCounts[a]) || a.localeCompare(b)),
+    [placeCounts]
+  );
 
   useEffect(() => {
     if (!isOpen) return;
@@ -35,19 +90,28 @@ export default function AddVendorModal({ isOpen, onClose, onCreated }: AddVendor
 
   if (!isOpen) return null;
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!formData.name.trim() || !formData.place.trim()) {
+  // skipPlaceCheck = user already said the new place spelling is right.
+  const saveVendor = async (skipPlaceCheck: boolean) => {
+    const place = normPlace(formData.place);
+    if (!formData.name.trim() || !place) {
       setError("Vendor Name and Place are required.");
       return;
     }
+    if (!skipPlaceCheck && !placeCounts[place]) {
+      const similar = similarPlace(place, knownPlaces);
+      if (similar) {
+        setPlaceSuggestion(similar);
+        return;
+      }
+    }
+    setPlaceSuggestion(null);
     setSaving(true);
     setError("");
     try {
       const res = await fetch("/api/vendors", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(formData),
+        body: JSON.stringify({ ...formData, place }),
       });
       const data = await res.json();
       if (!res.ok || !data.success) {
@@ -61,6 +125,11 @@ export default function AddVendorModal({ isOpen, onClose, onCreated }: AddVendor
     } finally {
       setSaving(false);
     }
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    saveVendor(false);
   };
 
   return (
@@ -111,11 +180,24 @@ export default function AddVendorModal({ isOpen, onClose, onCreated }: AddVendor
                   type="text"
                   required
                   value={formData.place}
-                  onChange={(e) => setFormData({ ...formData, place: e.target.value })}
+                  list="vendor-place-options"
+                  autoComplete="off"
+                  onChange={(e) => {
+                    setFormData({ ...formData, place: e.target.value });
+                    setPlaceSuggestion(null);
+                  }}
                   className="w-full pl-10 pr-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl outline-none font-bold text-sm uppercase text-slate-700 focus:ring-4 focus:ring-purple-500/10 transition-all"
                   placeholder="City/town"
                 />
+                <datalist id="vendor-place-options">
+                  {knownPlaces.map((p) => (
+                    <option key={p} value={p}>{`${placeCounts[p]} vendor`}</option>
+                  ))}
+                </datalist>
               </div>
+              {formData.place.trim() && !placeCounts[normPlace(formData.place)] && !placeSuggestion && (
+                <p className="text-[10px] font-bold text-amber-600 ml-1">Naya place - list me nahi hai</p>
+              )}
             </div>
             <div className="space-y-1.5">
               <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Mobile No.</label>
@@ -131,6 +213,34 @@ export default function AddVendorModal({ isOpen, onClose, onCreated }: AddVendor
               </div>
             </div>
           </div>
+
+          {placeSuggestion && (
+            <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 space-y-2">
+              <p className="text-xs font-bold text-amber-800">
+                &quot;{normPlace(formData.place)}&quot; list me nahi hai. Kya aapka matlab{" "}
+                <span className="text-amber-900 underline">{placeSuggestion}</span> hai?
+              </p>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setFormData({ ...formData, place: placeSuggestion });
+                    setPlaceSuggestion(null);
+                  }}
+                  className="flex-1 bg-amber-600 hover:bg-amber-700 text-white text-[10px] font-black uppercase py-2 rounded-lg"
+                >
+                  Haan, {placeSuggestion} lo
+                </button>
+                <button
+                  type="button"
+                  onClick={() => saveVendor(true)}
+                  className="flex-1 bg-white border border-amber-300 text-amber-800 text-[10px] font-black uppercase py-2 rounded-lg"
+                >
+                  Nahi, naya place hi sahi hai
+                </button>
+              </div>
+            </div>
+          )}
 
           <div className="space-y-1.5">
             <label className="text-[10px] font-black text-slate-400 uppercase tracking-widest ml-1">Address</label>

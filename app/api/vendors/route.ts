@@ -27,7 +27,8 @@ export async function POST(req: Request) {
     // 1. Structure data and trim spaces safely
     const vendorData = {
       name: data.name?.trim(),
-      place: data.place?.trim(),
+      // One spelling per city: trimmed, single spaces, CAPITALS.
+      place: String(data.place || "").trim().replace(/\s+/g, " ").toUpperCase(),
       mobile: data.mobile?.trim() || "",  
       address: data.address?.trim() || "", 
       createdAt: new Date() // Useful for keeping list sorting stable
