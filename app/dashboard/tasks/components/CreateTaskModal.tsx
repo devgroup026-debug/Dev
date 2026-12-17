@@ -51,8 +51,8 @@ export default function CreateTaskModal({ ctx, onClose, onCreated }: Props) {
   async function submit() {
     if (saving) return;
     setError("");
-    if (!title.trim()) return setError("Title zaroori hai");
-    if (!dueAt) return setError("Due date zaroori hai");
+    if (!title.trim()) return setError("Title is required");
+    if (!dueAt) return setError("Due date is required");
     setSaving(true);
     try {
       const res = await api<{ warning?: string }>("/api/tasks", ctx.me, {
@@ -63,10 +63,10 @@ export default function CreateTaskModal({ ctx, onClose, onCreated }: Props) {
           checklist: checklist.split("\n").map((s) => s.trim()).filter(Boolean),
         },
       });
-      ctx.notify(res.warning ? `Task bana. ${res.warning}` : "Task ban gaya");
+      ctx.notify(res.warning ? `Task created. ${res.warning}` : "Task created");
       onCreated();
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : "Task nahi bana");
+      setError(e instanceof ApiError ? e.message : "Task not created");
     } finally {
       setSaving(false);
     }
@@ -91,7 +91,7 @@ export default function CreateTaskModal({ ctx, onClose, onCreated }: Props) {
 
           <div>
             <label className={labelCls}>Title *</label>
-            <input ref={titleRef} value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} className={inputCls} placeholder="Kya kaam karna hai?" />
+            <input ref={titleRef} value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} className={inputCls} placeholder="What needs to be done?" />
           </div>
           {/* Two columns on md+: text content on the left, assignment/schedule on the right. */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-4">
@@ -150,7 +150,7 @@ export default function CreateTaskModal({ ctx, onClose, onCreated }: Props) {
 
           <label className="flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer select-none">
             <input type="checkbox" checked={requiresVerification} onChange={(e) => { setRequiresVerification(e.target.checked); setVerTouched(true); }} />
-            Done ke baad manager/admin verify kare (Requires verification)
+            Manager/admin verifies after Done (Requires verification)
           </label>
         </div>
 

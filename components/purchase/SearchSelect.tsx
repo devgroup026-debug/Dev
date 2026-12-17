@@ -118,7 +118,7 @@ export default function SearchSelect({
               </li>
             ))}
             {shown.length === 0 && (
-              <li className="px-3 py-3 text-xs font-bold text-slate-400">Kuch nahi mila</li>
+              <li className="px-3 py-3 text-xs font-bold text-slate-400">Nothing found</li>
             )}
           </ul>
         </div>

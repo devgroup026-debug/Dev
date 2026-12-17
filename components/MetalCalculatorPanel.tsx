@@ -55,7 +55,7 @@ export default function MetalCalculatorPanel() {
     }
     const area = def.area(vals);
     if (area <= 0) {
-      return { error: "Dimensions galat hain — ID/Wall/Thickness check karo (e.g. Inner Dia Outer Dia se chhoti honi chahiye)." };
+      return { error: "Invalid dimensions - check ID/Wall/Thickness (e.g. Inner Dia must be smaller than Outer Dia)." };
     }
     const kgPerM = area * DENSITIES[metal];
 

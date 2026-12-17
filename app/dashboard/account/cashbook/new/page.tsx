@@ -46,7 +46,7 @@ function EntryForm() {
           setDirection(e.direction); setAmount(String(e.amountPaise / 100)); setMode(e.mode); setAccountId(e.accountId || "");
           setFromAdvance(e.paidFrom === "STAFF_ADVANCE");
           setCategoryId(e.categoryId || ""); setDate(e.date); setParticulars(e.particulars); setRemark(e.remark || "");
-          if (e.hasAttachment) setFileName("(pehle se bill laga hai)");
+          if (e.hasAttachment) setFileName("(bill already attached)");
         }
       } catch (e: any) {
         setError(e.message);
@@ -103,12 +103,12 @@ function EntryForm() {
     <div className="p-4 bg-slate-50 min-h-screen">
       <div className="max-w-lg mx-auto flex flex-col gap-4">
         <Link href="/dashboard/account/cashbook" className="flex items-center gap-2 text-slate-500 text-xs w-fit"><FiArrowLeft /> Cashbook</Link>
-        <h1 className="text-xl font-black uppercase text-slate-900">{editId ? "Entry badlo" : "Nayi entry"}</h1>
+        <h1 className="text-xl font-black uppercase text-slate-900">{editId ? "Edit entry" : "New entry"}</h1>
 
         <form onSubmit={submit} className="bg-white border border-slate-200 rounded-2xl p-4 flex flex-col gap-4">
           <div className="grid grid-cols-2 gap-2">
             <button type="button" onClick={() => setDirection("IN")} className={`py-3 rounded-lg font-bold ${direction === "IN" ? "bg-green-600 text-white" : "bg-slate-100 text-slate-600"}`}>Cash In (aaya)</button>
-            <button type="button" onClick={() => setDirection("OUT")} className={`py-3 rounded-lg font-bold ${direction === "OUT" ? "bg-red-600 text-white" : "bg-slate-100 text-slate-600"}`}>Cash Out (gaya)</button>
+            <button type="button" onClick={() => setDirection("OUT")} className={`py-3 rounded-lg font-bold ${direction === "OUT" ? "bg-red-600 text-white" : "bg-slate-100 text-slate-600"}`}>Cash Out</button>
           </div>
 
           <div>
@@ -118,12 +118,12 @@ function EntryForm() {
 
           {direction === "OUT" && (
             <div>
-              <label className={label}>Paisa kahan se gaya</label>
+              <label className={label}>Paid from</label>
               <div className="grid grid-cols-2 gap-2">
-                <button type="button" onClick={() => setFromAdvance(false)} className={`py-2.5 rounded-lg text-sm font-bold border ${!fromAdvance ? "bg-slate-900 text-white border-slate-900" : "bg-white border-slate-300"}`}>Main cash / bank se</button>
-                <button type="button" onClick={() => setFromAdvance(true)} className={`py-2.5 rounded-lg text-sm font-bold border ${fromAdvance ? "bg-slate-900 text-white border-slate-900" : "bg-white border-slate-300"}`}>Mere advance se</button>
+                <button type="button" onClick={() => setFromAdvance(false)} className={`py-2.5 rounded-lg text-sm font-bold border ${!fromAdvance ? "bg-slate-900 text-white border-slate-900" : "bg-white border-slate-300"}`}>From main cash / bank</button>
+                <button type="button" onClick={() => setFromAdvance(true)} className={`py-2.5 rounded-lg text-sm font-bold border ${fromAdvance ? "bg-slate-900 text-white border-slate-900" : "bg-white border-slate-300"}`}>From my advance</button>
               </div>
-              {fromAdvance && <p className="text-xs text-slate-500 mt-1">Approve hone par aapke advance wallet se kategega, main cash/bank se nahi.</p>}
+              {fromAdvance && <p className="text-xs text-slate-500 mt-1">On approval this is deducted from your advance wallet, not from main cash/bank.</p>}
             </div>
           )}
 
@@ -139,12 +139,12 @@ function EntryForm() {
           </div>
 
           <div>
-            <label className={label}>{mode === "CASH" ? "Account" : mode === "UPI" ? "Kis bank account se UPI hua" : "Bank account"}</label>
+            <label className={label}>{mode === "CASH" ? "Account" : mode === "UPI" ? "Bank account used for UPI" : "Bank account"}</label>
             <select required value={accountId} onChange={(e) => setAccountId(e.target.value)} className={input}>
-              <option value="">-- chuno --</option>
+              <option value="">-- choose --</option>
               {modeAccounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
             </select>
-            {modeAccounts.length === 0 && <p className="text-xs text-red-500 mt-1">Is mode ka koi account nahi hai. Owner se Masters mein account banwao.</p>}
+            {modeAccounts.length === 0 && <p className="text-xs text-red-500 mt-1">No account for this mode. Ask the owner to create one in Masters.</p>}
           </div>
           </>
           )}
@@ -152,7 +152,7 @@ function EntryForm() {
           <div>
             <label className={label}>Category</label>
             <select required value={categoryId} onChange={(e) => setCategoryId(e.target.value)} className={input}>
-              <option value="">-- chuno --</option>
+              <option value="">-- choose --</option>
               {cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </div>
@@ -164,7 +164,7 @@ function EntryForm() {
 
           <div>
             <label className={label}>Particulars</label>
-            <input required value={particulars} onChange={(e) => setParticulars(e.target.value)} placeholder="Kis liye / kisko" className={input} />
+            <input required value={particulars} onChange={(e) => setParticulars(e.target.value)} placeholder="What for / to whom" className={input} />
           </div>
 
           <div>

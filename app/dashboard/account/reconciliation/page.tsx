@@ -546,13 +546,13 @@ export default function ReconciliationPage() {
       // match for the rest, and running them one by one only wasted time.
       const stRes = await fetch("/api/account-statements?firmCodes=1");
       const stData = await stRes.json().catch(() => ({}));
-      if (!stRes.ok || !Array.isArray(stData?.firmCodes)) throw new Error(stData?.error || "Statement list load nahi hui - dobara try karo");
+      if (!stRes.ok || !Array.isArray(stData?.firmCodes)) throw new Error(stData?.error || "Statement list did not load - try again");
       const withStatement: string[] = stData.firmCodes;
       if (firmFilter && !withStatement.includes(firmFilter)) {
-        throw new Error(`${firmFilter} ka koi bank statement OMS me upload nahi hai - pehle Statement page par upload karo.`);
+        throw new Error(`${firmFilter} has no bank statement uploaded in OMS - upload it on the Statement page first.`);
       }
       const firmCodes = firmFilter ? [firmFilter] : withStatement;
-      if (firmCodes.length === 0) throw new Error("Kisi bhi firm ka bank statement upload nahi hai.");
+      if (firmCodes.length === 0) throw new Error("No firm has a bank statement uploaded.");
       for (let i = 0; i < firmCodes.length; i++) {
         const code = firmCodes[i];
         if (firmCodes.length > 1) setRunningMatchingProgress(`${i + 1}/${firmCodes.length}: ${code}`);

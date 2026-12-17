@@ -35,12 +35,12 @@ export async function getSessionUser(req: Request): Promise<AuthUser | null> {
 }
 
 export const loginRequired = () =>
-  NextResponse.json({ error: "Login karo pehle" }, { status: 401, headers: { "x-oms-auth": "required" } });
+  NextResponse.json({ error: "Please log in first" }, { status: 401, headers: { "x-oms-auth": "required" } });
 
 /** Response to return when the caller is not a boss, otherwise null. */
 export async function denyUnlessBoss(req: Request): Promise<NextResponse | null> {
   const user = await getSessionUser(req);
   if (!user) return loginRequired();
-  if (!user.isBoss) return NextResponse.json({ error: "Sirf boss ye kar sakte hain" }, { status: 403 });
+  if (!user.isBoss) return NextResponse.json({ error: "Only a boss can do this" }, { status: 403 });
   return null;
 }

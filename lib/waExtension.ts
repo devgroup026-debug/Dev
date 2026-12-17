@@ -56,7 +56,7 @@ function callExtension<T = any>(action: string, payload?: any, timeoutMs = 5000)
     };
     const timer = setTimeout(() => {
       cleanup();
-      reject(new Error("DEV WA Bulk Sender extension se jawab nahi aaya"));
+      reject(new Error("No response from the DEV WA Bulk Sender extension"));
     }, timeoutMs);
     const cleanup = () => {
       clearTimeout(timer);
@@ -78,8 +78,8 @@ export async function pingWaExtension(): Promise<string | null> {
 }
 
 export const WA_EXTENSION_MISSING_MSG =
-  "DEV WA Bulk Sender extension (v2.1+) nahi mila. Chrome me chrome://extensions se " +
-  "browser-extension/DEV-WA-Bulk-Sender folder 'Load unpacked' karo (ya Reload dabao), phir yeh page refresh karo.";
+  "DEV WA Bulk Sender extension (v2.1+) not found. In Chrome open chrome://extensions and " +
+  "'Load unpacked' the browser-extension/DEV-WA-Bulk-Sender folder (or press Reload), then refresh this page.";
 
 export async function enqueueWa(items: WaItem[]): Promise<WaEnqueueResponse> {
   // Large PDFs pass through chrome.storage - give it a bit longer than a ping

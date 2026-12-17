@@ -8,10 +8,10 @@ export const GET = cbHandler(async (req: Request, { params }: { params: Promise<
   const actor = await getCbActor(req);
   requirePerm(actor, "cashbookView");
   const { id } = await params;
-  if (!mongoose.isValidObjectId(id)) throw new CbError(404, "Entry nahi mili");
+  if (!mongoose.isValidObjectId(id)) throw new CbError(404, "Entry not found");
   const e: any = await CashbookEntry.findById(id).lean();
-  if (!e || e.status === "DELETED" || !e.attachmentKey) throw new CbError(404, "Bill nahi mila");
+  if (!e || e.status === "DELETED" || !e.attachmentKey) throw new CbError(404, "Bill not found");
   const seeAll = actor.has("cashbookApprove") || actor.has("cashbookAllEntries");
-  if (!seeAll && e.enteredBy !== actor.username) throw new CbError(403, "Yeh entry aap nahi dekh sakte");
+  if (!seeAll && e.enteredBy !== actor.username) throw new CbError(403, "You cannot view this entry");
   return NextResponse.json({ url: await getSignedDownloadUrl(e.attachmentKey, 600) });
 });

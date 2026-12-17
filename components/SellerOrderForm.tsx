@@ -375,7 +375,7 @@ export default function SellerOrderForm({ onClose, initialData, isModal = false 
     if (!row.itemId) return null;
     const firstIndex = itemRows.findIndex((r) => r.itemId === row.itemId);
     if (firstIndex === -1 || firstIndex === index) return null;
-    return `Yeh item pehle se Row ${firstIndex + 1} me hai`;
+    return `This item is already in Row ${firstIndex + 1}`;
   };
 
   const handleAddParty = async () => {
@@ -588,7 +588,7 @@ export default function SellerOrderForm({ onClose, initialData, isModal = false 
     }
     if (badRowKeys.size > 0) {
       setRowErrors(badRowKeys);
-      alert("Har item row me ek valid item aur quantity (> 0) zaroori hai.");
+      alert("Every item row needs a valid item and quantity (> 0).");
       return false;
     }
     setRowErrors(new Set());

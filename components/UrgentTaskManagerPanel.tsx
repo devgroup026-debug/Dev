@@ -63,12 +63,12 @@ export default function UrgentTaskManagerPanel() {
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!description.trim() || !assignedTo) {
-      alert("Description aur staff dono chahiye.");
+      alert("Both description and staff are required.");
       return;
     }
     const assignedBy = readSessionUsername();
     if (!assignedBy) {
-      alert("Aapka login session mil nahi raha (kisi doosre tab me logout ho gaya hoga) - dobara login karke bhejo.");
+      alert("Your login session was not found (you may have logged out in another tab) - log in again and send.");
       return;
     }
     setSubmitting(true);
@@ -101,7 +101,7 @@ export default function UrgentTaskManagerPanel() {
           <textarea
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            placeholder="e.g. Buyer ko GeM order ka PDF WhatsApp par bhejo"
+            placeholder="e.g. Send the GeM order PDF to the buyer on WhatsApp"
             className="w-full p-3 bg-slate-50 border border-slate-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-[#0a2540] min-h-[70px]"
           />
         </div>
@@ -142,7 +142,7 @@ export default function UrgentTaskManagerPanel() {
         {tasks.length === 0 ? (
           <div className="text-center py-8 text-slate-400 text-xs font-bold uppercase tracking-widest flex flex-col items-center gap-2">
             <FiCheckCircle size={20} />
-            Nothing pending — sab clear hai.
+            Nothing pending - all clear.
           </div>
         ) : (
           <div className="overflow-x-auto max-h-72 overflow-y-auto">

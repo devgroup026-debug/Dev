@@ -51,7 +51,7 @@ export async function api<T = any>(path: string, me: string, init: { method?: st
     cache: "no-store",
   });
   const data = await res.json().catch(() => ({}));
-  if (!res.ok) throw new ApiError(res.status, data?.error || "Request fail ho gayi");
+  if (!res.ok) throw new ApiError(res.status, data?.error || "Request failed");
   return data as T;
 }
 

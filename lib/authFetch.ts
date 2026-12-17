@@ -18,11 +18,11 @@ function showLoginBar() {
   ].join(";");
 
   const text = document.createElement("span");
-  text.textContent = "Login khatam ho gaya hai, isliye data nahi aa raha. Aapka data surakshit hai.";
+  text.textContent = "Your login has expired, so data is not loading. Your data is safe.";
 
   const btn = document.createElement("button");
   btn.type = "button";
-  btn.textContent = "Dobara login karein";
+  btn.textContent = "Log in again";
   btn.style.cssText = "background:#fff;color:#dc2626;border:0;border-radius:8px;padding:6px 14px;font:800 13px system-ui,sans-serif;cursor:pointer";
   btn.onclick = () => {
     localStorage.removeItem("oms_user");

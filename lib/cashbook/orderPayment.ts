@@ -27,7 +27,7 @@ export async function inTx<T>(fn: (session: ClientSession) => Promise<T>): Promi
     });
     return out;
   } catch (e: any) {
-    if (e?.name === "VersionError") throw new CbError(409, "Order usi waqt kisi aur ne badla, dobara try karo");
+    if (e?.name === "VersionError") throw new CbError(409, "Someone else changed the order at the same time - please try again");
     throw e;
   } finally {
     await session.endSession();
@@ -41,12 +41,12 @@ export const outstandingPaise = (o: any) =>
 // ------------------------------------------------------------ order effects
 async function applyToOrder(session: ClientSession, orderId: any, amountPaise: number, deductionPaise: number, deductionType: string | null) {
   const bill: any = await SellerOrder.findById(orderId).session(session);
-  if (!bill) throw new CbError(400, "Order nahi mila (delete ho gaya?)");
+  if (!bill) throw new CbError(400, "Order not found (deleted?)");
   const paid = round2((bill.paidAmount || 0) + rupees(amountPaise));
   const ded = round2((bill.deductionAmount || 0) + rupees(deductionPaise));
   const total = bill.totalAmount || 0;
   if (paid + ded > total + 5)
-    throw new CbError(400, `Order ${bill.orderNo} par ₹${round2(paid + ded)} ho jayega jabki total ₹${total} hai (shayad pehle hi settle ho chuka)`);
+    throw new CbError(400, `Order ${bill.orderNo}: ₹${round2(paid + ded)} would exceed the total ₹${total} (maybe already settled)`);
   const settled = paid + ded >= total - 5;
   bill.paidAmount = paid;
   bill.deductionAmount = ded;
@@ -86,15 +86,15 @@ async function reverseEntryEffects(session: ClientSession, e: any) {
 // ------------------------------------------------------------ input
 export async function parseOrderPaymentInput(b: any, session?: ClientSession) {
   const institute = String(b.institute || "").trim();
-  if (!institute) throw new CbError(400, "Institute chuno");
+  if (!institute) throw new CbError(400, "Choose an institute");
   const amountPaise = toPaise(b.amount);
 
   const date = b.date || todayIST();
-  if (!isDateStr(date) || date > todayIST()) throw new CbError(400, "Date sahi nahi hai");
+  if (!isDateStr(date) || date > todayIST()) throw new CbError(400, "Invalid date");
 
   const accQuery = b.accountId ? CashAccount.findById(b.accountId) : CashAccount.findOne({ type: "CASH", active: true }).sort({ createdAt: 1 });
   const account: any = await accQuery.session(session || null);
-  if (!account || !account.active || account.type !== "CASH") throw new CbError(400, "Cash account chuno");
+  if (!account || !account.active || account.type !== "CASH") throw new CbError(400, "Choose a cash account");
 
   let cat: any = await CashCategory.findOne({ name: ORDER_PAYMENT_CATEGORY }).session(session || null);
   if (!cat) [cat] = await CashCategory.create([{ name: ORDER_PAYMENT_CATEGORY, direction: "IN", system: true }], { session: session || undefined });
@@ -106,39 +106,39 @@ export async function parseOrderPaymentInput(b: any, session?: ClientSession) {
   const allocations: { order: any; orderNo: string; amountPaise: number; deductionPaise: number }[] = [];
   const outstanding: number[] = [];
   for (const a of raw) {
-    if (!mongoose.isValidObjectId(a.orderId)) throw new CbError(400, "Order sahi nahi hai");
-    if (seen.has(String(a.orderId))) throw new CbError(400, "Ek order do baar nahi chun sakte");
+    if (!mongoose.isValidObjectId(a.orderId)) throw new CbError(400, "Invalid order");
+    if (seen.has(String(a.orderId))) throw new CbError(400, "The same order cannot be chosen twice");
     seen.add(String(a.orderId));
     const order: any = await SellerOrder.findById(a.orderId).session(session || null);
-    if (!order || order.instituteName !== institute) throw new CbError(400, "Order is institute ka nahi hai");
-    if (!ELIGIBLE_BILL_STATUSES.includes(order.status)) throw new CbError(400, `Order ${order.orderNo} abhi payment ke layak status mein nahi hai`);
+    if (!order || order.instituteName !== institute) throw new CbError(400, "Order does not belong to this institute");
+    if (!ELIGIBLE_BILL_STATUSES.includes(order.status)) throw new CbError(400, `Order ${order.orderNo} is not in a status that can take payment yet`);
     const out = outstandingPaise(order);
     const amt = toPaise(a.amount);
-    if (amt > out) throw new CbError(400, `Order ${order.orderNo}: ₹${amt / 100} outstanding ₹${out / 100} se zyada hai`);
+    if (amt > out) throw new CbError(400, `Order ${order.orderNo}: ₹${amt / 100} is more than the outstanding ₹${out / 100}`);
     allocated += amt;
     allocations.push({ order: order._id, orderNo: order.orderNo, amountPaise: amt, deductionPaise: 0 });
     outstanding.push(out);
   }
-  if (allocated > amountPaise) throw new CbError(400, "Orders ko baante gaye paise received amount se zyada hain");
+  if (allocated > amountPaise) throw new CbError(400, "Amount allocated to orders is more than the amount received");
   const onAccountPaise = amountPaise - allocated;
   if (b.onAccount !== undefined && b.onAccount !== "" && toPaiseOrZero(b.onAccount) !== onAccountPaise)
-    throw new CbError(400, "Orders + On account ka total received amount ke barabar hona chahiye");
+    throw new CbError(400, "Orders + On account must equal the amount received");
 
   // Optional deduction, applied to the allocated orders oldest-first up to what each still owes.
   let deductionPaise = 0;
   let deductionType: string | null = null;
   if (b.deduction !== undefined && String(b.deduction).trim() !== "" && toPaiseOrZero(b.deduction) > 0) {
     deductionPaise = toPaiseOrZero(b.deduction);
-    if (!DEDUCTION_TYPES.includes(b.deductionType)) throw new CbError(400, "Deduction ka type chuno (TDS / TDS+GST / Kasar)");
+    if (!DEDUCTION_TYPES.includes(b.deductionType)) throw new CbError(400, "Choose a deduction type (TDS / TDS+GST / Kasar)");
     deductionType = b.deductionType;
-    if (allocations.length === 0) throw new CbError(400, "Deduction sirf order ko baante gaye paison par lagta hai");
+    if (allocations.length === 0) throw new CbError(400, "A deduction applies only to money allocated to orders");
     let left = deductionPaise;
     allocations.forEach((a, i) => {
       const d = Math.min(left, outstanding[i] - a.amountPaise);
       a.deductionPaise = d;
       left -= d;
     });
-    if (left > 0) throw new CbError(400, "Deduction orders ke bache hue outstanding se zyada hai");
+    if (left > 0) throw new CbError(400, "Deduction is more than the orders' remaining outstanding");
   }
 
   return {
@@ -219,7 +219,7 @@ export async function approveOrderPayment(entryId: string, actor: CbActor): Prom
 export async function reverseOrderPayment(entryId: string, actor: CbActor, finalStatus: "REJECTED" | "DELETED", reason = "") {
   return inTx(async (session) => {
     const e: any = await CashbookEntry.findOne({ _id: entryId, status: "APPROVED", type: "ORDER_PAYMENT_CASH" }).session(session);
-    if (!e) throw new CbError(409, "Yeh payment ab approved nahi hai");
+    if (!e) throw new CbError(409, "This payment is no longer approved");
     await reverseEntryEffects(session, e);
     e.status = finalStatus;
     e.onAccountAllocated = [];
@@ -235,15 +235,15 @@ export async function reverseOrderPayment(entryId: string, actor: CbActor, final
 export async function editOrderPayment(entryId: string, b: any, actor: CbActor) {
   return inTx(async (session) => {
     const e: any = await CashbookEntry.findOne({ _id: entryId, type: "ORDER_PAYMENT_CASH", status: { $ne: "DELETED" } }).session(session);
-    if (!e) throw new CbError(404, "Entry nahi mili");
+    if (!e) throw new CbError(404, "Entry not found");
     const wasApproved = e.status === "APPROVED";
     if (wasApproved) {
-      if (!actor.has("cashbookEditApproved")) throw new CbError(403, "Approved payment sirf owner badal sakta hai");
+      if (!actor.has("cashbookEditApproved")) throw new CbError(403, "Only the owner can change an approved payment");
       await reverseEntryEffects(session, e);
       e.onAccountAllocated = [];
     } else {
       const own = e.enteredBy === actor.username && actor.has("cashbookOrderPayment");
-      if (!own && !actor.has("cashbookEditApproved")) throw new CbError(403, "Aap sirf apni pending/rejected entry badal sakte ho");
+      if (!own && !actor.has("cashbookEditApproved")) throw new CbError(403, "You can only change your own pending/rejected entry");
     }
     // Validation runs after the reversal, so the orders show what they owed before this receipt.
     const data = await parseOrderPaymentInput(b, session);
@@ -286,23 +286,23 @@ export async function allocateOnAccount(institute: string, rawAllocs: any[], act
       .sort({ createdAt: 1 })
       .session(session);
     const available = receipts.reduce((s, r) => s + Math.max(0, onAccountRemainingPaise(r)), 0);
-    if (available <= 0) throw new CbError(400, "Is institute ka on-account paisa nahi hai");
+    if (available <= 0) throw new CbError(400, "This institute has no on-account money");
 
     const wanted = (rawAllocs || []).filter((a) => a && Number(a.amount) !== 0 && String(a.amount ?? "").trim() !== "");
-    if (wanted.length === 0) throw new CbError(400, "Kam se kam ek order mein amount likho");
+    if (wanted.length === 0) throw new CbError(400, "Enter an amount for at least one order");
     const seen = new Set<string>();
     let total = 0;
     const now = new Date();
     for (const a of wanted) {
-      if (!mongoose.isValidObjectId(a.orderId) || seen.has(String(a.orderId))) throw new CbError(400, "Order sahi nahi hai");
+      if (!mongoose.isValidObjectId(a.orderId) || seen.has(String(a.orderId))) throw new CbError(400, "Invalid order");
       seen.add(String(a.orderId));
       const order: any = await SellerOrder.findById(a.orderId).session(session);
-      if (!order || order.instituteName !== institute) throw new CbError(400, "Order is institute ka nahi hai");
+      if (!order || order.instituteName !== institute) throw new CbError(400, "Order does not belong to this institute");
       const out = outstandingPaise(order);
       const amt = toPaise(a.amount);
-      if (amt > out) throw new CbError(400, `Order ${order.orderNo}: ₹${amt / 100} outstanding ₹${out / 100} se zyada hai`);
+      if (amt > out) throw new CbError(400, `Order ${order.orderNo}: ₹${amt / 100} is more than the outstanding ₹${out / 100}`);
       total += amt;
-      if (total > available) throw new CbError(400, `On-account sirf ₹${available / 100} hai`);
+      if (total > available) throw new CbError(400, `Only ₹${available / 100} is on account`);
 
       let need = amt;
       for (const r of receipts) {

@@ -114,7 +114,7 @@ export async function GET(req: Request) {
         const omsPdfBytes = await getOmsBillPdfBytes(bill);
         folder.file(`${sanitizeForPath(bill.invoiceNumber)}-OMS.pdf`, omsPdfBytes);
       } catch (err: any) {
-        folder.file("OMS-bill-ERROR.txt", `OMS bill fetch/render fail hua: ${err.message}`);
+        folder.file("OMS-bill-ERROR.txt", `OMS bill fetch/render failed: ${err.message}`);
       }
 
       if (bill.gemDocumentR2Key) {
@@ -122,10 +122,10 @@ export async function GET(req: Request) {
           const gemBytes = await getFileFromR2Bills(bill.gemDocumentR2Key);
           folder.file(`${sanitizeForPath(bill.invoiceNumber)}-GeM.pdf`, gemBytes);
         } catch (err: any) {
-          folder.file("GeM-bill-ERROR.txt", `GeM document fetch fail hua: ${err.message}`);
+          folder.file("GeM-bill-ERROR.txt", `GeM document fetch failed: ${err.message}`);
         }
       } else {
-        folder.file("GeM-bill-NOT-AVAILABLE.txt", "GeM ka e-signed document abhi is bill ke liye upload nahi hua hai.");
+        folder.file("GeM-bill-NOT-AVAILABLE.txt", "The GeM e-signed document has not been uploaded for this bill yet.");
       }
     }
 

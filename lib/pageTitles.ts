@@ -17,6 +17,7 @@ const EXACT_TITLES: Record<string, string> = {
   "/dashboard/purchase/purchase-request": "Purchase Request",
   "/dashboard/purchase/add-item": "Add Item",
   "/dashboard/purchase/add-vendor": "Add Vendor",
+  "/dashboard/purchase/item-catalogue": "Item Catalogue",
   "/dashboard/stock": "Stock",
   "/dashboard/stock/items": "Items",
   "/dashboard/stock/low-stock": "Low Stock Report",

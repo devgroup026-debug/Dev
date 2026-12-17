@@ -41,17 +41,17 @@ export async function POST(req: Request) {
 
     if (action === "verify") {
       const pin = (body?.pin || "").toString();
-      if (!existing?.pinHash) return NextResponse.json({ error: "PIN set nahi hai" }, { status: 404 });
+      if (!existing?.pinHash) return NextResponse.json({ error: "PIN is not set" }, { status: 404 });
       if (hash(pin) !== existing.pinHash) return NextResponse.json({ error: "Galat PIN" }, { status: 401 });
       return NextResponse.json({ ok: true });
     }
 
     if (action === "set") {
       if (existing?.pinHash) {
-        return NextResponse.json({ error: "PIN pehle se set hai - Change PIN use karo" }, { status: 409 });
+        return NextResponse.json({ error: "PIN is already set - use Change PIN" }, { status: 409 });
       }
       const pin = (body?.pin || "").toString();
-      if (!PIN_RE.test(pin)) return NextResponse.json({ error: "PIN 4-8 digit ka number hona chahiye" }, { status: 400 });
+      if (!PIN_RE.test(pin)) return NextResponse.json({ error: "PIN must be a 4-8 digit number" }, { status: 400 });
       await locks.updateOne({ page }, { $set: { page, pinHash: hash(pin), updatedAt: new Date() } }, { upsert: true });
       return NextResponse.json({ ok: true });
     }
@@ -59,9 +59,9 @@ export async function POST(req: Request) {
     if (action === "change") {
       const currentPin = (body?.currentPin || "").toString();
       const pin = (body?.pin || "").toString();
-      if (!existing?.pinHash) return NextResponse.json({ error: "PIN set nahi hai" }, { status: 404 });
-      if (hash(currentPin) !== existing.pinHash) return NextResponse.json({ error: "Current PIN galat hai" }, { status: 401 });
-      if (!PIN_RE.test(pin)) return NextResponse.json({ error: "Naya PIN 4-8 digit ka number hona chahiye" }, { status: 400 });
+      if (!existing?.pinHash) return NextResponse.json({ error: "PIN is not set" }, { status: 404 });
+      if (hash(currentPin) !== existing.pinHash) return NextResponse.json({ error: "Current PIN is wrong" }, { status: 401 });
+      if (!PIN_RE.test(pin)) return NextResponse.json({ error: "New PIN must be a 4-8 digit number" }, { status: 400 });
       await locks.updateOne({ page }, { $set: { pinHash: hash(pin), updatedAt: new Date() } });
       return NextResponse.json({ ok: true });
     }
@@ -69,7 +69,7 @@ export async function POST(req: Request) {
     if (action === "clear") {
       const currentPin = (body?.currentPin || "").toString();
       if (!existing?.pinHash) return NextResponse.json({ ok: true });
-      if (hash(currentPin) !== existing.pinHash) return NextResponse.json({ error: "Current PIN galat hai" }, { status: 401 });
+      if (hash(currentPin) !== existing.pinHash) return NextResponse.json({ error: "Current PIN is wrong" }, { status: 401 });
       await locks.deleteOne({ page });
       return NextResponse.json({ ok: true });
     }

@@ -10,15 +10,15 @@ export const POST = cbHandler(async (req: Request, { params }: { params: Promise
   const actor = await getCbActor(req);
   requirePerm(actor, "cashbookApprove");
   const { id } = await params;
-  if (!mongoose.isValidObjectId(id)) throw new CbError(404, "Entry nahi mili");
+  if (!mongoose.isValidObjectId(id)) throw new CbError(404, "Entry not found");
 
   const entry: any = await CashbookEntry.findById(id).select("type status").lean();
-  if (!entry || entry.status === "DELETED") throw new CbError(404, "Entry nahi mili");
+  if (!entry || entry.status === "DELETED") throw new CbError(404, "Entry not found");
 
   // Cash payment from an institute also posts to orders: done in one transaction.
   if (entry.type === "ORDER_PAYMENT_CASH") {
     const r = await approveOrderPayment(id, actor);
-    if (r === "invalid") throw new CbError(409, "Yeh entry approve nahi ho sakti (status: " + entry.status + ")");
+    if (r === "invalid") throw new CbError(409, "This entry cannot be approved (status: " + entry.status + ")");
     return NextResponse.json({ ok: true, alreadyApproved: r === "already" });
   }
 
@@ -33,7 +33,7 @@ export const POST = cbHandler(async (req: Request, { params }: { params: Promise
   if (!done) {
     const e: any = await CashbookEntry.findById(id).lean();
     if (e.status === "APPROVED") return NextResponse.json({ ok: true, alreadyApproved: true });
-    throw new CbError(409, "Yeh entry approve nahi ho sakti (status: " + e.status + ")");
+    throw new CbError(409, "This entry cannot be approved (status: " + e.status + ")");
   }
   return NextResponse.json({ ok: true });
 });

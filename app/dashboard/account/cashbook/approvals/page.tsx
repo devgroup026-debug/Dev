@@ -41,17 +41,17 @@ export default function ApprovalsPage() {
   };
   const approve = (id: string) => run(() => cbFetch(`/api/cashbook/entries/${id}/approve`, { method: "POST" }));
   const reject = (id: string) => {
-    if (!reason.trim()) return alert("Reject karne ka reason likho");
+    if (!reason.trim()) return alert("Enter a reason to reject");
     run(() => cbFetch(`/api/cashbook/entries/${id}/reject`, { method: "POST", json: { reason } }));
   };
   const approveAll = () => {
-    if (!data?.count || !confirm(`Saari ${data.count} entries approve karni hain?`)) return;
+    if (!data?.count || !confirm(`Approve all ${data.count} entries?`)) return;
     run(async () => {
       const r = await cbFetch<{ approved: number; failed: { particulars: string; error: string }[] }>("/api/cashbook/approve-all", {
         method: "POST",
         json: { ids: data.entries.map((e) => e.id) },
       });
-      if (r.failed?.length) alert(`${r.approved} approve hui. In ${r.failed.length} mein dikkat:\n` + r.failed.map((f) => `${f.particulars}: ${f.error}`).join("\n"));
+      if (r.failed?.length) alert(`${r.approved} approved. Problem with ${r.failed.length}:\n` + r.failed.map((f) => `${f.particulars}: ${f.error}`).join("\n"));
     });
   };
   const viewBill = (id: string) =>
@@ -71,7 +71,7 @@ export default function ApprovalsPage() {
           </div>
 
           {error && <div className="p-3 rounded-lg bg-red-50 text-red-600 text-sm">{error}</div>}
-          {data && data.count === 0 && <div className="p-8 text-center text-slate-400 bg-white rounded-2xl border border-slate-200">Koi entry pending nahi hai 🎉</div>}
+          {data && data.count === 0 && <div className="p-8 text-center text-slate-400 bg-white rounded-2xl border border-slate-200">No pending entries 🎉</div>}
 
           {data?.entries.map((e) => (
             <div key={e.id} className="bg-white border border-slate-200 rounded-2xl p-4">
@@ -94,9 +94,9 @@ export default function ApprovalsPage() {
               </div>
               {rejecting === e.id ? (
                 <div className="mt-3 flex flex-col gap-2">
-                  <input autoFocus value={reason} onChange={(x) => setReason(x.target.value)} placeholder="Reject ka reason (zaroori)" className="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
+                  <input autoFocus value={reason} onChange={(x) => setReason(x.target.value)} placeholder="Reject reason (required)" className="border border-slate-300 rounded-lg px-3 py-2 text-sm" />
                   <div className="flex gap-2">
-                    <button onClick={() => reject(e.id)} disabled={busy} className="flex-1 py-2 rounded-lg bg-red-600 text-white text-sm font-bold">Reject karo</button>
+                    <button onClick={() => reject(e.id)} disabled={busy} className="flex-1 py-2 rounded-lg bg-red-600 text-white text-sm font-bold">Reject</button>
                     <button onClick={() => { setRejecting(null); setReason(""); }} className="px-4 py-2 rounded-lg border border-slate-300 text-sm">Cancel</button>
                   </div>
                 </div>

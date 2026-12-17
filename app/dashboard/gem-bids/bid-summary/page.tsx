@@ -156,7 +156,7 @@ export default function BidSummaryPage() {
       const out = await res.json().catch(() => ({}));
       if (field === "result" && value) {
         const n = Number(out?.ddUpdated) || 0;
-        setNotice(n > 0 ? `DD Ledger me ${n} DD ka Tender Status badal diya.` : "");
+        setNotice(n > 0 ? `Tender Status updated for ${n} DD(s) in the DD Ledger.` : "");
         if (n > 0) setTimeout(() => setNotice(""), 4000);
       }
       setBids((prev) =>
@@ -248,7 +248,7 @@ export default function BidSummaryPage() {
               </div>
               <label className="sm:col-span-4 flex items-center gap-2 text-[10px] font-black uppercase text-slate-500 cursor-pointer w-fit">
                 <input type="checkbox" checked={onlySaved} onChange={(e) => setOnlySaved(e.target.checked)} />
-                Sirf jinka party-wise rate save hua hai
+                Only bids with saved party-wise rates
               </label>
             </div>
             {loading ? (

@@ -32,6 +32,11 @@ const userSchema = new mongoose.Schema({
         pricelist: { type: Boolean, default: false },
         pricelistManage: { type: Boolean, default: false },
         pricelistReceived: { type: Boolean, default: false },
+        // Purchase > Item Catalogue: page access, and seeing/entering vendor name + rate.
+        itemCatalogue: { type: Boolean, default: false },
+        itemCatalogueVendorRate: { type: Boolean, default: false },
+        // Purchase Request: clock icon showing past vendor + rate for an item.
+        purchaseHistory: { type: Boolean, default: false },
         // Account > Cashbook module (see lib/cashbook/server.ts CB_PERMISSION_KEYS).
         cashbookView: { type: Boolean, default: false },
         cashbookEntry: { type: Boolean, default: false },

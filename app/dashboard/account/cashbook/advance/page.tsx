@@ -19,8 +19,8 @@ const noAccess = (
 const input = "w-full border border-slate-300 rounded-lg px-3 py-2.5 text-base bg-white";
 
 function typeLabel(e: LEntry) {
-  if (e.type === "ADVANCE_TOPUP") return "Top-up mila";
-  if (e.type === "ADVANCE_RETURN") return "Paise wapas diye";
+  if (e.type === "ADVANCE_TOPUP") return "Top-up received";
+  if (e.type === "ADVANCE_RETURN") return "Money returned";
   return "Kharcha";
 }
 
@@ -98,31 +98,31 @@ export default function AdvancePage() {
           {ledger && (
             <>
               <div className={`${card} p-5`}>
-                <p className="text-[10px] font-bold uppercase text-slate-400">{ledger.staff} ke paas advance</p>
+                <p className="text-[10px] font-bold uppercase text-slate-400">Advance with {ledger.staff}</p>
                 {bal < 0 ? (
                   <>
                     <p className="text-3xl font-black text-red-600">{fmtPaise(-bal)}</p>
-                    <p className="text-sm font-bold text-red-600">Staff ko dena baaki</p>
+                    <p className="text-sm font-bold text-red-600">Due to staff</p>
                   </>
                 ) : (
                   <p className="text-3xl font-black text-slate-900">{fmtPaise(bal)}</p>
                 )}
                 {ledger.pendingPaise > 0 && (
                   <p className="mt-2 text-sm text-amber-700">
-                    {fmtPaise(ledger.pendingPaise)} approval pending, approve ke baad {ledger.balanceAfterPendingPaise < 0 ? `Staff ko dena baaki ${fmtPaise(-ledger.balanceAfterPendingPaise)}` : fmtPaise(ledger.balanceAfterPendingPaise)}
+                    {fmtPaise(ledger.pendingPaise)} approval pending, after approval {ledger.balanceAfterPendingPaise < 0 ? `Due to staff ${fmtPaise(-ledger.balanceAfterPendingPaise)}` : fmtPaise(ledger.balanceAfterPendingPaise)}
                   </p>
                 )}
                 {manage && (
                   <div className="mt-4 flex gap-2">
                     <button onClick={() => setModal("TOPUP")} className="flex-1 py-2.5 rounded-lg bg-green-600 text-white text-sm font-bold">+ Top-up do</button>
-                    <button onClick={() => setModal("RETURN")} className="flex-1 py-2.5 rounded-lg bg-slate-900 text-white text-sm font-bold">Paise wapas lo</button>
+                    <button onClick={() => setModal("RETURN")} className="flex-1 py-2.5 rounded-lg bg-slate-900 text-white text-sm font-bold">Take money back</button>
                   </div>
                 )}
               </div>
 
               {ledger.pending.length > 0 && (
                 <div className="rounded-2xl border border-amber-200 bg-amber-50 p-4">
-                  <p className="text-xs font-bold uppercase text-amber-700 mb-2">Approval pending (balance mein nahi judi)</p>
+                  <p className="text-xs font-bold uppercase text-amber-700 mb-2">Approval pending (not added to balance)</p>
                   {ledger.pending.map((p) => (
                     <div key={p.id} className="flex justify-between text-sm py-1">
                       <span>{fmtDateNice(p.date)} · {p.particulars} <span className="text-slate-400">({p.categoryName})</span></span>
@@ -132,7 +132,7 @@ export default function AdvancePage() {
                 </div>
               )}
 
-              {ledger.days.length === 0 && <div className="p-8 text-center text-slate-400 bg-white rounded-2xl border border-slate-200">Abhi koi advance entry nahi hai</div>}
+              {ledger.days.length === 0 && <div className="p-8 text-center text-slate-400 bg-white rounded-2xl border border-slate-200">No advance entries yet</div>}
               {ledger.days.map((d) => (
                 <div key={d.date} className={`${card} overflow-hidden`}>
                   <div className="px-4 py-2 bg-slate-100 flex justify-between text-xs font-bold text-slate-600">
@@ -160,7 +160,7 @@ export default function AdvancePage() {
         {modal && (
           <div className="fixed inset-0 bg-black/40 flex items-end sm:items-center justify-center p-4 z-50" onClick={() => setModal(null)}>
             <form onSubmit={submit} onClick={(e) => e.stopPropagation()} className="bg-white rounded-2xl p-5 w-full max-w-md flex flex-col gap-3">
-              <h2 className="font-black uppercase">{modal === "TOPUP" ? `${staff} ko advance do` : `${staff} se paise wapas lo`}</h2>
+              <h2 className="font-black uppercase">{modal === "TOPUP" ? `Give advance to ${staff}` : `Take money back from ${staff}`}</h2>
               <input inputMode="decimal" required autoFocus value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="Amount ₹" className={`${input} text-xl font-black`} />
               <div className="grid grid-cols-3 gap-2">
                 {(["CASH", "BANK", "UPI"] as const).map((m) => (
@@ -168,12 +168,12 @@ export default function AdvancePage() {
                 ))}
               </div>
               <select required value={accountId} onChange={(e) => setAccountId(e.target.value)} className={input}>
-                <option value="">{modal === "TOPUP" ? "-- kahan se diya --" : "-- kahan jama hua --"}</option>
+                <option value="">{modal === "TOPUP" ? "-- paid from --" : "-- deposited to --"}</option>
                 {modeAccounts.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
               </select>
               <input type="date" required value={date} max={todayIST()} onChange={(e) => setDate(e.target.value)} className={input} />
               <input value={remark} onChange={(e) => setRemark(e.target.value)} placeholder="Remark (optional)" className={input} />
-              <p className="text-xs text-slate-500">Yeh transfer hai: Total In/Out mein nahi judega.</p>
+              <p className="text-xs text-slate-500">This is a transfer: it is not added to Total In/Out.</p>
               <div className="flex gap-2">
                 <button disabled={busy} className="flex-1 py-3 rounded-xl bg-slate-900 text-white font-black uppercase disabled:opacity-50">{busy ? "Wait..." : "Save"}</button>
                 <button type="button" onClick={() => setModal(null)} className="px-4 rounded-xl border border-slate-300">Cancel</button>

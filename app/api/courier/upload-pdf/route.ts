@@ -34,7 +34,7 @@ export async function POST(req: Request) {
     const form = await req.formData();
     const files = form.getAll("files").filter((f): f is File => typeof f === "object" && f !== null && "arrayBuffer" in f);
     if (files.length === 0) {
-      return NextResponse.json({ error: "Koi PDF file nahi mili." }, { status: 400 });
+      return NextResponse.json({ error: "No PDF file received." }, { status: 400 });
     }
 
     const todayDate = new Date().toISOString().split("T")[0];
@@ -45,11 +45,11 @@ export async function POST(req: Request) {
     for (const file of files) {
       const name = file.name || "upload.pdf";
       if (!/\.pdf$/i.test(name) && file.type !== "application/pdf") {
-        perFile.push({ name, parcels: 0, error: "PDF file nahi hai" });
+        perFile.push({ name, parcels: 0, error: "Not a PDF file" });
         continue;
       }
       if (file.size > MAX_FILE_BYTES) {
-        perFile.push({ name, parcels: 0, error: "10MB se badi file" });
+        perFile.push({ name, parcels: 0, error: "File larger than 10MB" });
         continue;
       }
       try {
@@ -61,16 +61,16 @@ export async function POST(req: Request) {
         perFile.push({
           name,
           parcels: r.totalParcels,
-          error: r.totalParcels === 0 ? "Is PDF me koi parcel line nahi mili (format alag hai?)" : undefined,
+          error: r.totalParcels === 0 ? "No parcel lines found in this PDF (different format?)" : undefined,
         });
       } catch (err: any) {
-        perFile.push({ name, parcels: 0, error: err.message || "PDF padh nahi paye" });
+        perFile.push({ name, parcels: 0, error: err.message || "Could not read the PDF" });
       }
     }
 
     if (combined.totalParcels === 0) {
       return NextResponse.json(
-        { error: "Upload ki gayi PDF(s) me koi parcel nahi mila.", files: perFile },
+        { error: "No parcels found in the uploaded PDF(s).", files: perFile },
         { status: 422 }
       );
     }
@@ -102,7 +102,7 @@ export async function POST(req: Request) {
       success: true,
       message:
         `${combined.totalParcels} parcel mile: ${newMatched} matched, ${newReview} review me.` +
-        (merged.alreadyPresent ? ` ${merged.alreadyPresent} pehle se list me the (unka status same rakha).` : ""),
+        (merged.alreadyPresent ? ` ${merged.alreadyPresent} were already in the list (their status was kept).` : ""),
       files: perFile,
       log,
     });

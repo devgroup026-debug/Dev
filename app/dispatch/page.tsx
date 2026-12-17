@@ -94,7 +94,7 @@ function DispatchReceipt() {
             <div style={{ padding: 40, textAlign: "center" }}>
               <FiAlertCircle size={32} color="#dc2626" style={{ margin: "0 auto 12px" }} />
               <div style={{ color: "#dc2626", fontWeight: 700, fontSize: 14 }}>{error}</div>
-              <div style={{ color: "#94a3b8", fontSize: 12, marginTop: 6 }}>Yeh QR code invalid hai ya record maujood nahi hai.</div>
+              <div style={{ color: "#94a3b8", fontSize: 12, marginTop: 6 }}>This QR code is invalid or the record does not exist.</div>
             </div>
           )}
 

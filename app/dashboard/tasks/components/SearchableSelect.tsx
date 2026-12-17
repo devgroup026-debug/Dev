@@ -35,7 +35,7 @@ const triggerCls =
  * including Ctrl+Enter, bubbles so the modal's save shortcut keeps working.
  */
 export default function SearchableSelect(props: SingleProps | MultiProps) {
-  const { options, placeholder = "Select...", emptyText = "Koi result nahi mila", className = "" } = props;
+  const { options, placeholder = "Select...", emptyText = "No results found", className = "" } = props;
   const selected: string[] = props.multiple ? props.value : props.value ? [props.value] : [];
 
   const [open, setOpen] = useState(false);

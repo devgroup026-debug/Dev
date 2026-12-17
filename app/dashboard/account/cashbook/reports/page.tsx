@@ -21,7 +21,7 @@ const TABS: { key: Tab; label: string }[] = [
 ];
 const rs = (p: number) => p / 100;
 const typeLabel = (t: string) =>
-  t === "ADVANCE_TOPUP" ? "Advance top-up" : t === "ADVANCE_RETURN" ? "Advance wapas" : t === "ORDER_PAYMENT_CASH" ? "Cash payment received" : t === "OPENING" ? "Opening" : "Entry";
+  t === "ADVANCE_TOPUP" ? "Advance top-up" : t === "ADVANCE_RETURN" ? "Advance returned" : t === "ORDER_PAYMENT_CASH" ? "Cash payment received" : t === "OPENING" ? "Opening" : "Entry";
 
 export default function ReportsPage() {
   const [tab, setTab] = useState<Tab>("statement");
@@ -173,7 +173,7 @@ export default function ReportsPage() {
                   <thead><tr><th className={th}>Date</th><th className={th}>Particulars</th><th className={th}>Category</th>{!data.account && <th className={th}>Account</th>}<th className={`${th} text-right`}>In</th><th className={`${th} text-right`}>Out</th><th className={`${th} text-right`}>Balance</th></tr></thead>
                   <tbody>
                     <tr className="border-t border-slate-100 bg-slate-50 font-bold"><td className={td} colSpan={data.account ? 6 : 7}>Opening balance</td><td className={num}>{fmtPaise(data.openingPaise)}</td></tr>
-                    {data.rows.length === 0 && <tr><td colSpan={7} className="p-6 text-center text-slate-400">Is period mein koi approved entry nahi</td></tr>}
+                    {data.rows.length === 0 && <tr><td colSpan={7} className="p-6 text-center text-slate-400">No approved entries in this period</td></tr>}
                     {data.rows.map((r: any) => (
                       <tr key={r.id} className="border-t border-slate-100">
                         <td className={`${td} whitespace-nowrap`}>{formatDate(r.date)}</td>
@@ -188,7 +188,7 @@ export default function ReportsPage() {
                   </tbody>
                 </table>
               </div>
-              <p className="p-3 text-[11px] text-slate-400">Sirf approved entries. Total In/Out mein advance top-up/wapas shamil nahi (wo sirf account ke beech transfer hain). Staff advance se hue kharche account balance par asar nahi daalte.</p>
+              <p className="p-3 text-[11px] text-slate-400">Approved entries only. Advance top-ups/returns are not in Total In/Out (they are transfers between accounts). Expenses paid from staff advance do not affect the account balance.</p>
             </div>
           )}
 
@@ -197,7 +197,7 @@ export default function ReportsPage() {
               <table className="w-full text-sm">
                 <thead><tr><th className={th}>Category</th><th className={`${th} text-right`}>Entries</th><th className={`${th} text-right`}>In</th><th className={`${th} text-right`}>Out</th><th className={`${th} text-right`}>Net</th></tr></thead>
                 <tbody>
-                  {data.rows.length === 0 && <tr><td colSpan={5} className="p-6 text-center text-slate-400">Is period mein koi approved entry nahi</td></tr>}
+                  {data.rows.length === 0 && <tr><td colSpan={5} className="p-6 text-center text-slate-400">No approved entries in this period</td></tr>}
                   {data.rows.map((r: any) => (
                     <tr key={r.category} className="border-t border-slate-100">
                       <td className={td}>{r.category}</td><td className={num}>{r.count}</td>
@@ -223,7 +223,7 @@ export default function ReportsPage() {
               <table className="w-full text-sm">
                 <thead><tr><th className={th}>Staff</th><th className={`${th} text-right`}>Opening</th><th className={`${th} text-right`}>Top-up</th><th className={`${th} text-right`}>Wapas</th><th className={`${th} text-right`}>Kharcha</th><th className={`${th} text-right`}>Closing</th></tr></thead>
                 <tbody>
-                  {data.rows.length === 0 && <tr><td colSpan={6} className="p-6 text-center text-slate-400">Is period mein koi advance activity nahi</td></tr>}
+                  {data.rows.length === 0 && <tr><td colSpan={6} className="p-6 text-center text-slate-400">No advance activity in this period</td></tr>}
                   {data.rows.map((r: any) => (
                     <tr key={r.staff} onClick={() => setStaff(r.staff)} className="border-t border-slate-100 cursor-pointer hover:bg-slate-50">
                       <td className={`${td} font-bold`}>{r.staff}</td>
@@ -234,7 +234,7 @@ export default function ReportsPage() {
                   ))}
                 </tbody>
               </table>
-              <p className="p-3 text-[11px] text-slate-400">Kisi staff par click karo to uska day-wise statement khulega. Negative closing = staff ko paise dene baaki.</p>
+              <p className="p-3 text-[11px] text-slate-400">Click a staff member to open their day-wise statement. Negative closing = money due to the staff member.</p>
             </div>
           )}
 
@@ -250,7 +250,7 @@ export default function ReportsPage() {
                 <table className="w-full text-xs">
                   <thead><tr><th className={th}>Date</th><th className={th}>Particulars</th><th className={`${th} text-right`}>Top-up / Wapas</th><th className={`${th} text-right`}>Kharcha</th><th className={`${th} text-right`}>Balance</th></tr></thead>
                   <tbody>
-                    {data.rows.length === 0 && <tr><td colSpan={5} className="p-6 text-center text-slate-400">Is period mein koi activity nahi</td></tr>}
+                    {data.rows.length === 0 && <tr><td colSpan={5} className="p-6 text-center text-slate-400">No activity in this period</td></tr>}
                     {data.rows.map((r: any) => (
                       <tr key={r.id} className="border-t border-slate-100">
                         <td className={`${td} whitespace-nowrap`}>{formatDate(r.date)}</td>

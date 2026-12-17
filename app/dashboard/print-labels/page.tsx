@@ -172,7 +172,7 @@ export default function PrintLabelsPage() {
 
             printLabelPdf(qrMatrix);
         } catch (err: any) {
-            alert("QR code generate nahi hua: " + (err.message || "unknown error"));
+            alert("QR code not generated: " + (err.message || "unknown error"));
         } finally {
             setPrinting(false);
         }
@@ -505,7 +505,7 @@ export default function PrintLabelsPage() {
                             <FiPrinter className="text-blue-600" /> Dispatch Label Generator
                         </h1>
                         <p className="text-xs text-gray-500 mt-1">
-                            Label print karne se kuch save nahi hota - parcel par sticker lagane ke baad QR scan karo, tabhi dispatch record banega.
+                            Printing a label saves nothing - scan the QR after sticking it on the parcel; only then is the dispatch record created.
                         </p>
                     </div>
                     <Link

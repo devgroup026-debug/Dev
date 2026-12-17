@@ -38,22 +38,22 @@ async function approveSalary(body: any) {
     return NextResponse.json({ error: "Deductions cannot be negative" }, { status: 400 });
   }
   if (advanceDeduct + loanDeduct > finalSalary) {
-    return NextResponse.json({ error: "Advance + loan katauti salary se zyada nahi ho sakti" }, { status: 400 });
+    return NextResponse.json({ error: "Advance + loan deduction cannot be more than the salary" }, { status: 400 });
   }
 
   // One salary per employee per month - a second approval would pay twice.
   const already = await EmployeeLedger.findOne({ employeeId, type: "salary", forMonth }).lean();
   if (already) {
-    return NextResponse.json({ error: `${forMonth} ki salary pehle se approve ho chuki hai` }, { status: 409 });
+    return NextResponse.json({ error: `Salary for ${forMonth} is already approved` }, { status: 409 });
   }
 
   // Recovery can't exceed what is actually outstanding.
   const bal = (await balancesByEmployee(employeeId))[employeeId] || { advanceBalance: 0, loanBalance: 0 };
   if (advanceDeduct > bal.advanceBalance + 0.001) {
-    return NextResponse.json({ error: `Advance baki sirf ${bal.advanceBalance} hai` }, { status: 400 });
+    return NextResponse.json({ error: `Advance balance is only ${bal.advanceBalance}` }, { status: 400 });
   }
   if (loanDeduct > bal.loanBalance + 0.001) {
-    return NextResponse.json({ error: `Loan baki sirf ${bal.loanBalance} hai` }, { status: 400 });
+    return NextResponse.json({ error: `Loan balance is only ${bal.loanBalance}` }, { status: 400 });
   }
 
   const approvalId = new mongoose.Types.ObjectId().toString();
@@ -77,10 +77,10 @@ async function approveSalary(body: any) {
     },
   ];
   if (advanceDeduct > 0) {
-    rows.push({ ...base, type: "advance_repay", amount: advanceDeduct, note: `Salary ${forMonth} se kata` });
+    rows.push({ ...base, type: "advance_repay", amount: advanceDeduct, note: `Deducted from ${forMonth} salary` });
   }
   if (loanDeduct > 0) {
-    rows.push({ ...base, type: "loan_repay", amount: loanDeduct, note: `Salary ${forMonth} se kata` });
+    rows.push({ ...base, type: "loan_repay", amount: loanDeduct, note: `Deducted from ${forMonth} salary` });
   }
 
   try {

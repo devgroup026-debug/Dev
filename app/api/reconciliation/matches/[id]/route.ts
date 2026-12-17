@@ -153,7 +153,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
           await matchesCollection.deleteOne({ _id: match._id, status: { $in: ["pending", "rejected"] } });
           return NextResponse.json(
             {
-              error: `Ye payment pehle hi confirm ho chuka hai (${(alreadyPosted.billNos || []).join(", ") || alreadyPosted.instituteName || "link only"}). Duplicate entry hata di gayi - page refresh karein.`,
+              error: `This payment is already confirmed (${(alreadyPosted.billNos || []).join(", ") || alreadyPosted.instituteName || "link only"}). The duplicate entry was removed - refresh the page.`,
             },
             { status: 409 }
           );

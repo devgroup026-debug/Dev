@@ -15,7 +15,7 @@ export function cleanUserInput(body: any, creating: boolean): { error?: string; 
   // On edit a blank password means "keep the current one".
   if (creating || body?.password) {
     if (typeof body?.password !== "string" || body.password.length < 8) {
-      return { error: "Password kam se kam 8 akshar ka hona chahiye" };
+      return { error: "Password must be at least 8 characters" };
     }
     data.password = body.password;
   }

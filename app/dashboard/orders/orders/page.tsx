@@ -820,8 +820,8 @@ const shippingLock = useRef(false);
     const lines = targets.map(o => {
       const qty = Number(bulkShipQtys[o._id] ?? o.reQty);
       return qty < o.reQty
-        ? `${o.orderNo}: ${qty} → ${newStatus}, ${o.reQty - qty} TO CHECK me rahega`
-        : `${o.orderNo}: poora ${o.reQty} → ${newStatus}`;
+        ? `${o.orderNo}: ${qty} → ${newStatus}, ${o.reQty - qty} stay in TO CHECK`
+        : `${o.orderNo}: all ${o.reQty} → ${newStatus}`;
     });
     if (!window.confirm(`Change status to ${newStatus}?\n\n${lines.join("\n")}`)) return;
 
@@ -1578,7 +1578,7 @@ const shippingLock = useRef(false);
       const instituteName = sellerInfo.instituteName || items[0].instituteName || items[0].buyerName || "Unknown Institute";
       const whatsappNumber = (sellerInfo.whatsappNumber || "").trim();
       if (!whatsappNumber) {
-        skipped.push(`${instituteName} (WhatsApp number nahi hai)`);
+        skipped.push(`${instituteName} (no WhatsApp number)`);
         continue;
       }
 
@@ -1615,16 +1615,16 @@ const shippingLock = useRef(false);
       try {
         const r = await enqueueWa(waItems);
         if (r.ok) queuedCount = r.queued ?? waItems.length;
-        else skipped.push(`Extension error: ${r.error || "queue failed"} (Courier Tracking page se 'Send' dabake dobara bhejo)`);
+        else skipped.push(`Extension error: ${r.error || "queue failed"} (send again with 'Send' on the Courier Tracking page)`);
         if (r.warning) skipped.push(`Note: ${r.warning}`);
       } catch (e: any) {
-        skipped.push(`Extension error: ${e.message} (Courier Tracking page se 'Send' dabake dobara bhejo)`);
+        skipped.push(`Extension error: ${e.message} (send again with 'Send' on the Courier Tracking page)`);
       }
     }
 
     let message = queuedCount > 0
-      ? `✓ ${queuedCount} institute(s) ko Delivery Challan WhatsApp queue ho gaya - WhatsApp Web tab se ek-ek karke jayega.`
-      : "WhatsApp pe kuch nahi gaya.";
+      ? `✓ Delivery Challan WhatsApp queued for ${queuedCount} institute(s) - the WhatsApp Web tab sends them one by one.`
+      : "Nothing was sent on WhatsApp.";
     if (skipped.length > 0) message += `\n\nSkipped: ${skipped.join(", ")}`;
     alert(message);
   };
@@ -1711,8 +1711,8 @@ const shippingLock = useRef(false);
       const preview = instituteNames.slice(0, 15).join(", ") + (instituteNames.length > 15 ? ` ... +${instituteNames.length - 15} more` : "");
       const scopeNote = selectedOrderIds.length > 0
         ? `${activeOrders.length} selected order(s)`
-        : `KOI ORDER SELECT NAHI HAI - list ke SAARE ${activeOrders.length} order(s)`;
-      if (!confirm(`${scopeNote} se ${instituteNames.length} institute(s) ko Delivery Challan WhatsApp jayega:\n\n${preview}\n\nBhejna hai?`)) {
+        : `NO ORDER SELECTED - ALL ${activeOrders.length} order(s) in the list`;
+      if (!confirm(`Delivery Challan WhatsApp will go to ${instituteNames.length} institute(s) from ${scopeNote}:\n\n${preview}\n\nSend?`)) {
         return;
       }
 
@@ -3147,7 +3147,7 @@ const shippingLock = useRef(false);
                   className="w-full border border-slate-200 rounded-sm px-3 py-2 font-bold text-slate-800 bg-white"
                 >
                   <option value="perOrder">1 per order</option>
-                  <option value="byQty">Qty ke hisaab se</option>
+                  <option value="byQty">By Qty</option>
                 </select>
               </label>
               {labelSettings.printer === "a4" && (
@@ -3189,23 +3189,23 @@ const shippingLock = useRef(false);
                 <div className="px-3 pb-3 pt-1 text-[11px] font-semibold text-slate-600 space-y-1.5">
                   {labelSettings.printer === "thermal" ? (
                     <ol className="list-decimal pl-4 space-y-1">
-                      <li>Printer driver mein label size <b>50mm x 25mm</b> set karein (Printer Preferences → Paper/Stock). Na dikhe to Custom size banayein.</li>
-                      <li>Yahan <b>Print</b> dabayein - naya window khulega aur print dialog aayega.</li>
-                      <li>Destination mein apna <b>thermal printer</b> chunein.</li>
-                      <li>More settings: Paper size <b>50x25mm</b>, Margins <b>None</b>, Scale <b>100%</b>, Headers and footers <b>band</b>.</li>
-                      <li>Print karein - har label alag page par nikalega.</li>
+                      <li>Set the label size to <b>50mm x 25mm</b> in the printer driver (Printer Preferences → Paper/Stock). If it is not listed, create a Custom size.</li>
+                      <li>Press <b>Print</b> here - a new window opens with the print dialog.</li>
+                      <li>Choose your <b>thermal printer</b> as the Destination.</li>
+                      <li>More settings: Paper size <b>50x25mm</b>, Margins <b>None</b>, Scale <b>100%</b>, Headers and footers <b>off</b>.</li>
+                      <li>Print - each label comes out on its own page.</li>
                     </ol>
                   ) : (
                     <ol className="list-decimal pl-4 space-y-1">
-                      <li>Label sheet (40 labels, 4x10) printer ke sahi tray mein sahi direction se rakhein.</li>
-                      <li>Pehle label sheet jaisa <b>saada A4 kaagaz</b> par test print karein.</li>
-                      <li>Print dialog mein: Paper size <b>A4</b>, Margins <b>None</b>, Scale <b>100%</b> (Fit to page nahi), Headers and footers <b>band</b>.</li>
-                      <li>Test kaagaz ko asli sheet ke saamne roshni mein rakhein. Print khisak raha ho to <b>Offset X/Y</b> badlein (X + = right, Y + = neeche).</li>
-                      <li>Sheet ke kuch labels pehle use ho chuke hon to <b>Start label no.</b> set karein (row-wise: 1-4 pehli row).</li>
-                      <li>Ab asli sheet par print karein.</li>
+                      <li>Put the label sheet (40 labels, 4x10) in the correct printer tray, the right way round.</li>
+                      <li>First do a test print on <b>plain A4 paper</b>.</li>
+                      <li>In the print dialog: Paper size <b>A4</b>, Margins <b>None</b>, Scale <b>100%</b> (not Fit to page), Headers and footers <b>off</b>.</li>
+                      <li>Hold the test page against the real sheet in the light. If the print is shifted, change <b>Offset X/Y</b> (X + = right, Y + = down).</li>
+                      <li>If some labels on the sheet are already used, set <b>Start label no.</b> (row-wise: 1-4 is the first row).</li>
+                      <li>Now print on the real sheet.</li>
                     </ol>
                   )}
-                  <p className="text-slate-400">Chrome ki print settings yaad rakhta hai - ek baar set karna kaafi hai.</p>
+                  <p className="text-slate-400">Chrome remembers print settings - setting them once is enough.</p>
                 </div>
               </details>
             </div>

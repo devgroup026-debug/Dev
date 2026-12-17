@@ -31,7 +31,7 @@ export async function GET(req: Request) {
     return NextResponse.json(creds.map((c) => ({ ...c, gemPassword: unseal(c.gemPassword) })));
   } catch (error) {
     console.error("GeM credentials error:", error);
-    return NextResponse.json({ error: "GeM credentials load nahi hue" }, { status: 500 });
+    return NextResponse.json({ error: "GeM credentials did not load" }, { status: 500 });
   }
 }
 

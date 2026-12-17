@@ -106,7 +106,7 @@ export default function TaskTable({ tasks, ctx, loading, selectable, selected, o
       </div>
       {!tasks.length && (
         <p className="p-10 text-center text-xs font-black uppercase tracking-widest text-slate-400">
-          {loading ? "Loading..." : "Koi task nahi mila"}
+          {loading ? "Loading..." : "No tasks found"}
         </p>
       )}
     </div>

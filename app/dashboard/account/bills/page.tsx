@@ -688,9 +688,9 @@ export default function GenerateBillPage() {
         gmailAccountEmail: gemMailId,
         items: result.items,
       });
-      setGemSubmitStatus("GeM tab khul gaya — extension automation shuru ho gayi.");
+      setGemSubmitStatus("GeM tab opened - extension automation started.");
     } catch (err: any) {
-      setGemSubmitStatus(`Extension trigger nahi hua: ${err.message}`);
+      setGemSubmitStatus(`Extension did not start: ${err.message}`);
     } finally {
       setSubmittingToGem(false);
     }
@@ -720,7 +720,7 @@ export default function GenerateBillPage() {
         gmailAccountEmail: gemMailId,
         items: bill.items,
       });
-      setHistoryStatus((prev) => ({ ...prev, [bill._id]: "GeM tab khul gaya." }));
+      setHistoryStatus((prev) => ({ ...prev, [bill._id]: "GeM tab opened." }));
     } catch (err: any) {
       setHistoryStatus((prev) => ({ ...prev, [bill._id]: `Fail: ${err.message}` }));
     } finally {
@@ -743,7 +743,7 @@ export default function GenerateBillPage() {
         billNo: bill.invoiceNumber,
         billPdfUrl: `${window.location.origin}/api/bills/${bill._id}/pdf`,
       });
-      setHistoryStatus((prev) => ({ ...prev, [bill._id]: "GeM tab khul gaya, document fetch ho raha hai." }));
+      setHistoryStatus((prev) => ({ ...prev, [bill._id]: "GeM tab opened, fetching the document." }));
     } catch (err: any) {
       setHistoryStatus((prev) => ({ ...prev, [bill._id]: `Fail: ${err.message}` }));
     } finally {
@@ -756,7 +756,7 @@ export default function GenerateBillPage() {
   const handleRegenerateBill = async (bill: Bill) => {
     if (
       !window.confirm(
-        `"${bill.invoiceNumber}" delete karke uske orders wapas Un-billed Contracts me le jayega. Fresh se Generate Bill karna hoga. Continue karein?`
+        `"${bill.invoiceNumber}" will be deleted and its orders moved back to Un-billed Contracts. You will need to Generate Bill again. Continue?`
       )
     ) {
       return;
@@ -771,8 +771,8 @@ export default function GenerateBillPage() {
       }
       alert(
         data.numberReclaimed
-          ? `Bill delete ho gaya - "${data.invoiceNumber}" agla Auto Number generate karte hi wapas mil jayega.`
-          : `Bill delete ho gaya - lekin "${data.invoiceNumber}" ke baad naye bills ban chuke hain, isliye wahi number wapas nahi milega, agla naya number milega.`
+          ? `Bill deleted - "${data.invoiceNumber}" will be reused by the next Auto Number.`
+          : `Bill deleted - but newer bills exist after "${data.invoiceNumber}", so that number will not be reused; the next new number will be used.`
       );
       if (firmCode === data.firmCode) {
         fetchGroups(firmCode);
@@ -791,7 +791,7 @@ export default function GenerateBillPage() {
   const handleCancelBill = async (bill: Bill) => {
     if (
       !window.confirm(
-        `"${bill.invoiceNumber}" ke saare orders cancel ho jayenge (stock wapas aa jayega) aur bill "Cancelled" tag ho jayega. Continue karein?`
+        `"${bill.invoiceNumber}" - all its orders will be cancelled (stock comes back) and the bill will be tagged "Cancelled". Continue?`
       )
     ) {
       return;
@@ -1596,7 +1596,7 @@ export default function GenerateBillPage() {
                           <button
                             onClick={() => handleRetryGemDocument(b)}
                             disabled={retryingDocId === b._id}
-                            title="Bill GeM par already submit/verify ho chuka ho to iska document dobara fetch karo"
+                            title="If the bill is already submitted/verified on GeM, fetch its document again"
                             className="p-2 inline-flex bg-slate-100 text-slate-400 rounded-lg hover:bg-slate-900 hover:text-white transition-all disabled:opacity-60"
                           >
                             <FiRefreshCw size={14} />
@@ -1659,10 +1659,10 @@ export default function GenerateBillPage() {
 
             <div className="p-6 space-y-4">
               <p className="text-xs font-bold text-slate-500">
-                In filters se jo bhi bills match karenge, unka OMS invoice PDF
-                aur GeM ka e-signed document (agar upload hua ho) — dono
-                ek ZIP me, har bill ke liye alag folder ("Firm-Contract No")
-                ke saath download honge.
+                For every bill matching these filters, the OMS invoice PDF
+                and the GeM e-signed document (if uploaded) are downloaded
+                together in one ZIP, with a separate folder per bill
+                ("Firm-Contract No").
               </p>
 
               <div className="space-y-2">

@@ -39,6 +39,9 @@ const initialState = {
         pricelist: false,
         pricelistManage: false,
         pricelistReceived: false,
+        itemCatalogue: false,
+        itemCatalogueVendorRate: false,
+        purchaseHistory: false,
         cashbookView: false,
         cashbookEntry: false,
         cashbookApprove: false,
@@ -77,7 +80,10 @@ const MODULE_GROUPS = [
             { key: "purchase", label: "View Purchase" },
             { key: "purchaseReq", label: "Create Purchase Request" },
             { key: "addVendor", label: "Register Purchase Vendor" },
-            { key: "receivePurchaseRate", label: "Hide Rate on Receive Purchase" }
+            { key: "receivePurchaseRate", label: "Hide Rate on Receive Purchase" },
+            { key: "itemCatalogue", label: "Item Catalogue Page (photo, description, share)" },
+            { key: "itemCatalogueVendorRate", label: "Item Catalogue: Vendor name & Rate dekhna / bharna" },
+            { key: "purchaseHistory", label: "Purchase Request: pichhli kharidi (vendor & rate) icon" }
         ]
     },
     {
@@ -251,6 +257,9 @@ export default function ManageUsers() {
                 pricelist: user.permissions?.pricelist || false,
                 pricelistManage: user.permissions?.pricelistManage || false,
                 pricelistReceived: user.permissions?.pricelistReceived || false,
+                itemCatalogue: user.permissions?.itemCatalogue || false,
+                itemCatalogueVendorRate: user.permissions?.itemCatalogueVendorRate || false,
+                purchaseHistory: user.permissions?.purchaseHistory || false,
                 cashbookView: user.permissions?.cashbookView || false,
                 cashbookEntry: user.permissions?.cashbookEntry || false,
                 cashbookApprove: user.permissions?.cashbookApprove || false,

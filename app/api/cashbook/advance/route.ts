@@ -64,23 +64,23 @@ export const POST = cbHandler(async (req: Request) => {
   const b = await req.json();
 
   const kind = b.kind;
-  if (kind !== "TOPUP" && kind !== "RETURN") throw new CbError(400, "Top-up ya Return chuno");
+  if (kind !== "TOPUP" && kind !== "RETURN") throw new CbError(400, "Choose Top-up or Return");
   const staff = String(b.staff || "").trim();
-  if (!staff || !(await staffExists(staff))) throw new CbError(400, "Staff chuno");
+  if (!staff || !(await staffExists(staff))) throw new CbError(400, "Choose a staff member");
   const amountPaise = toPaise(b.amount);
 
   const mode = b.mode;
-  if (!["CASH", "BANK", "UPI"].includes(mode)) throw new CbError(400, "Payment mode chuno");
+  if (!["CASH", "BANK", "UPI"].includes(mode)) throw new CbError(400, "Choose a payment mode");
   const account: any = await CashAccount.findById(b.accountId);
-  if (!account || !account.active) throw new CbError(400, "Account chuno");
-  if (account.type !== (mode === "CASH" ? "CASH" : "BANK")) throw new CbError(400, mode === "CASH" ? "Cash ke liye Cash account chuno" : "Bank/UPI ke liye Bank account chuno");
+  if (!account || !account.active) throw new CbError(400, "Choose an account");
+  if (account.type !== (mode === "CASH" ? "CASH" : "BANK")) throw new CbError(400, mode === "CASH" ? "Choose a Cash account for Cash" : "Choose a Bank account for Bank/UPI");
 
   const date = b.date || todayIST();
-  if (!isDateStr(date) || date > todayIST()) throw new CbError(400, "Date sahi nahi hai");
+  if (!isDateStr(date) || date > todayIST()) throw new CbError(400, "Invalid date");
 
   if (kind === "RETURN") {
     const bal = (await computeBalances(addDays(todayIST(), 1))).perStaff[staff] || 0;
-    if (amountPaise > bal) throw new CbError(400, "Staff ke paas itna advance nahi hai (wallet ₹" + bal / 100 + ")");
+    if (amountPaise > bal) throw new CbError(400, "Staff does not have this much advance (wallet ₹" + bal / 100 + ")");
   }
 
   const now = new Date();
@@ -94,7 +94,7 @@ export const POST = cbHandler(async (req: Request) => {
     paidFrom: "ACCOUNT",
     staff,
     categoryName: "Staff advance",
-    particulars: kind === "TOPUP" ? `Advance diya: ${staff}` : `Advance wapas liya: ${staff}`,
+    particulars: kind === "TOPUP" ? `Advance given: ${staff}` : `Advance returned: ${staff}`,
     remark: String(b.remark || "").trim(),
     status: "APPROVED",
     enteredBy: actor.username,

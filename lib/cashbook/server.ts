@@ -39,12 +39,12 @@ export interface CbActor {
 export async function getCbActor(req: Request): Promise<CbActor> {
   await dbConnect();
   const user = await getSessionUser(req);
-  if (!user) throw new CbError(401, "Login karo pehle (user pehchaan nahi hui)");
+  if (!user) throw new CbError(401, "Please log in first (user not recognised)");
   return { username: user.username, isAdmin: user.isBoss, has: (p) => user.isBoss || user.permissions[p] === true };
 }
 
 export function requirePerm(actor: CbActor, ...any: CbPermission[]) {
-  if (!any.some((p) => actor.has(p))) throw new CbError(403, "Aapko iski permission nahi hai");
+  if (!any.some((p) => actor.has(p))) throw new CbError(403, "You do not have permission for this");
 }
 
 /** Wrap a route handler: converts CbError / unexpected errors to JSON. */
@@ -65,9 +65,9 @@ export function cbHandler<A extends any[]>(fn: (...args: A) => Promise<Response>
 export function toPaise(v: unknown): number {
   const s = String(v ?? "").trim().replace(/,/g, "");
   const m = /^(\d{1,12})(?:\.(\d{1,2}))?$/.exec(s);
-  if (!m) throw new CbError(400, "Amount sahi nahi hai (max 2 decimal)");
+  if (!m) throw new CbError(400, "Invalid amount (max 2 decimals)");
   const paise = Number(m[1]) * 100 + Number((m[2] || "").padEnd(2, "0") || 0);
-  if (paise <= 0) throw new CbError(400, "Amount 0 se zyada hona chahiye");
+  if (paise <= 0) throw new CbError(400, "Amount must be more than 0");
   return paise;
 }
 

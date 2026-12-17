@@ -8,10 +8,10 @@ export const POST = cbHandler(async (req: Request, { params }: { params: Promise
   const actor = await getCbActor(req);
   requirePerm(actor, "cashbookApprove");
   const { id } = await params;
-  if (!mongoose.isValidObjectId(id)) throw new CbError(404, "Entry nahi mili");
+  if (!mongoose.isValidObjectId(id)) throw new CbError(404, "Entry not found");
   const body = await req.json().catch(() => ({}));
   const reason = String(body?.reason || "").trim();
-  if (!reason) throw new CbError(400, "Reject karne ka reason likhna zaroori hai");
+  if (!reason) throw new CbError(400, "A reason is required to reject");
   // Rejecting an already-approved cash payment undoes it everywhere (owner/editor only).
   const cur: any = await CashbookEntry.findById(id).select("type status").lean();
   if (cur?.type === "ORDER_PAYMENT_CASH" && cur.status === "APPROVED") {
@@ -27,6 +27,6 @@ export const POST = cbHandler(async (req: Request, { params }: { params: Promise
       $push: { audit: { action: "REJECTED", by: actor.username, at: now, note: reason } },
     }
   );
-  if (!done) throw new CbError(409, "Sirf pending entry reject ho sakti hai");
+  if (!done) throw new CbError(409, "Only a pending entry can be rejected");
   return NextResponse.json({ ok: true });
 });

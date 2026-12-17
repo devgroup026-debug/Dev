@@ -48,8 +48,8 @@ export default function PinGate({ page, children }: { page: string; children: Re
 
   const submitSetup = async () => {
     setError("");
-    if (!/^\d{4,8}$/.test(pin)) return setError("PIN 4-8 digit ka number hona chahiye.");
-    if (pin !== confirmPin) return setError("Dono PIN match nahi ho rahe.");
+    if (!/^\d{4,8}$/.test(pin)) return setError("PIN must be a 4-8 digit number.");
+    if (pin !== confirmPin) return setError("The two PINs do not match.");
     setBusy(true);
     try {
       const res = await fetch("/api/page-lock", {
@@ -97,7 +97,7 @@ export default function PinGate({ page, children }: { page: string; children: Re
             the page first - it's a lock, not a hidden setting. */}
         <button
           onClick={() => setShowChange(true)}
-          title="PIN badlo"
+          title="Change PIN"
           className="fixed bottom-4 left-4 z-40 bg-slate-800/80 hover:bg-slate-900 text-white/70 hover:text-white rounded-full p-2.5 shadow-lg transition-colors"
         >
           <FiLock size={13} />
@@ -118,10 +118,10 @@ export default function PinGate({ page, children }: { page: string; children: Re
             <FiLock size={22} />
           </div>
           <h2 className="text-sm font-black uppercase tracking-wider text-slate-900">
-            {status === "setup" ? "PIN Set Karo" : "PIN Daalo"}
+            {status === "setup" ? "Set PIN" : "Enter PIN"}
           </h2>
           <p className="text-[10px] text-slate-400 font-bold uppercase tracking-wider">
-            {status === "setup" ? "Is page ko lock karne ke liye ek PIN banao" : "Is page ko kholne ke liye PIN chahiye"}
+            {status === "setup" ? "Create a PIN to lock this page" : "A PIN is needed to open this page"}
           </p>
         </div>
 
@@ -142,7 +142,7 @@ export default function PinGate({ page, children }: { page: string; children: Re
             value={confirmPin}
             onChange={(e) => setConfirmPin(e.target.value.replace(/\D/g, "").slice(0, 8))}
             onKeyDown={(e) => e.key === "Enter" && submitSetup()}
-            placeholder="PIN dobara"
+            placeholder="Repeat PIN"
             className={`${inputCls} mb-3`}
           />
         )}
@@ -152,7 +152,7 @@ export default function PinGate({ page, children }: { page: string; children: Re
           disabled={busy || !pin}
           className="w-full bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white rounded-xl py-3 text-xs font-black uppercase tracking-wider"
         >
-          {busy ? "..." : status === "setup" ? "PIN Set Karo" : "Unlock"}
+          {busy ? "..." : status === "setup" ? "Set PIN" : "Unlock"}
         </button>
       </div>
     </div>
@@ -171,8 +171,8 @@ function ChangePinModal({ page, onClose }: { page: string; onClose: () => void }
 
   const submit = async () => {
     setError("");
-    if (!/^\d{4,8}$/.test(newPin)) return setError("Naya PIN 4-8 digit ka number hona chahiye.");
-    if (newPin !== confirmPin) return setError("Dono naye PIN match nahi ho rahe.");
+    if (!/^\d{4,8}$/.test(newPin)) return setError("New PIN must be a 4-8 digit number.");
+    if (newPin !== confirmPin) return setError("The two new PINs do not match.");
     setBusy(true);
     try {
       const res = await fetch("/api/page-lock", {
@@ -194,7 +194,7 @@ function ChangePinModal({ page, onClose }: { page: string; onClose: () => void }
     <div className="fixed inset-0 z-[220] flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm" onClick={onClose}>
       <div className="bg-white rounded-2xl w-full max-w-xs shadow-2xl overflow-hidden" onClick={(e) => e.stopPropagation()}>
         <div className="p-4 bg-[#0a2540] text-white flex items-center justify-between">
-          <h3 className="text-xs font-black uppercase tracking-wider">PIN Badlo</h3>
+          <h3 className="text-xs font-black uppercase tracking-wider">Change PIN</h3>
           <button onClick={onClose} className="text-white/60 hover:text-white">
             <FiX size={16} />
           </button>
@@ -223,7 +223,7 @@ function ChangePinModal({ page, onClose }: { page: string; onClose: () => void }
             value={confirmPin}
             onChange={(e) => setConfirmPin(e.target.value.replace(/\D/g, "").slice(0, 8))}
             onKeyDown={(e) => e.key === "Enter" && submit()}
-            placeholder="Naya PIN dobara"
+            placeholder="Repeat new PIN"
             className={inputCls}
           />
           {error && <p className="text-[11px] font-bold text-rose-600 text-center">{error}</p>}
@@ -232,7 +232,7 @@ function ChangePinModal({ page, onClose }: { page: string; onClose: () => void }
             disabled={busy}
             className="bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white rounded-xl py-2.5 text-[11px] font-black uppercase tracking-wider mt-1"
           >
-            {busy ? "Saving..." : "PIN Update Karo"}
+            {busy ? "Saving..." : "Update PIN"}
           </button>
         </div>
       </div>

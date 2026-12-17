@@ -8,9 +8,9 @@ import { reverseOrderPayment } from "@/lib/cashbook/orderPayment";
 type Ctx = { params: Promise<{ id: string }> };
 
 async function load(id: string) {
-  if (!mongoose.isValidObjectId(id)) throw new CbError(404, "Entry nahi mili");
+  if (!mongoose.isValidObjectId(id)) throw new CbError(404, "Entry not found");
   const e: any = await CashbookEntry.findById(id);
-  if (!e || e.status === "DELETED") throw new CbError(404, "Entry nahi mili");
+  if (!e || e.status === "DELETED") throw new CbError(404, "Entry not found");
   return e;
 }
 
@@ -21,27 +21,27 @@ function canSee(actor: CbActor, e: any) {
 /** May the actor edit/delete this entry? (own while PENDING/REJECTED; approved only for editors) */
 function assertCanModify(actor: CbActor, e: any) {
   if (e.status === "APPROVED") {
-    if (!actor.has("cashbookEditApproved")) throw new CbError(403, "Approved entry sirf owner badal sakta hai");
+    if (!actor.has("cashbookEditApproved")) throw new CbError(403, "Only the owner can change an approved entry");
     return;
   }
   const own = e.enteredBy === actor.username && actor.has("cashbookEntry");
-  if (!own && !actor.has("cashbookEditApproved")) throw new CbError(403, "Aap sirf apni pending/rejected entry badal sakte ho");
+  if (!own && !actor.has("cashbookEditApproved")) throw new CbError(403, "You can only change your own pending/rejected entry");
 }
 
 export const GET = cbHandler(async (req: Request, { params }: Ctx) => {
   const actor = await getCbActor(req);
   requirePerm(actor, "cashbookView", "cashbookEntry");
   const e = await load((await params).id);
-  if (!canSee(actor, e)) throw new CbError(403, "Yeh entry aap nahi dekh sakte");
+  if (!canSee(actor, e)) throw new CbError(403, "You cannot view this entry");
   return NextResponse.json(serializeEntry(e.toObject()));
 });
 
 export const PUT = cbHandler(async (req: Request, { params }: Ctx) => {
   const actor = await getCbActor(req);
   const e = await load((await params).id);
-  if (e.type === "ORDER_PAYMENT_CASH") throw new CbError(400, "Cash payment /api/cashbook/order-payments/[id] se edit hoti hai");
+  if (e.type === "ORDER_PAYMENT_CASH") throw new CbError(400, "A cash payment is edited via /api/cashbook/order-payments/[id]");
   assertCanModify(actor, e);
-  if (e.type !== "NORMAL") throw new CbError(400, "Is type ki entry yahan se edit nahi hoti");
+  if (e.type !== "NORMAL") throw new CbError(400, "This type of entry cannot be edited here");
   const body = await req.json();
   const data = await parseEntryInput(body, actor);
   // An editor fixing someone else's advance expense must not move it to their own wallet.
@@ -86,10 +86,10 @@ export const DELETE = cbHandler(async (req: Request, { params }: Ctx) => {
       return NextResponse.json({ ok: true });
     }
     const own = e.enteredBy === actor.username && actor.has("cashbookOrderPayment");
-    if (!own && !actor.has("cashbookEditApproved")) throw new CbError(403, "Aap sirf apni pending/rejected entry delete kar sakte ho");
+    if (!own && !actor.has("cashbookEditApproved")) throw new CbError(403, "You can only delete your own pending/rejected entry");
   } else {
     assertCanModify(actor, e);
-    if (e.type !== "NORMAL") throw new CbError(400, "Is type ki entry yahan se delete nahi hoti");
+    if (e.type !== "NORMAL") throw new CbError(400, "This type of entry cannot be deleted here");
   }
   e.status = "DELETED";
   e.audit.push({ action: "DELETED", by: actor.username, at: new Date() });

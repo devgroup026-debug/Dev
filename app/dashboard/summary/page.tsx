@@ -577,7 +577,7 @@ export default function SummaryDashboardPage() {
                     <StatCard
                       href="/dashboard/orders/fetch-gem-orders"
                       icon={<FiPackage size={14} />}
-                      label="Fetched GeM (verify baaki)"
+                      label="Fetched GeM (to verify)"
                       value={`₹${formatMoney(data.gemQueue.fetched.value)}`}
                       sub={`${formatInt(data.gemQueue.fetched.count)} orders`}
                       color="bg-sky-600"
@@ -585,7 +585,7 @@ export default function SummaryDashboardPage() {
                     <StatCard
                       href="/dashboard/orders/fetch-gem-orders"
                       icon={<FiFileText size={14} />}
-                      label="GeM Intake (transfer baaki)"
+                      label="GeM Intake (to transfer)"
                       value={`₹${formatMoney(data.gemQueue.intake.value)}`}
                       sub={`${formatInt(data.gemQueue.intake.count)} orders`}
                       color="bg-violet-600"
@@ -601,7 +601,7 @@ export default function SummaryDashboardPage() {
                     className="lg:col-span-2"
                     icon={<FiTrendingUp className="text-blue-600" size={13} />}
                     title="Month-wise Sales"
-                    right={<span className="text-slate-400">cancel/return chhod kar · halka = chalu mahina</span>}
+                    right={<span className="text-slate-400">excluding cancel/return · light = current month</span>}
                   >
                     <div className="pt-4">
                       <MonthlySalesChart rows={data.monthlySales} />
@@ -647,13 +647,13 @@ export default function SummaryDashboardPage() {
                     icon={<FiCheckCircle className="text-blue-600" size={13} />}
                     title="Bank Reconciliation — Solve Baaki"
                     right={
-                      <span title={`${data.reconPending.reviewCount} confirm baaki · ${data.reconPending.unmatchedCount} unmatched`}>
+                      <span title={`${data.reconPending.reviewCount} to confirm · ${data.reconPending.unmatchedCount} unmatched`}>
                         {formatInt(data.reconPending.count)} · ₹{formatMoney(data.reconPending.value)}
                       </span>
                     }
                   >
                     {data.reconPending.byFirm.length === 0 ? (
-                      <Empty text="Sab solve ho gaya" />
+                      <Empty text="All solved" />
                     ) : (
                       <div className="flex flex-wrap gap-1.5">
                         {data.reconPending.byFirm.map((f) => (
@@ -663,7 +663,7 @@ export default function SummaryDashboardPage() {
                             count={f.count}
                             value={f.value}
                             tone="blue"
-                            title={`${f.reviewCount} confirm baaki · ${f.unmatchedCount} unmatched`}
+                            title={`${f.reviewCount} to confirm · ${f.unmatchedCount} unmatched`}
                           />
                         ))}
                       </div>

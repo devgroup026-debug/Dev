@@ -118,7 +118,7 @@ export default function DispatchScanPage() {
     const decoded = encoded ? decodeDispatchPayload(encoded) : null;
 
     if (!decoded) {
-      setError("Yeh Dev OMS ka dispatch label nahi hai - sahi QR dobara scan karo.");
+      setError("This is not a Dev OMS dispatch label - scan the correct QR again.");
       return;
     }
 
@@ -179,9 +179,9 @@ export default function DispatchScanPage() {
       scannerRef.current = null;
       setStage("idle");
       setError(
-        "Camera nahi khul payi: " +
+        "Camera could not open: " +
           (err?.message || "permission denied") +
-          ". Phone par site HTTPS se kholo aur camera permission allow karo."
+          ". On the phone open the site over HTTPS and allow camera permission."
       );
     }
   };
@@ -190,7 +190,7 @@ export default function DispatchScanPage() {
     if (!payload) return;
     const transporterName = selectedTransporter?.name || transporterSearch.trim();
     if (!transporterName) {
-      alert("Pehle transport select karo.");
+      alert("Select a transport first.");
       return;
     }
 
@@ -219,7 +219,7 @@ export default function DispatchScanPage() {
       setSavedRecord(data);
       setStage("saved");
     } catch (err: any) {
-      alert("Dispatch save nahi hua: " + (err.message || "unknown error"));
+      alert("Dispatch not saved: " + (err.message || "unknown error"));
     } finally {
       setSaving(false);
     }
@@ -252,7 +252,7 @@ export default function DispatchScanPage() {
             <FiCamera className="text-blue-600" /> Dispatch Scanner
           </h1>
           <p className="text-xs text-gray-500 mb-6">
-            Parcel par laga QR scan karo, transport select karo - dispatch record OMS me save ho jayega.
+            Scan the QR on the parcel, select the transport - the dispatch record is saved in OMS.
           </p>
 
           {error && (
@@ -291,9 +291,8 @@ export default function DispatchScanPage() {
                 <div className="flex items-start gap-2 bg-amber-50 border border-amber-200 text-amber-800 p-3 rounded-lg text-sm">
                   <FiAlertCircle className="mt-0.5 shrink-0" />
                   <span>
-                    Yeh parcel pehle hi scan ho chuka hai - <b>{alreadyScanned.transporterName}</b> se,{" "}
-                    {formatDate(alreadyScanned.scannedAt)}{" "}
-                    ko.
+                    This parcel was already scanned - by <b>{alreadyScanned.transporterName}</b> on{" "}
+                    {formatDate(alreadyScanned.scannedAt)}.
                   </span>
                 </div>
               )}
@@ -401,7 +400,7 @@ export default function DispatchScanPage() {
               <FiCheckCircle size={44} className="text-green-600 mx-auto" />
               <div>
                 <div className="font-bold text-lg text-gray-800">
-                  {savedRecord.alreadyScanned ? "Pehle se saved tha" : "Dispatch saved!"}
+                  {savedRecord.alreadyScanned ? "Already saved" : "Dispatch saved!"}
                 </div>
                 <div className="text-sm text-gray-500 mt-1">
                   {savedRecord.toInstituteName || savedRecord.toBuyerName} - {savedRecord.transporterName}

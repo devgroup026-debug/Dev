@@ -350,6 +350,7 @@ export default function PurchaseLogisticsPage() {
             <OrderPlaceTable
               data={orderRequests}
               vendors={vendors}
+              stockData={sortedStock}
               onRefresh={fetchTabData}
               onCancel={handleCancel}
             />

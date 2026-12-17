@@ -58,10 +58,10 @@ export default function LowStockReportPage() {
     try {
       const res = await fetch("/api/stock?withOrdered=1");
       const data = await res.json();
-      if (!res.ok || !Array.isArray(data)) throw new Error(data?.error || "Stock load nahi hua");
+      if (!res.ok || !Array.isArray(data)) throw new Error(data?.error || "Stock did not load");
       setStock(data.filter((s: StockRow) => !s.hidden));
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Stock load nahi hua");
+      setError(e instanceof Error ? e.message : "Stock did not load");
     } finally {
       setLoading(false);
     }
@@ -160,7 +160,7 @@ export default function LowStockReportPage() {
         type="button"
         onClick={() => toggleSort(k)}
         className={`inline-flex items-center gap-1 uppercase tracking-widest hover:text-blue-300 ${sortKey === k ? "text-blue-300" : ""}`}
-        title="Low se High / High se Low"
+        title="Low to High / High to Low"
       >
         {label}
         <span className="flex flex-col leading-none">
@@ -205,7 +205,7 @@ export default function LowStockReportPage() {
             </Link>
             <div>
               <h1 className="text-2xl font-black text-slate-900 tracking-tight uppercase">Low Stock Report</h1>
-              <p className="text-slate-500 text-[10px] font-black uppercase tracking-[0.2em]">Out of stock aur kam stock wale item</p>
+              <p className="text-slate-500 text-[10px] font-black uppercase tracking-[0.2em]">Out of stock and low stock items</p>
             </div>
           </div>
           <div className="flex items-center gap-3">
@@ -236,7 +236,7 @@ export default function LowStockReportPage() {
                 list="low-stock-items"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Type ya list me se chuno..."
+                placeholder="Type or pick from the list..."
                 className={`${input} pl-9 pr-8`}
               />
               {search && (
@@ -273,7 +273,7 @@ export default function LowStockReportPage() {
             </select>
           </div>
           <div className="md:col-span-1">
-            <label className="text-[9px] font-black uppercase tracking-widest text-slate-400 ml-1" title="Itne ya isse kam stock ko Low maana jayega">
+            <label className="text-[9px] font-black uppercase tracking-widest text-slate-400 ml-1" title="Stock at or below this is treated as Low">
               Low Limit
             </label>
             <input
@@ -286,7 +286,7 @@ export default function LowStockReportPage() {
           </div>
           <label className="md:col-span-2 flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-slate-500 pb-3 cursor-pointer">
             <input type="checkbox" checked={onlyRequired} onChange={(e) => setOnlyRequired(e.target.checked)} />
-            Sirf jinka order pending hai
+            Only items with pending orders
           </label>
         </div>
 
@@ -324,7 +324,7 @@ export default function LowStockReportPage() {
                   </tr>
                 ) : !visible.length ? (
                   <tr>
-                    <td colSpan={10} className="p-10 text-center text-xs font-black uppercase tracking-widest text-slate-400">Koi item nahi mila</td>
+                    <td colSpan={10} className="p-10 text-center text-xs font-black uppercase tracking-widest text-slate-400">No items found</td>
                   </tr>
                 ) : (
                   visible.map((r, i) => (
@@ -353,7 +353,7 @@ export default function LowStockReportPage() {
           </div>
           {!loading && !error && (
             <div className="px-4 py-3 border-t border-slate-100 text-[10px] font-black uppercase tracking-widest text-slate-400">
-              {visible.length} item dikh rahe hain
+              {visible.length} items shown
             </div>
           )}
         </div>

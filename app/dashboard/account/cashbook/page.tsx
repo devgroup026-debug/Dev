@@ -36,7 +36,7 @@ function BreakupLines({ b }: { b: Breakup }) {
       {b.banks.map((x) => (
         <div key={x.id} className="flex justify-between"><span>{x.name}</span><span>{fmtPaise(x.paise)}</span></div>
       ))}
-      <div className="flex justify-between"><span>Staff ke paas</span><span>{fmtPaise(b.staff)}</span></div>
+      <div className="flex justify-between"><span>With staff</span><span>{fmtPaise(b.staff)}</span></div>
     </div>
   );
 }
@@ -87,8 +87,8 @@ export default function CashbookDayPage() {
   };
   const remove = (e: Entry) => {
     const msg = e.type === "ORDER_PAYMENT_CASH" && e.status === "APPROVED"
-      ? "Yeh cash payment delete karne par cashbook, orders, ledger aur pending/received sab pehle jaisa ho jayega. Pakka?"
-      : "Yeh entry delete karni hai?";
+      ? "Deleting this cash payment reverts the cashbook, orders, ledger and pending/received to how they were. Are you sure?"
+      : "Delete this entry?";
     if (confirm(msg)) act(() => cbFetch(`/api/cashbook/entries/${e.id}`, { method: "DELETE" }));
   };
   const viewBill = (e: Entry) =>
@@ -146,12 +146,12 @@ export default function CashbookDayPage() {
               <div className={card}>
                 <p className="text-[10px] font-bold uppercase text-slate-400">Total In</p>
                 <p className="text-xl font-black text-green-600">{fmtPaise(c.totalIn)}</p>
-                <p className="mt-2 text-[11px] text-slate-400">Transfer (advance) shamil nahi</p>
+                <p className="mt-2 text-[11px] text-slate-400">Transfers (advance) not included</p>
               </div>
               <div className={card}>
                 <p className="text-[10px] font-bold uppercase text-slate-400">Total Out</p>
                 <p className="text-xl font-black text-red-600">{fmtPaise(c.totalOut)}</p>
-                <p className="mt-2 text-[11px] text-slate-400">Transfer (advance) shamil nahi</p>
+                <p className="mt-2 text-[11px] text-slate-400">Transfers (advance) not included</p>
               </div>
               <div className={card}>
                 <p className="text-[10px] font-bold uppercase text-slate-400">Closing balance</p>
@@ -163,8 +163,8 @@ export default function CashbookDayPage() {
 
           {data && data.pending.count > 0 && (
             <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-amber-50 border border-amber-200 text-sm text-amber-800">
-              <span><b>{data.pending.count}</b> entries approval pending ({fmtPaise(data.pending.totalPaise)}), jab tak approve nahi hoti balance mein nahi judti</span>
-              {data.pending.canApprove && <Link href="/dashboard/account/cashbook/approvals" className="font-bold underline">Approvals kholo →</Link>}
+              <span><b>{data.pending.count}</b> entries pending approval ({fmtPaise(data.pending.totalPaise)}), not added to the balance until approved</span>
+              {data.pending.canApprove && <Link href="/dashboard/account/cashbook/approvals" className="font-bold underline">Open Approvals →</Link>}
             </div>
           )}
 
@@ -185,7 +185,7 @@ export default function CashbookDayPage() {
                 </tr>
               </thead>
               <tbody>
-                {rows.length === 0 && <tr><td colSpan={8} className="p-8 text-center text-slate-400">{data ? "Is din koi entry nahi" : "Loading..."}</td></tr>}
+                {rows.length === 0 && <tr><td colSpan={8} className="p-8 text-center text-slate-400">{data ? "No entries on this day" : "Loading..."}</td></tr>}
                 {rows.map((e) => {
                   // Buttons are shown by permission only; the API enforces ownership/status rules.
                   const canModify = e.status === "APPROVED" ? can("cashbookEditApproved") : can("cashbookEntry") || can("cashbookEditApproved");
@@ -219,7 +219,7 @@ export default function CashbookDayPage() {
                         <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${e.status === "APPROVED" ? "bg-green-100 text-green-700" : e.status === "PENDING" ? "bg-amber-100 text-amber-700" : "bg-red-100 text-red-700"}`}>{e.status}</span>
                       </td>
                       <td className="p-3 whitespace-nowrap text-right">
-                        {e.hasAttachment && <button onClick={() => viewBill(e)} title="Bill dekho" className="p-1.5 text-slate-500"><FiPaperclip /></button>}
+                        {e.hasAttachment && <button onClick={() => viewBill(e)} title="View bill" className="p-1.5 text-slate-500"><FiPaperclip /></button>}
                         {(e.type === "ADVANCE_TOPUP" || e.type === "ADVANCE_RETURN") && can("cashbookAdvance") && (
                           <button onClick={() => remove(e)} className="p-1.5 text-red-600"><FiTrash2 /></button>
                         )}

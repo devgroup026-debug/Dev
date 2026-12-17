@@ -21,8 +21,8 @@ export const GET = cbHandler(async (req: Request) => {
   const type = sp.get("type") || "statement";
   const to = isDateStr(sp.get("to")) ? (sp.get("to") as string) : todayIST();
   const from = isDateStr(sp.get("from")) ? (sp.get("from") as string) : to.slice(0, 8) + "01";
-  if (from > to) throw new CbError(400, "From date To date se baad ki nahi ho sakti");
-  if (daysBetween(from, to) > MAX_DAYS) throw new CbError(400, `Ek baar mein max ${MAX_DAYS} din ki report le sakte ho`);
+  if (from > to) throw new CbError(400, "From date cannot be after To date");
+  if (daysBetween(from, to) > MAX_DAYS) throw new CbError(400, `A report can cover at most ${MAX_DAYS} days at a time`);
 
   const base: any = { status: "APPROVED", date: { $gte: from, $lte: to } };
 
@@ -106,7 +106,7 @@ export const GET = cbHandler(async (req: Request) => {
   const accountId = (sp.get("account") || "").trim();
   const accs: any[] = await CashAccount.find({}).lean();
   const accName = new Map(accs.map((a) => [String(a._id), a.name as string]));
-  if (accountId && !accName.has(accountId)) throw new CbError(404, "Account nahi mila");
+  if (accountId && !accName.has(accountId)) throw new CbError(404, "Account not found");
   const scoped = accs.filter((a) => !accountId || String(a._id) === accountId);
 
   const bal = await computeBalances(from);

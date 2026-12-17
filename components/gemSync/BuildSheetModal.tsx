@@ -43,11 +43,11 @@ export default function BuildSheetModal({ stockItems, onClose, onCreate }: Build
   const handleSubmit = () => {
     const sheetName = buildSheetName.trim();
     if (!sheetName) {
-      alert("Sheet/Buyer ka naam daalo.");
+      alert("Enter the Sheet/Buyer name.");
       return;
     }
     if (buildSelectedItems.length === 0) {
-      alert("Kam se kam ek item select karo Inventory se.");
+      alert("Select at least one item from Inventory.");
       return;
     }
     onCreate(sheetName, buildSelectedItems);

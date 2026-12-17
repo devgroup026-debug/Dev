@@ -79,8 +79,8 @@ export default function BulkItemForm({ onSuccess }: { onSuccess?: () => void }) 
         hsnSac: hsn,
         specification: spec,
         gstPercent: gst && !isNaN(Number(gst.replace("%", ""))) ? String(Number(gst.replace("%", ""))) : "0",
-        error: (cat && !matchName(categories, cat)) ? `Category "${cat}" list me nahi hai` :
-               (unit && !matchName(units, unit)) ? `Unit "${unit}" list me nahi hai` : undefined,
+        error: (cat && !matchName(categories, cat)) ? `Category "${cat}" is not in the list` :
+               (unit && !matchName(units, unit)) ? `Unit "${unit}" is not in the list` : undefined,
       };
     });
     setRows(rs => {
@@ -113,11 +113,11 @@ export default function BulkItemForm({ onSuccess }: { onSuccess?: () => void }) 
     const checked = rows.map(r => {
       if (r.savedSku || !r.itemName.trim()) return r;
       let error: string | undefined;
-      if (dupNames.has(norm(r.itemName))) error = "Ye naam is list me do baar hai";
-      else if (!r.category) error = "Category chuno";
-      else if (!r.unit) error = "Unit chuno";
-      else if (isNaN(Number(r.currentStock)) || Number(r.currentStock) < 0) error = "Opening stock galat hai";
-      else if (isNaN(Number(r.gstPercent)) || Number(r.gstPercent) < 0 || Number(r.gstPercent) > 28) error = "GST % 0-28 hona chahiye";
+      if (dupNames.has(norm(r.itemName))) error = "This name appears twice in the list";
+      else if (!r.category) error = "Choose a category";
+      else if (!r.unit) error = "Choose a unit";
+      else if (isNaN(Number(r.currentStock)) || Number(r.currentStock) < 0) error = "Invalid opening stock";
+      else if (isNaN(Number(r.gstPercent)) || Number(r.gstPercent) < 0 || Number(r.gstPercent) > 28) error = "GST % must be 0-28";
       if (error) bad = true;
       return { ...r, error };
     });
@@ -140,12 +140,12 @@ export default function BulkItemForm({ onSuccess }: { onSuccess?: () => void }) 
     try { nextNum = await fetchNext(); } catch {}
     if (nextNum === null) {
       setSaving(false);
-      setProgress("Next SKU nahi mila, dobara try karo");
+      setProgress("Could not get the next SKU, try again");
       return;
     }
     for (let i = 0; i < todo.length; i++) {
       const r = todo[i];
-      setProgress(`${i + 1} / ${todo.length} save ho raha hai...`);
+      setProgress(`Saving ${i + 1} / ${todo.length}...`);
       let result: { sku?: string; error?: string } = {};
       // Retry once with a fresh SKU if someone else took this one meanwhile.
       for (let attempt = 0; attempt < 2; attempt++) {
@@ -184,7 +184,7 @@ export default function BulkItemForm({ onSuccess }: { onSuccess?: () => void }) 
       setRows(rs => rs.map(x => (x.key === r.key ? { ...x, savedSku: result.sku, error: result.error } : x)));
     }
     setSaving(false);
-    setProgress(fail ? `${ok} item save hue, ${fail} me problem hai (laal row dekho)` : `${ok} item save ho gaye`);
+    setProgress(fail ? `${ok} item(s) saved, ${fail} had a problem (see the red rows)` : `${ok} item(s) saved`);
     if (!fail && ok && onSuccess) setTimeout(() => onSuccess(), 1200);
   };
 
@@ -195,13 +195,13 @@ export default function BulkItemForm({ onSuccess }: { onSuccess?: () => void }) 
       <div className="flex flex-wrap items-center gap-3 text-[11px] font-bold text-slate-500 bg-blue-50 border border-blue-100 rounded-xl p-3">
         <FiClipboard className="text-blue-500 shrink-0" />
         <span>
-          Excel se copy karke pehli <b>Item Name</b> cell me paste karo. Column order: Name, Category, Unit, Opening Stock, Location, HSN, GST%, Specification.
-          SKU save karte waqt apne aap lagega.
+          Copy from Excel and paste into the first <b>Item Name</b> cell. Column order: Name, Category, Unit, Opening Stock, Location, HSN, GST%, Specification.
+          SKU is added automatically on save.
         </span>
       </div>
 
       <div className="flex flex-wrap items-center gap-2 text-[10px] font-black uppercase tracking-widest text-slate-400">
-        Sab rows me lagao:
+        Apply to all rows:
         <select disabled={saving} defaultValue="" onChange={e => { applyToAll("category", e.target.value); e.target.value = ""; }} className="px-2 py-1.5 border border-slate-200 rounded-lg text-xs normal-case tracking-normal text-slate-700">
           <option value="">Category...</option>
           {categories.map(c => <option key={c} value={c}>{c}</option>)}
@@ -240,7 +240,7 @@ export default function BulkItemForm({ onSuccess }: { onSuccess?: () => void }) 
                       onPaste={e => onNamePaste(e, r.key)}
                       onChange={e => update(r.key, { itemName: e.target.value })} />
                     {r.error && <div className="mt-1 text-[10px] font-bold text-red-600 flex items-center gap-1"><FiAlertTriangle size={10} /> {r.error}</div>}
-                    {!r.error && !r.savedSku && dupNames.has(norm(r.itemName)) && <div className="mt-1 text-[10px] font-bold text-amber-600">Ye naam list me do baar hai</div>}
+                    {!r.error && !r.savedSku && dupNames.has(norm(r.itemName)) && <div className="mt-1 text-[10px] font-bold text-amber-600">This name appears twice in the list</div>}
                   </td>
                   <td className="p-2">
                     <select className={cell} disabled={locked} value={r.category} onChange={e => update(r.key, { category: e.target.value })}>
@@ -264,7 +264,7 @@ export default function BulkItemForm({ onSuccess }: { onSuccess?: () => void }) 
                   </td>
                   <td className="p-2 pt-3">
                     {!r.savedSku && (
-                      <button type="button" disabled={saving} title="Row hatao"
+                      <button type="button" disabled={saving} title="Remove row"
                         onClick={() => setRows(rs => (rs.length > 1 ? rs.filter(x => x.key !== r.key) : [blankRow()]))}
                         className="p-1.5 text-slate-400 hover:text-red-600 disabled:opacity-40">
                         <FiTrash2 size={14} />
@@ -288,7 +288,7 @@ export default function BulkItemForm({ onSuccess }: { onSuccess?: () => void }) 
         {savedCount > 0 && !saving && (
           <button type="button" onClick={() => setRows(rs => { const left = rs.filter(r => !r.savedSku); return left.length ? left : [blankRow()]; })}
             className="px-3 py-2 text-[10px] font-black uppercase tracking-widest text-slate-500 border border-slate-200 rounded-xl hover:bg-slate-50">
-            Saved rows hatao
+            Remove saved rows
           </button>
         )}
         {progress && <span className="text-[11px] font-bold text-slate-600">{progress}</span>}

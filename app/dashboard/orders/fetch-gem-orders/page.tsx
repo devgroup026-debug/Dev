@@ -598,12 +598,12 @@ export default function FetchGeMOrdersPage() {
     // order.itemName) is never allowed to fall through into a saved order
     // unconfirmed.
     if (!customInstituteName.trim()) {
-      alert("Buyer / Institute list se select karo — GeM se aaya raw text seedha order me save nahi ho sakta.");
+      alert("Select the Buyer / Institute from the list - the raw text from GeM cannot be saved directly in the order.");
       return;
     }
     const missingIndex = verifyItems.findIndex((row) => !row.selectedStockItem);
     if (missingIndex !== -1) {
-      alert(`Item #${missingIndex + 1} ke suggestions me se ek real stock item select karo — GeM se aaya raw item name seedha order me save nahi ho sakta.`);
+      alert(`Item #${missingIndex + 1} - select a real stock item from the suggestions - the raw item name from GeM cannot be saved directly in the order.`);
       return;
     }
 
@@ -685,8 +685,8 @@ export default function FetchGeMOrdersPage() {
   const handleBulkTransfer = async () => {
     if (selectedIntakeIds.length === 0) return;
     const confirmMsg = intakeFirmCode
-      ? `${selectedIntakeIds.length} order(s) ko "${intakeFirmCode}" firm ke saath Fetched GeM Orders me transfer karein? (In sabki apni fetch-time-select-ki-hui firm override ho jayegi)`
-      : `${selectedIntakeIds.length} order(s) ko unki apni-apni (fetch ke time select ki hui) firm ke saath Fetched GeM Orders me transfer karein?`;
+      ? `${selectedIntakeIds.length} order(s) to Fetched GeM Orders under the "${intakeFirmCode}" firm? (This overrides the firm each one had at fetch time)`
+      : `${selectedIntakeIds.length} order(s) to Fetched GeM Orders, each under its own firm (chosen at fetch time)?`;
     if (!confirm(confirmMsg)) return;
 
     setTransferring(true);
@@ -723,7 +723,7 @@ export default function FetchGeMOrdersPage() {
 
   const handleBulkDisableIntake = async () => {
     if (selectedIntakeIds.length === 0) return;
-    if (!confirm(`${selectedIntakeIds.length} order(s) ko permanently disable karein? Ye list se hat jayenge aur dobara fetch nahi honge.`)) return;
+    if (!confirm(`${selectedIntakeIds.length} order(s) permanently? They will be removed from the list and not fetched again.`)) return;
 
     setDisablingIntake(true);
     try {
@@ -772,8 +772,8 @@ export default function FetchGeMOrdersPage() {
   const handleBulkTransferDisabled = async () => {
     if (selectedDisabledIds.length === 0) return;
     const confirmMsg = disabledFirmCode
-      ? `${selectedDisabledIds.length} order(s) ko "${disabledFirmCode}" firm ke saath Fetched GeM Orders me transfer karein? (In sabki apni fetch-time-select-ki-hui firm override ho jayegi)`
-      : `${selectedDisabledIds.length} order(s) ko unki apni-apni (fetch ke time select ki hui) firm ke saath Fetched GeM Orders me transfer karein?`;
+      ? `${selectedDisabledIds.length} order(s) to Fetched GeM Orders under the "${disabledFirmCode}" firm? (This overrides the firm each one had at fetch time)`
+      : `${selectedDisabledIds.length} order(s) to Fetched GeM Orders, each under its own firm (chosen at fetch time)?`;
     if (!confirm(confirmMsg)) return;
 
     setTransferringDisabled(true);
@@ -860,7 +860,7 @@ export default function FetchGeMOrdersPage() {
               </button>
               <button
                 onClick={openFetchHistory}
-                title="Har firm ke GeM orders last kab fetch hue the"
+                title="When each firm's GeM orders were last fetched"
                 className="flex items-center gap-2 px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl font-bold text-xs uppercase tracking-wider transition-colors"
               >
                 <FiClock size={14} /> History
@@ -1049,7 +1049,7 @@ export default function FetchGeMOrdersPage() {
               <select
                 value={intakeFirmCode}
                 onChange={(e) => setIntakeFirmCode(e.target.value)}
-                title="Default: har order apni fetch-time-select-ki-hui firm ke saath hi transfer hoga. Yahan se sirf tab kuch chuno jab jaan-bujhke sabko ek hi firm me force karna ho."
+                title="Default: every order transfers with the firm chosen at fetch time. Pick something here only when you deliberately want to force all of them into one firm."
                 className="p-2 bg-white border border-slate-200 rounded-lg text-xs font-bold text-slate-800 focus:outline-none focus:border-blue-500"
               >
                 <option value="">Keep Original Firm (per order)</option>
@@ -1188,7 +1188,7 @@ export default function FetchGeMOrdersPage() {
               <select
                 value={disabledFirmCode}
                 onChange={(e) => setDisabledFirmCode(e.target.value)}
-                title="Default: har order apni fetch-time-select-ki-hui firm ke saath hi transfer hoga. Yahan se sirf tab kuch chuno jab jaan-bujhke sabko ek hi firm me force karna ho."
+                title="Default: every order transfers with the firm chosen at fetch time. Pick something here only when you deliberately want to force all of them into one firm."
                 className="p-2 bg-white border border-slate-200 rounded-lg text-xs font-bold text-slate-800 focus:outline-none focus:border-blue-500"
               >
                 <option value="">Keep Original Firm (per order)</option>
@@ -1333,7 +1333,7 @@ export default function FetchGeMOrdersPage() {
                   <button
                     type="button"
                     onClick={() => setIsAddSellerModalOpen(true)}
-                    title="Naya institute Seller Directory me add karo"
+                    title="Add a new institute to the Seller Directory"
                     className="flex items-center gap-1 text-[10px] font-black text-blue-600 hover:text-blue-800 uppercase tracking-wider"
                   >
                     <FiPlus size={12} /> Add Seller
@@ -1351,7 +1351,7 @@ export default function FetchGeMOrdersPage() {
                 </select>
                 {!customInstituteName && (
                   <p className="text-[10px] text-red-600 font-semibold mt-1">
-                    GeM se aaya raw text: "{selectedOrder?.instituteName}" - upar se sahi institute chuno (required).
+                    Raw text from GeM: "{selectedOrder?.instituteName}" - choose the correct institute above (required).
                   </p>
                 )}
               </div>
@@ -1411,7 +1411,7 @@ export default function FetchGeMOrdersPage() {
                         />
                         {!row.selectedStockItem && (
                           <p className="text-[10px] text-red-600 font-semibold mt-1">
-                            Suggestions me se ek real stock item select karo (required) — GeM ka raw naam seedha save nahi hoga.
+                            Select a real stock item from the suggestions (required) - the raw GeM name will not be saved directly.
                           </p>
                         )}
                         {row.showSuggestions && itemSuggestions.length > 0 && (
@@ -1628,7 +1628,7 @@ export default function FetchGeMOrdersPage() {
                           )}
                           {!row.selectedStockItem && (
                             <span className="text-red-600 font-semibold text-[10px]">
-                              Suggestions me se ek real stock item select karo (required).
+                              Select a real stock item from the suggestions (required).
                             </span>
                           )}
                         </div>

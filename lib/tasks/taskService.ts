@@ -14,7 +14,7 @@ import {
 // All lifecycle rules, permission checks and activity logging live here so the
 // route files stay thin (spec section 3 / 5).
 
-const CONFLICT_MSG = "Task kisi aur ne update kiya hai, refresh karo";
+const CONFLICT_MSG = "Someone else updated this task - please refresh";
 const LINK_KEYS = ["sellerOrderId", "gemOrderNo", "bidId", "bidNo", "billId", "billNo", "buyerName", "buyerPhone"] as const;
 
 /* ------------------------------------------------------------------ helpers */
@@ -23,7 +23,7 @@ const str = (v: any, max: number) => (typeof v === "string" ? v.trim().slice(0, 
 
 function parseDate(v: any, label: string): Date {
   const d = v ? new Date(v) : null;
-  if (!d || isNaN(d.getTime())) throw new TaskError(400, `${label} sahi date nahi hai`);
+  if (!d || isNaN(d.getTime())) throw new TaskError(400, `${label} is not a valid date`);
   return d;
 }
 
@@ -50,7 +50,7 @@ async function existingUsernames(names: string[]): Promise<Set<string>> {
 
 async function assertUserExists(username: string) {
   if (!(await existingUsernames([username])).has(username)) {
-    throw new TaskError(400, `User "${username}" nahi mila`);
+    throw new TaskError(400, `User "${username}" not found`);
   }
 }
 
@@ -59,10 +59,10 @@ async function logActivity(taskId: any, by: string | null, type: string, text = 
 }
 
 async function loadTask(actor: TaskActor, id: string) {
-  if (!mongoose.isValidObjectId(id)) throw new TaskError(404, "Task nahi mila");
+  if (!mongoose.isValidObjectId(id)) throw new TaskError(404, "Task not found");
   const task: any = await Task.findOne({ _id: id, isDeleted: { $ne: true } }).lean();
-  if (!task) throw new TaskError(404, "Task nahi mila");
-  if (!canViewTask(actor, task)) throw new TaskError(403, "Is task ko dekhne ki permission nahi hai");
+  if (!task) throw new TaskError(404, "Task not found");
+  if (!canViewTask(actor, task)) throw new TaskError(403, "You do not have permission to view this task");
   return task;
 }
 
@@ -81,7 +81,7 @@ async function applyUpdate(task: any, set: Record<string, any>, unset: string[] 
 
 function requireReason(body: any, what: string): string {
   const reason = str(body?.reason, 1000);
-  if (!reason) throw new TaskError(400, `${what} ke liye reason likhna zaroori hai`);
+  if (!reason) throw new TaskError(400, `A reason is required for ${what}`);
   return reason;
 }
 
@@ -89,15 +89,15 @@ function requireReason(body: any, what: string): string {
 
 export async function createTask(actor: TaskActor, body: any) {
   const title = str(body.title, 200);
-  if (!title) throw new TaskError(400, "Title zaroori hai");
-  if (typeof body.title === "string" && body.title.trim().length > 200) throw new TaskError(400, "Title 200 characters se zyada nahi ho sakta");
+  if (!title) throw new TaskError(400, "Title is required");
+  if (typeof body.title === "string" && body.title.trim().length > 200) throw new TaskError(400, "Title cannot be longer than 200 characters");
 
   const description = str(body.description, 5000);
   const assignee = str(body.assignee, 100) || actor.username;
   if (!canAssignTo(actor, assignee)) {
     throw new TaskError(
       403,
-      actor.role === "staff" ? "Staff sirf apne naam par task bana sakte hain" : "Aap sirf apni team ko task assign kar sakte ho"
+      actor.role === "staff" ? "Staff can only create tasks for themselves" : "You can only assign tasks to your own team"
     );
   }
   await assertUserExists(assignee);
@@ -105,14 +105,14 @@ export async function createTask(actor: TaskActor, body: any) {
   const dueAt = parseDate(body.dueAt, "Due date");
   let warning: string | undefined;
   if (dueAt.getTime() < Date.now() - 60 * 1000) {
-    if (actor.role !== "admin") throw new TaskError(400, "Due date past mein nahi ho sakti");
-    warning = "Due date past mein hai - task turant overdue dikhega";
+    if (actor.role !== "admin") throw new TaskError(400, "Due date cannot be in the past");
+    warning = "Due date is in the past - the task will show as overdue right away";
   }
 
   const priority = body.priority ?? "NORMAL";
-  if (!TASK_PRIORITIES.includes(priority)) throw new TaskError(400, "Priority sahi nahi hai");
+  if (!TASK_PRIORITIES.includes(priority)) throw new TaskError(400, "Invalid priority");
   const category = body.category ?? "GENERAL";
-  if (!TASK_CATEGORIES.includes(category)) throw new TaskError(400, "Category sahi nahi hai");
+  if (!TASK_CATEGORIES.includes(category)) throw new TaskError(400, "Invalid category");
 
   const watcherNames: string[] = Array.isArray(body.watchers) ? body.watchers.map((w: any) => str(w, 100)) : [];
   const knownWatchers = await existingUsernames(watcherNames);
@@ -143,7 +143,7 @@ export async function createTask(actor: TaskActor, body: any) {
 
   await logActivity(
     task._id, actor.username, "CREATED",
-    assignee === actor.username ? "Task banaya" : `Task banaya, ${assignee} ko assign kiya`,
+    assignee === actor.username ? "Task created" : `Task created, assigned to ${assignee}`,
     null, { assignee, dueAt, priority }
   );
   return { task: task.toObject(), ...(warning ? { warning } : {}) };
@@ -158,10 +158,10 @@ function viewFilter(actor: TaskActor, view: string): Record<string, any> {
     case "watching":
       return { watchers: actor.username };
     case "team":
-      if (actor.role === "staff") throw new TaskError(403, "Team view sirf manager/admin ke liye hai");
+      if (actor.role === "staff") throw new TaskError(403, "Team view is only for managers/admins");
       return {};
     case "all":
-      if (actor.role === "staff") throw new TaskError(403, "All view sirf manager/admin ke liye hai");
+      if (actor.role === "staff") throw new TaskError(403, "All view is only for managers/admins");
       return {};
     default: // "my" - tasks I own; tasks I only watch live under "watching"
       return { assignee: actor.username };
@@ -198,7 +198,7 @@ export async function listTasks(actor: TaskActor, sp: URLSearchParams) {
 
   const status = sp.get("status");
   if (status) {
-    if (!TASK_STATUSES.includes(status as TaskStatus)) throw new TaskError(400, "Status sahi nahi hai");
+    if (!TASK_STATUSES.includes(status as TaskStatus)) throw new TaskError(400, "Invalid status");
     parts.push({ status });
   }
   for (const key of ["priority", "firm", "category", "assignee"] as const) {
@@ -209,7 +209,7 @@ export async function listTasks(actor: TaskActor, sp: URLSearchParams) {
   const stat = sp.get("stat") as TaskStatKey | null;
   if (stat) {
     const f = statFilter(stat, now);
-    if (!f) throw new TaskError(400, "Stat sahi nahi hai");
+    if (!f) throw new TaskError(400, "Invalid stat");
     parts.push(f);
   }
   const q = (sp.get("q") || "").trim().slice(0, 100);
@@ -288,15 +288,15 @@ export async function patchTask(actor: TaskActor, id: string, body: any) {
     throw new TaskError(409, CONFLICT_MSG);
   }
   if (task.status === "CLOSED" || task.status === "CANCELLED") {
-    throw new TaskError(400, "Closed/Cancelled task edit nahi ho sakta (pehle Reopen karo)");
+    throw new TaskError(400, "A Closed/Cancelled task cannot be edited (Reopen it first)");
   }
 
   const mgr = isManagerOrAdmin(actor);
   const FIELDS = ["title", "description", "priority", "dueAt", "firm", "category", "links", "watchers", "checklist"];
   const touched = FIELDS.filter((f) => body[f] !== undefined);
   if (!mgr) {
-    if (task.assignee !== actor.username) throw new TaskError(403, "Sirf apne task ka checklist update kar sakte ho");
-    if (touched.some((f) => f !== "checklist")) throw new TaskError(403, "Staff sirf checklist tick kar sakta hai");
+    if (task.assignee !== actor.username) throw new TaskError(403, "You can only update the checklist of your own task");
+    if (touched.some((f) => f !== "checklist")) throw new TaskError(403, "Staff can only tick the checklist");
   }
 
   const set: Record<string, any> = {};
@@ -305,7 +305,7 @@ export async function patchTask(actor: TaskActor, id: string, body: any) {
 
   if (body.title !== undefined) {
     const title = str(body.title, 200);
-    if (!title) throw new TaskError(400, "Title khali nahi ho sakta");
+    if (!title) throw new TaskError(400, "Title cannot be empty");
     if (title !== task.title) { set.title = title; editedFields.push("title"); }
   }
   if (body.description !== undefined) {
@@ -317,7 +317,7 @@ export async function patchTask(actor: TaskActor, id: string, body: any) {
     if (f !== task.firm) { set.firm = f; editedFields.push("firm"); }
   }
   if (body.category !== undefined) {
-    if (!TASK_CATEGORIES.includes(body.category)) throw new TaskError(400, "Category sahi nahi hai");
+    if (!TASK_CATEGORIES.includes(body.category)) throw new TaskError(400, "Invalid category");
     if (body.category !== task.category) { set.category = body.category; editedFields.push("category"); }
   }
   if (body.links !== undefined) {
@@ -331,7 +331,7 @@ export async function patchTask(actor: TaskActor, id: string, body: any) {
     if (watchers.join("|") !== (task.watchers || []).join("|")) { set.watchers = watchers; editedFields.push("watchers"); }
   }
   if (body.priority !== undefined) {
-    if (!TASK_PRIORITIES.includes(body.priority)) throw new TaskError(400, "Priority sahi nahi hai");
+    if (!TASK_PRIORITIES.includes(body.priority)) throw new TaskError(400, "Invalid priority");
     if (body.priority !== task.priority) {
       set.priority = body.priority;
       acts.push({ type: "PRIORITY_CHANGED", text: `Priority ${task.priority} → ${body.priority}`, from: task.priority, to: body.priority });
@@ -341,14 +341,14 @@ export async function patchTask(actor: TaskActor, id: string, body: any) {
     const dueAt = parseDate(body.dueAt, "Due date");
     if (dueAt.getTime() !== new Date(task.dueAt).getTime()) {
       if (dueAt.getTime() < Date.now() - 60 * 1000 && actor.role !== "admin") {
-        throw new TaskError(400, "Due date past mein nahi ho sakti");
+        throw new TaskError(400, "Due date cannot be in the past");
       }
       set.dueAt = dueAt;
       acts.push({ type: "DUE_CHANGED", text: "Due date badli", from: task.dueAt, to: dueAt });
     }
   }
   if (body.checklist !== undefined) {
-    if (!Array.isArray(body.checklist)) throw new TaskError(400, "Checklist sahi format mein nahi hai");
+    if (!Array.isArray(body.checklist)) throw new TaskError(400, "Checklist is not in the right format");
     const existing: any[] = task.checklist || [];
     const byId = new Map(existing.map((c) => [String(c._id), c]));
     const now = new Date();
@@ -357,7 +357,7 @@ export async function patchTask(actor: TaskActor, id: string, body: any) {
     if (mgr) {
       next = body.checklist.slice(0, 50).map((c: any) => {
         const text = str(c?.text, 300);
-        if (!text) throw new TaskError(400, "Checklist item khali nahi ho sakta");
+        if (!text) throw new TaskError(400, "Checklist item cannot be empty");
         const old = c?._id ? byId.get(String(c._id)) : null;
         const done = !!c?.done;
         if (old) {
@@ -397,18 +397,18 @@ export async function patchTask(actor: TaskActor, id: string, body: any) {
 export async function changeStatus(actor: TaskActor, id: string, body: any) {
   const task = await loadTask(actor, id);
   const to = body.status as TaskStatus;
-  if (!TASK_STATUSES.includes(to)) throw new TaskError(400, "Status sahi nahi hai");
+  if (!TASK_STATUSES.includes(to)) throw new TaskError(400, "Invalid status");
   const from = task.status as TaskStatus;
 
-  if (from === to) throw new TaskError(400, "Task pehle se isi status mein hai");
-  if (from === "DONE") throw new TaskError(400, "Done task ko Verify ya Reject karo");
-  if (from === "CLOSED") throw new TaskError(400, "Closed task ko Reopen karo");
-  if (to === "CLOSED") throw new TaskError(400, "Close karne ke liye Verify use karo");
-  if (!ALLOWED_TRANSITIONS[from].includes(to)) throw new TaskError(400, `${from} se ${to} allowed nahi hai`);
+  if (from === to) throw new TaskError(400, "Task is already in this status");
+  if (from === "DONE") throw new TaskError(400, "Verify or Reject a Done task");
+  if (from === "CLOSED") throw new TaskError(400, "Reopen a Closed task");
+  if (to === "CLOSED") throw new TaskError(400, "Use Verify to close a task");
+  if (!ALLOWED_TRANSITIONS[from].includes(to)) throw new TaskError(400, `${from} to ${to} is not allowed`);
 
   const mgr = isManagerOrAdmin(actor);
-  if (!mgr && task.assignee !== actor.username) throw new TaskError(403, "Staff sirf apne task ka status badal sakta hai");
-  if (to === "CANCELLED" && !mgr) throw new TaskError(403, "Task cancel sirf manager/admin kar sakte hain");
+  if (!mgr && task.assignee !== actor.username) throw new TaskError(403, "Staff can only change the status of their own task");
+  if (to === "CANCELLED" && !mgr) throw new TaskError(403, "Only a manager/admin can cancel a task");
 
   const now = new Date();
   const set: Record<string, any> = { status: to };
@@ -421,24 +421,24 @@ export async function changeStatus(actor: TaskActor, id: string, body: any) {
     acts.push({ type: "CANCELLED", text: `Cancelled: ${reason}`, from, to });
     set.waitingOn = null;
   } else if (to === "WAITING") {
-    if (!WAITING_ON.includes(body.waitingOn)) throw new TaskError(400, "Waiting ke liye 'kiska wait' (waitingOn) chuno");
-    if (!body.nextFollowUpAt) throw new TaskError(400, "Waiting ke liye next follow-up date zaroori hai");
+    if (!WAITING_ON.includes(body.waitingOn)) throw new TaskError(400, "For Waiting, choose who you are waiting on (waitingOn)");
+    if (!body.nextFollowUpAt) throw new TaskError(400, "A next follow-up date is required for Waiting");
     set.waitingOn = body.waitingOn;
     set.nextFollowUpAt = parseDate(body.nextFollowUpAt, "Next follow-up");
     acts.push({ type: "STATUS_CHANGED", text: `Waiting on ${body.waitingOn}`, from, to });
   } else if (to === "IN_PROGRESS") {
     set.waitingOn = null;
     if (!task.startedAt) set.startedAt = now;
-    acts.push({ type: "STATUS_CHANGED", text: from === "WAITING" ? "Kaam dobara shuru" : "Kaam shuru", from, to });
+    acts.push({ type: "STATUS_CHANGED", text: from === "WAITING" ? "Work restarted" : "Work started", from, to });
   } else if (to === "DONE") {
     set.waitingOn = null;
     set.completedAt = now;
-    acts.push({ type: "STATUS_CHANGED", text: "Done mark kiya", from, to });
+    acts.push({ type: "STATUS_CHANGED", text: "Marked done", from, to });
     if (!task.requiresVerification) {
       set.status = "CLOSED";
       set.closedAt = now;
       set.closedBy = actor.username;
-      acts.push({ type: "VERIFIED", text: "Auto-closed (verification zaroori nahi)", from: "DONE", to: "CLOSED" });
+      acts.push({ type: "VERIFIED", text: "Auto-closed (verification not required)", from: "DONE", to: "CLOSED" });
     }
   }
 
@@ -450,14 +450,14 @@ export async function changeStatus(actor: TaskActor, id: string, body: any) {
 /* ------------------------------------------------------------------- assign */
 
 export async function assignTask(actor: TaskActor, id: string, body: any) {
-  if (!isManagerOrAdmin(actor)) throw new TaskError(403, "Reassign sirf manager/admin kar sakte hain");
+  if (!isManagerOrAdmin(actor)) throw new TaskError(403, "Only a manager/admin can reassign");
   const task = await loadTask(actor, id);
-  if (task.status === "CLOSED" || task.status === "CANCELLED") throw new TaskError(400, "Closed/Cancelled task reassign nahi hota");
+  if (task.status === "CLOSED" || task.status === "CANCELLED") throw new TaskError(400, "A Closed/Cancelled task cannot be reassigned");
 
   const assignee = str(body.assignee, 100);
-  if (!assignee) throw new TaskError(400, "Assignee chuno");
-  if (assignee === task.assignee) throw new TaskError(400, "Task pehle se isi ke paas hai");
-  if (!canAssignTo(actor, assignee)) throw new TaskError(403, "Aap sirf apni team ko task assign kar sakte ho");
+  if (!assignee) throw new TaskError(400, "Choose an assignee");
+  if (assignee === task.assignee) throw new TaskError(400, "Task is already assigned to this person");
+  if (!canAssignTo(actor, assignee)) throw new TaskError(403, "You can only assign tasks to your own team");
   await assertUserExists(assignee);
 
   // Old assignee stays in the loop as a watcher; new one is removed from watchers.
@@ -471,19 +471,19 @@ export async function assignTask(actor: TaskActor, id: string, body: any) {
 /* ----------------------------------------------------- verify/reject/reopen */
 
 export async function verifyTask(actor: TaskActor, id: string) {
-  if (!isManagerOrAdmin(actor)) throw new TaskError(403, "Verify sirf manager/admin kar sakte hain");
+  if (!isManagerOrAdmin(actor)) throw new TaskError(403, "Only a manager/admin can verify");
   const task = await loadTask(actor, id);
-  if (task.status !== "DONE") throw new TaskError(400, "Sirf Done task verify ho sakta hai");
+  if (task.status !== "DONE") throw new TaskError(400, "Only a Done task can be verified");
   const now = new Date();
   const updated = await applyUpdate(task, { status: "CLOSED", closedAt: now, closedBy: actor.username });
-  await logActivity(task._id, actor.username, "VERIFIED", "Verify karke close kiya", "DONE", "CLOSED");
+  await logActivity(task._id, actor.username, "VERIFIED", "Verified and closed", "DONE", "CLOSED");
   return { task: updated };
 }
 
 export async function rejectTask(actor: TaskActor, id: string, body: any) {
-  if (!isManagerOrAdmin(actor)) throw new TaskError(403, "Reject sirf manager/admin kar sakte hain");
+  if (!isManagerOrAdmin(actor)) throw new TaskError(403, "Only a manager/admin can reject");
   const task = await loadTask(actor, id);
-  if (task.status !== "DONE") throw new TaskError(400, "Sirf Done task reject ho sakta hai");
+  if (task.status !== "DONE") throw new TaskError(400, "Only a Done task can be rejected");
   const reason = requireReason(body, "Reject");
   const updated = await applyUpdate(task, { status: "IN_PROGRESS" }, ["completedAt"]);
   await logActivity(task._id, actor.username, "REJECTED", `Rejected: ${reason}`, "DONE", "IN_PROGRESS");
@@ -491,9 +491,9 @@ export async function rejectTask(actor: TaskActor, id: string, body: any) {
 }
 
 export async function reopenTask(actor: TaskActor, id: string, body: any) {
-  if (!isManagerOrAdmin(actor)) throw new TaskError(403, "Reopen sirf manager/admin kar sakte hain");
+  if (!isManagerOrAdmin(actor)) throw new TaskError(403, "Only a manager/admin can reopen");
   const task = await loadTask(actor, id);
-  if (task.status !== "CLOSED") throw new TaskError(400, "Sirf Closed task reopen ho sakta hai");
+  if (task.status !== "CLOSED") throw new TaskError(400, "Only a Closed task can be reopened");
   const reason = requireReason(body, "Reopen");
   const updated = await applyUpdate(task, { status: "OPEN" }, ["completedAt", "closedAt", "closedBy"]);
   await logActivity(task._id, actor.username, "REOPENED", `Reopened: ${reason}`, "CLOSED", "OPEN");
@@ -505,7 +505,7 @@ export async function reopenTask(actor: TaskActor, id: string, body: any) {
 export async function addComment(actor: TaskActor, id: string, body: any) {
   const task = await loadTask(actor, id);
   const text = str(body.text, 2000);
-  if (!text) throw new TaskError(400, "Comment khali nahi ho sakta");
+  if (!text) throw new TaskError(400, "Comment cannot be empty");
 
   const handles = [...text.matchAll(/@([A-Za-z0-9_.-]+)/g)].map((m) => m[1]);
   const mentions = handles.length ? [...(await existingUsernames(handles))] : [];
@@ -517,10 +517,10 @@ export async function addComment(actor: TaskActor, id: string, body: any) {
 /* ------------------------------------------------------------------- delete */
 
 export async function softDeleteTask(actor: TaskActor, id: string) {
-  if (actor.role !== "admin") throw new TaskError(403, "Task delete sirf admin kar sakta hai");
+  if (actor.role !== "admin") throw new TaskError(403, "Only an admin can delete a task");
   const task = await loadTask(actor, id);
   await applyUpdate(task, { isDeleted: true });
-  await logActivity(task._id, actor.username, "DELETED", "Task delete kiya");
+  await logActivity(task._id, actor.username, "DELETED", "Task deleted");
   return { success: true };
 }
 

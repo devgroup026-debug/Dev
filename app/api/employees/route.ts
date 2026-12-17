@@ -107,7 +107,7 @@ export async function POST(req: Request) {
   } catch (error: any) {
     console.error("POST employees error:", error);
     if (error?.code === 11000) {
-      return NextResponse.json({ error: "Is username ka employee pehle se hai." }, { status: 400 });
+      return NextResponse.json({ error: "An employee with this username already exists." }, { status: 400 });
     }
     return NextResponse.json({ error: error.message || "Failed to save employee" }, { status: 500 });
   }

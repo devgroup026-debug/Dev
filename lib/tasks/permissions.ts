@@ -39,7 +39,7 @@ export function usersCollection() {
 export async function getActor(req: Request, _bodyUsername?: string | null): Promise<TaskActor> {
   await dbConnect();
   const user = await getSessionUser(req);
-  if (!user) throw new TaskError(401, "Login karo pehle (user pehchaan nahi hui)");
+  if (!user) throw new TaskError(401, "Please log in first (user not recognised)");
   const { username } = user;
   const role: TaskRole = user.isBoss ? "admin" : getTaskRole(user);
 

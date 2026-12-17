@@ -18,9 +18,9 @@ export const POST = cbHandler(async (req: Request) => {
   requirePerm(actor, "cashbookMasters");
   const b = await req.json();
   const name = String(b.name || "").trim();
-  if (!name) throw new CbError(400, "Category ka naam likho");
+  if (!name) throw new CbError(400, "Enter the category name");
   if (await CashCategory.findOne({ name: new RegExp(`^${name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "i") }))
-    throw new CbError(400, "Yeh category pehle se hai");
+    throw new CbError(400, "This category already exists");
   const created = await CashCategory.create({ name, direction: DIRS.includes(b.direction) ? b.direction : "BOTH" });
   return NextResponse.json(ser(created), { status: 201 });
 });
@@ -30,12 +30,12 @@ export const PUT = cbHandler(async (req: Request) => {
   requirePerm(actor, "cashbookMasters");
   const b = await req.json();
   const cat: any = await CashCategory.findById(b.id);
-  if (!cat) throw new CbError(404, "Category nahi mili");
+  if (!cat) throw new CbError(404, "Category not found");
   if (cat.system && (b.name !== undefined || b.active === false))
-    throw new CbError(400, "System category ko rename ya band nahi kar sakte");
+    throw new CbError(400, "A system category cannot be renamed or disabled");
   if (b.name !== undefined) {
     const name = String(b.name).trim();
-    if (!name) throw new CbError(400, "Category ka naam likho");
+    if (!name) throw new CbError(400, "Enter the category name");
     cat.name = name;
   }
   if (b.direction !== undefined && DIRS.includes(b.direction)) cat.direction = b.direction;
@@ -43,7 +43,7 @@ export const PUT = cbHandler(async (req: Request) => {
   try {
     await cat.save();
   } catch (e: any) {
-    if (e?.code === 11000) throw new CbError(400, "Yeh naam pehle se hai");
+    if (e?.code === 11000) throw new CbError(400, "This name already exists");
     throw e;
   }
   return NextResponse.json(ser(cat));

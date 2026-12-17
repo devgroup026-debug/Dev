@@ -232,13 +232,13 @@ export default function BidItemTagDialog({
         </div>
 
         <div className="mt-3 rounded-xl border border-amber-200 bg-amber-50/60 px-3 py-2">
-          <div className="text-[10px] font-black uppercase tracking-wider text-amber-700 mb-1">Keyboard se kaise use kare</div>
+          <div className="text-[10px] font-black uppercase tracking-wider text-amber-700 mb-1">Keyboard shortcuts</div>
           <ul className="text-[11px] text-slate-600 space-y-0.5">
             {[
-              ["↑ ↓", "highlight upar-neeche jata hai"],
-              ["Enter", "highlighted row select / unselect hoti hai (Tagged row par = tag hatana)"],
-              ["Ctrl + Enter", "selected sab items tag ho jate hain"],
-              ["Esc", "popup band hota hai"],
+              ["↑ ↓", "moves the highlight up/down"],
+              ["Enter", "selects / unselects the highlighted row (on a Tagged row = remove tag)"],
+              ["Ctrl + Enter", "tags all selected items"],
+              ["Esc", "closes the popup"],
             ].map(([k, d]) => (
               <li key={k} className="flex items-center gap-2">
                 <kbd className="min-w-[78px] text-center px-1.5 py-0.5 rounded border border-slate-300 bg-white text-[10px] font-black text-slate-700 shadow-sm">{k}</kbd>

@@ -117,8 +117,8 @@ export default function AttendanceReminder({ username }: { username: string }) {
       setOpen(true);
       try {
         if ("Notification" in window && Notification.permission === "granted") {
-          const n = new Notification("Attendance ka time — 5:30 PM", {
-            body: "Aaj ki attendance daal do.",
+          const n = new Notification("Attendance time - 5:30 PM", {
+            body: "Mark today's attendance.",
             tag: "oms-attendance",
           });
           n.onclick = () => {
@@ -206,9 +206,9 @@ export default function AttendanceReminder({ username }: { username: string }) {
       if (!res.ok) throw new Error(data?.error || "Save failed");
       lsSet(doneKey(date), "1");
       setOpen(false);
-      alert(`✓ ${date} ki attendance save ho gayi (${data.saved} log).`);
+      alert(`✓ ${date} attendance saved (${data.saved} people).`);
     } catch (err: any) {
-      alert("Save nahi hui: " + err.message);
+      alert("Save failed: " + err.message);
     } finally {
       setSaving(false);
     }
@@ -232,7 +232,7 @@ export default function AttendanceReminder({ username }: { username: string }) {
           <div className="flex items-center gap-3">
             <FiUserCheck size={20} />
             <div>
-              <h3 className="text-sm font-black uppercase tracking-wider">Aaj ki Attendance</h3>
+              <h3 className="text-sm font-black uppercase tracking-wider">Today's Attendance</h3>
               <p className="text-[10px] font-bold text-white/60 uppercase tracking-wider mt-0.5">
                 {dateRef.current} &middot; 5:30 PM reminder
               </p>

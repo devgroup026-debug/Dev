@@ -70,7 +70,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
       return NextResponse.json({ error: "Bill not found" }, { status: 404 });
     }
     if (!bill.gemDocumentR2Key) {
-      return NextResponse.json({ error: "GeM ka official document abhi tak upload nahi hua." }, { status: 404 });
+      return NextResponse.json({ error: "The official GeM document has not been uploaded yet." }, { status: 404 });
     }
 
     const stored = await getFileFromR2Bills(bill.gemDocumentR2Key);

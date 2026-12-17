@@ -69,7 +69,7 @@ export async function POST(req: Request) {
     if (process.env.COURIER_GMAIL_DISABLED === "true") {
       return NextResponse.json(
         forceRun
-          ? { error: "Gmail fetch band hai (COURIER_GMAIL_DISABLED=true) - 'Upload Courier PDF' se PDF daalo." }
+          ? { error: "Gmail fetch is off (COURIER_GMAIL_DISABLED=true) - add the PDF with 'Upload Courier PDF'." }
           : { skipped: true, message: "Gmail fetch disabled (COURIER_GMAIL_DISABLED=true)." },
         { status: forceRun ? 400 : 200 }
       );

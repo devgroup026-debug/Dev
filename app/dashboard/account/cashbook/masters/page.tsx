@@ -51,14 +51,14 @@ export default function MastersPage() {
     run(async () => { await cbFetch("/api/cashbook/categories", { method: "POST", json: { name: cName, direction: cDir } }); setCName(""); });
   };
   const editAccount = (a: Account) => {
-    const name = prompt("Account ka naam", a.name);
+    const name = prompt("Account name", a.name);
     if (name === null) return;
     const opening = prompt("Opening balance (₹)", String(a.openingPaise / 100));
     if (opening === null) return;
     run(() => cbFetch("/api/cashbook/accounts", { method: "PUT", json: { id: a.id, name, opening } }));
   };
   const renameCategory = (c: Category) => {
-    const name = prompt("Category ka naam", c.name);
+    const name = prompt("Category name", c.name);
     if (name === null) return;
     run(() => cbFetch("/api/cashbook/categories", { method: "PUT", json: { id: c.id, name } }));
   };
@@ -74,10 +74,10 @@ export default function MastersPage() {
 
           <section className={card}>
             <h2 className="font-black uppercase text-sm mb-3">Accounts</h2>
-            <p className="text-xs text-slate-500 mb-3">UPI koi account nahi hai, wo payment mode hai. UPI entry mein bank account chuna jata hai.</p>
+            <p className="text-xs text-slate-500 mb-3">UPI is not an account, it is a payment mode. A UPI entry uses a bank account.</p>
             <div className="overflow-x-auto">
               <table className="w-full text-sm">
-                <thead className="text-[10px] uppercase text-slate-500 text-left"><tr><th className="py-2">Naam</th><th>Type</th><th>Firm</th><th className="text-right">Opening</th><th>Date</th><th /></tr></thead>
+                <thead className="text-[10px] uppercase text-slate-500 text-left"><tr><th className="py-2">Name</th><th>Type</th><th>Firm</th><th className="text-right">Opening</th><th>Date</th><th /></tr></thead>
                 <tbody>
                   {accounts.map((a) => (
                     <tr key={a.id} className={`border-t border-slate-100 ${a.active ? "" : "opacity-50"}`}>
@@ -85,7 +85,7 @@ export default function MastersPage() {
                       <td className="text-right">{fmtPaise(a.openingPaise)}</td><td>{formatDate(a.openingDate)}</td>
                       <td className="text-right whitespace-nowrap">
                         <button onClick={() => editAccount(a)} className="text-blue-600 text-xs font-bold mr-3">Edit</button>
-                        <button onClick={() => run(() => cbFetch("/api/cashbook/accounts", { method: "PUT", json: { id: a.id, active: !a.active } }))} className="text-xs font-bold text-slate-600">{a.active ? "Band karo" : "Chalu karo"}</button>
+                        <button onClick={() => run(() => cbFetch("/api/cashbook/accounts", { method: "PUT", json: { id: a.id, active: !a.active } }))} className="text-xs font-bold text-slate-600">{a.active ? "Disable" : "Enable"}</button>
                       </td>
                     </tr>
                   ))}
@@ -93,7 +93,7 @@ export default function MastersPage() {
               </table>
             </div>
             <form onSubmit={addAccount} className="mt-4 flex flex-wrap gap-2 items-end">
-              <input required value={aName} onChange={(e) => setAName(e.target.value)} placeholder="Account ka naam" className={input} />
+              <input required value={aName} onChange={(e) => setAName(e.target.value)} placeholder="Account name" className={input} />
               <select value={aType} onChange={(e) => setAType(e.target.value as any)} className={input}><option value="BANK">BANK</option><option value="CASH">CASH</option></select>
               <input value={aFirm} onChange={(e) => setAFirm(e.target.value)} placeholder="Firm code (optional)" className={`${input} w-40`} />
               <input value={aOpening} onChange={(e) => setAOpening(e.target.value)} placeholder="Opening ₹" className={`${input} w-32`} />

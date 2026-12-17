@@ -13,9 +13,9 @@ import { formatDateTime } from "@/lib/formatDate";
 
 /** Human summary of what the extension did with a batch. */
 function describeEnqueue(r: WaEnqueueResponse, noun: string): string {
-  let msg = `${r.queued ?? 0} ${noun} DEV WA Bulk Sender me queue ho gaye - WhatsApp Web tab ek-ek karke bhejega.`;
-  if (r.duplicates) msg += ` ${r.duplicates} pehle se queue me the (skip).`;
-  if (r.rejected) msg += ` ${r.rejected} ka number invalid tha.`;
+  let msg = `${r.queued ?? 0} ${noun} queued in DEV WA Bulk Sender - the WhatsApp Web tab sends them one by one.`;
+  if (r.duplicates) msg += ` ${r.duplicates} were already in the queue (skipped).`;
+  if (r.rejected) msg += ` ${r.rejected} had an invalid number.`;
   if (r.warning) msg += ` Note: ${r.warning}`;
   return msg;
 }
@@ -35,7 +35,7 @@ interface SellerOption {
 function InstituteSearchSelect({
   options,
   disabled,
-  placeholder = "Institute / city search karo...",
+  placeholder = "Search institute / city...",
   onSelect,
   onCancel,
 }: {
@@ -132,7 +132,7 @@ function InstituteSearchSelect({
           className="z-50 overflow-y-auto bg-white border border-slate-200 rounded-lg shadow-xl py-1 text-xs"
         >
           {filtered.length === 0 ? (
-            <li className="px-3 py-2 text-slate-400 font-semibold">Koi institute nahi mila</li>
+            <li className="px-3 py-2 text-slate-400 font-semibold">No institute found</li>
           ) : (
             filtered.map((o, i) => (
               <li
@@ -406,7 +406,7 @@ export default function CourierTrackingPage() {
       const parcels = (todayLog.matched || []).filter(
         (m) => selectedDockets.has(m.docketNo) && m.whatsappNumber
       );
-      if (parcels.length === 0) throw new Error("Selected parcels me koi WhatsApp number nahi hai.");
+      if (parcels.length === 0) throw new Error("None of the selected parcels has a WhatsApp number.");
 
       // Same WhatsApp number (= same institute) -> ONE message listing all
       // its docket numbers instead of one message per parcel.
@@ -430,7 +430,7 @@ export default function CourierTrackingPage() {
           };
         })
       );
-      if (!r.ok) throw new Error(r.error || "Extension ne queue nahi kiya");
+      if (!r.ok) throw new Error(r.error || "Extension did not queue it");
 
       // 2) Mark them Queued (PENDING) in the DB; Sent/Failed arrives later
       //    via WaExtensionSync.
@@ -497,10 +497,10 @@ export default function CourierTrackingPage() {
 
       const res = await fetch(`/api/delivery-challan/whatsapp-pdf?id=${encodeURIComponent(id)}`);
       const data = await res.json();
-      if (!res.ok) throw new Error(data.error || "PDF load nahi hua");
+      if (!res.ok) throw new Error(data.error || "PDF did not load");
       const rec = data.record;
       if (!rec.pdfBase64) {
-        throw new Error("Is record ki PDF saved nahi hai - Orders page se 'Send DC WhatsApp' dobara dabao.");
+        throw new Error("This record has no saved PDF - press 'Send DC WhatsApp' on the Orders page again.");
       }
 
       const r = await enqueueWa([
@@ -512,7 +512,7 @@ export default function CourierTrackingPage() {
           ref: `dc|${rec._id}`,
         },
       ]);
-      if (!r.ok) throw new Error(r.error || "Extension ne queue nahi kiya");
+      if (!r.ok) throw new Error(r.error || "Extension did not queue it");
       setStatus({ type: "success", message: describeEnqueue(r, "Delivery Challan") });
     } catch (err: any) {
       setStatus({ type: "error", message: err.message });
@@ -587,12 +587,12 @@ export default function CourierTrackingPage() {
             <div className="bg-red-50 border border-red-200 rounded-2xl p-6 flex items-start gap-4">
               <FiAlertTriangle size={24} className="text-red-600 shrink-0" />
               <div>
-                <h3 className="text-sm font-black text-red-800 uppercase mb-1">DEV WA Bulk Sender extension nahi mila</h3>
+                <h3 className="text-sm font-black text-red-800 uppercase mb-1">DEV WA Bulk Sender extension not found</h3>
                 <p className="text-xs text-red-700 font-bold leading-relaxed">
-                  WhatsApp message ab is Chrome extension se jaate hain. Chrome me <code>chrome://extensions</code> kholo →
-                  Developer mode ON → <b>Load unpacked</b> → <code>browser-extension\DEV-WA-Bulk-Sender</code> folder
-                  select karo (pehle se laga hai to <b>Reload</b> dabao). Phir yeh page refresh karo aur ek tab me
-                  web.whatsapp.com login rakho.
+                  WhatsApp messages are now sent through this Chrome extension. Open <code>chrome://extensions</code> in Chrome →
+                  Developer mode ON → <b>Load unpacked</b> → select the <code>browser-extension\DEV-WA-Bulk-Sender</code> folder
+                  (if it is already installed press <b>Reload</b>). Then refresh this page and keep
+                  web.whatsapp.com logged in in a tab.
                 </p>
               </div>
             </div>
@@ -675,7 +675,7 @@ export default function CourierTrackingPage() {
                 disabled={uploading}
                 onClick={() => uploadInputRef.current?.click()}
                 className="flex-1 flex items-center justify-center gap-2 bg-blue-600 text-white font-black uppercase text-xs tracking-wider py-3.5 rounded-xl transition-all hover:bg-blue-700 active:scale-[0.98] disabled:opacity-40"
-                title="Courier ki booking register PDF (MOHIT ENTERPRISE / Shree Mahavir) upload karo"
+                title="Upload the courier booking register PDF (MOHIT ENTERPRISE / Shree Mahavir)"
               >
                 {uploading ? (
                   <>
@@ -869,7 +869,7 @@ export default function CourierTrackingPage() {
                               type="button"
                               onClick={() => setAssigningDocket(r.docketNo)}
                               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-black uppercase bg-amber-100 text-amber-800 hover:bg-amber-200"
-                              title="Sahi institute chuno - parcel Matched list me chala jayega"
+                              title="Choose the right institute - the parcel moves to the Matched list"
                             >
                               <FiEdit2 size={10} /> Assign
                             </button>
@@ -954,7 +954,7 @@ export default function CourierTrackingPage() {
                               disabled={!!resendingDcId}
                               onClick={() => handleResendDc(r._id)}
                               className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[10px] font-black uppercase bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-40"
-                              title="DEV WA Bulk Sender extension se bhejo"
+                              title="Send via the DEV WA Bulk Sender extension"
                             >
                               {resendingDcId === r._id ? <FiRefreshCw size={10} className="animate-spin" /> : <FiSend size={10} />}
                               Send

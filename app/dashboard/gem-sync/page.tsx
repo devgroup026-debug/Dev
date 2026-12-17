@@ -2297,7 +2297,7 @@ export default function GeMSyncPage() {
   const handleOkLink = (row: UploadedRow) => {
     const existing = findMatchingListing(row);
     if (!existing) {
-      alert("Is item ki Master List me abhi koi entry nahi hai - pehle 'Update Stock' se entry banao (Sync hone ke baad Master List me aayegi).");
+      alert("This item has no Master List entry yet - first create one with 'Update Stock' (it appears in the Master List after sync).");
       return;
     }
     stampLinkedListing(row.index, existing.id);
@@ -2329,7 +2329,7 @@ export default function GeMSyncPage() {
     // only fail later with a confusing error deep in Publish/Push to Stock,
     // by which point it looked like a working checklist entry.
     if (!row.mappedItemId) {
-      alert("❌ Ye row kisi inventory item se mapped nahi hai — pehle isi row me ek real stock item select karo, phir 'Add New Link' karo.");
+      alert("❌ This row is not mapped to an inventory item - first select a real stock item in this row, then use 'Add New Link'.");
       return;
     }
     // A firm can carry more than one GeM listing for the same item under
@@ -2350,8 +2350,8 @@ export default function GeMSyncPage() {
     const currentLink = row.gemLink ? row.gemLink.trim() : "";
     if (existingListing && currentLink && currentLink === (existingListing.gemLink || "").trim()) {
       alert(
-        `❌ Ye link is item ke "${row.firmCode}" ke saath Master List me already save hai.\n\n` +
-        `Rate/Stock/Min Qty jaisi cheez update karni ho to 'Update Stock' (✏️ orange) button use karo - 'New Link' (+) tabhi use karo jab GeM Link genuinely alag/naya ho.`
+        `❌ This link is already saved in the Master List for this item under "${row.firmCode}".\n\n` +
+        `To update things like Rate/Stock/Min Qty use the 'Update Stock' (✏️ orange) button - use 'New Link' (+) only when the GeM Link is genuinely new/different.`
       );
       return;
     }
@@ -2508,7 +2508,7 @@ export default function GeMSyncPage() {
         lst.gemLink.trim() === linkVal
       );
       if (dupListing) {
-        alert(`❌ Duplicate GeM Link! Ye link is firm ki Stock Update checklist me already hai - item: "${dupListing.itemName}".`);
+        alert(`❌ Duplicate GeM Link! This link is already in this firm's Stock Update checklist - item: "${dupListing.itemName}".`);
         return;
       }
       const dupEntry = newLinkChecklist.find(e =>
@@ -2519,7 +2519,7 @@ export default function GeMSyncPage() {
         e.gemLink.trim() === linkVal
       );
       if (dupEntry) {
-        alert(`❌ Duplicate GeM Link! Ye link isi checklist me already hai - item: "${dupEntry.itemName}".`);
+        alert(`❌ Duplicate GeM Link! This link is already in this checklist - item: "${dupEntry.itemName}".`);
         return;
       }
     }
@@ -2566,14 +2566,14 @@ export default function GeMSyncPage() {
   ): { listing: FirmItemListing } | { error: string } => {
     const link = (entry.gemLink || "").trim();
     if (!link) {
-      return { error: "Is row par GeM Product URL hai hi nahi - 'Revise Rate' se link daalo, ya sheet me GeM Link bharke dobara 'Add New Link' karo." };
+      return { error: "This row has no GeM Product URL - add the link via 'Revise Rate', or fill the GeM Link in the sheet and use 'Add New Link' again." };
     }
     if (!entry.mappedItemId) {
-      return { error: "Ye entry kisi inventory item se mapped nahi hai - Requirement Mapping Console me item map karke dobara 'Add New Link' karo." };
+      return { error: "This entry is not mapped to an inventory item - map it in the Requirement Mapping Console and use 'Add New Link' again." };
     }
     const rateVal = Number(entry.rate) || 0;
     if (rateVal <= 0) {
-      return { error: "Rate blank hai - pehle 'Revise' se rate bharo." };
+      return { error: "Rate is blank - fill the rate via 'Revise' first." };
     }
 
     // Buyer-agnostic (see findMatchingListing) - the same link under the
@@ -2584,7 +2584,7 @@ export default function GeMSyncPage() {
       lst.gemLink.trim() === link
     );
     if (dupListing) {
-      return { error: `Ye link is firm ki Stock Update checklist me already hai - item: "${dupListing.itemName}".` };
+      return { error: `This link is already in this firm's Stock Update checklist - item: "${dupListing.itemName}".` };
     }
 
     const base: FirmItemListing = {
@@ -2659,7 +2659,7 @@ export default function GeMSyncPage() {
     applyNewLinkChecklistLocally(newLinkChecklist.map(e => e.id === entry.id ? graduatedEntry : e));
     persistNewLinkEntryUpsert(graduatedEntry);
 
-    alert("✓ Stock Update checklist me add ho gaya - Revise Rate / Sync to GeM ab wahan se chalega.");
+    alert("✓ Added to the Stock Update checklist - Revise Rate / Sync to GeM now run from there.");
   };
 
   // Excel Download logic - the row-building part is shared with the on-screen
@@ -3045,12 +3045,12 @@ export default function GeMSyncPage() {
 
     const productId = lst.gemCatalogueId || (lst.gemLink ? extractProductIdFromGemLink(lst.gemLink) : "");
     if (!productId) {
-      alert("Ye listing GeM Catalogue se 'Add to Master List' ke through link nahi hui aur gemLink me se bhi Product ID nahi mila - is button se sync nahi ho sakta. Manually GeM par update karo.");
+      alert("This listing was not linked through 'Add to Master List' from the GeM Catalogue and no Product ID was found in gemLink - it cannot be synced with this button. Update it on GeM manually.");
       return;
     }
     const cred = gemCredentials.find(c => c.firmCode === toPush.firmCode);
     if (!cred || !cred.gemUserId || !cred.gemPassword) {
-      alert(`"${toPush.firmCode}" firm ke GeM login credentials "GeM Login Setup" me save nahi hai - pehle wahan save karo.`);
+      alert(`"${toPush.firmCode}" firm's GeM login credentials are not saved in "GeM Login Setup" - save them there first.`);
       return;
     }
 
@@ -3073,9 +3073,9 @@ export default function GeMSyncPage() {
       // extension finishes, with no user click to attribute it to at that
       // moment. Attributing the credit to whoever started the sync instead.
       logGemAction("sync_stock_update", { firmCode: toPush.firmCode, rate: toPush.rate }, lst.itemName);
-      alert("✓ GeM tab khul gaya, automation shuru ho gayi. Captcha bharna hoga - baaki khud ho jayega. Poora hone par yeh row apne aap Synced ho jayegi.");
+      alert("✓ GeM tab opened, automation started. You will need to fill the captcha - the rest is automatic. When finished this row becomes Synced on its own.");
     } catch (err: any) {
-      alert("Extension trigger nahi hua: " + err.message);
+      alert("Extension did not start: " + err.message);
     } finally {
       setSyncingListingId(null);
     }
@@ -3093,7 +3093,7 @@ export default function GeMSyncPage() {
   const handleBulkSyncFirm = async (firm: { firmCode: string; firmName: string }, firmListings: FirmItemListing[]) => {
     const cred = gemCredentials.find(c => c.firmCode === firm.firmCode);
     if (!cred || !cred.gemUserId || !cred.gemPassword) {
-      alert(`"${firm.firmCode}" firm ke GeM login credentials "GeM Login Setup" me save nahi hai - pehle wahan save karo.`);
+      alert(`"${firm.firmCode}" firm's GeM login credentials are not saved in "GeM Login Setup" - save them there first.`);
       return;
     }
 
@@ -3103,26 +3103,26 @@ export default function GeMSyncPage() {
     for (const lst of firmListings.filter(l => l.status === "Pending")) {
       const toPush = lst.pendingRevision || { firmCode: lst.firmCode, rate: lst.rate, availGemStock: lst.availGemStock || 0, minQty: lst.minQty };
       if (toPush.firmCode !== firm.firmCode) {
-        skipped.push(`${lst.itemName} (iski revision "${toPush.firmCode}" firm me le ja rahi hai - individually "Sync to GeM" se karo)`);
+        skipped.push(`${lst.itemName} (its revision goes to the "${toPush.firmCode}" firm - use "Sync to GeM" individually)`);
         continue;
       }
       const productId = lst.gemCatalogueId || (lst.gemLink ? extractProductIdFromGemLink(lst.gemLink) : "");
       if (!productId) {
-        skipped.push(`${lst.itemName} (Product ID nahi mila)`);
+        skipped.push(`${lst.itemName} (Product ID not found)`);
         continue;
       }
       items.push({ productId, newRate: toPush.rate, newStock: toPush.availGemStock, newMinQty: toPush.minQty, listingId: lst.id });
     }
 
     if (items.length === 0) {
-      alert("Is firm ke koi Pending item bulk sync ke liye eligible nahi hai." + (skipped.length ? `\n\nSkip hue:\n${skipped.join("\n")}` : ""));
+      alert("No Pending item of this firm is eligible for bulk sync." + (skipped.length ? `\n\nSkipped:\n${skipped.join("\n")}` : ""));
       return;
     }
 
     const confirmMsg =
-      `${items.length} item(s) GeM par ek-ek karke sync honge (login sirf ek baar hoga).` +
-      (skipped.length ? `\n\n${skipped.length} item(s) is batch me skip ho gaye:\n${skipped.join("\n")}` : "") +
-      `\n\nContinue karein?`;
+      `${items.length} item(s) will be synced to GeM one by one (login happens only once).` +
+      (skipped.length ? `\n\n${skipped.length} item(s) skipped in this batch:\n${skipped.join("\n")}` : "") +
+      `\n\nContinue?`;
     if (!confirm(confirmMsg)) return;
 
     setBulkSyncingFirmCode(firm.firmCode);
@@ -3137,10 +3137,10 @@ export default function GeMSyncPage() {
       awaitingGemSyncRef.current = true;
       logGemAction("sync_stock_update", { firmCode: firm.firmCode }, `${items.length} items (bulk)`);
       alert(
-        `✓ GeM tab khul gaya, bulk sync shuru ho gaya (${items.length} items). Har item ka captcha khud OCR se bharega. Poora hone par har row apne aap Synced ho jayegi - agar koi item fail ho, us row par warning dikhegi.`
+        `✓ GeM tab opened, bulk sync started (${items.length} items). Each item's captcha is filled by OCR. When finished every row becomes Synced on its own - if an item fails, that row shows a warning.`
       );
     } catch (err: any) {
-      alert("Extension trigger nahi hua: " + err.message);
+      alert("Extension did not start: " + err.message);
     } finally {
       setBulkSyncingFirmCode(null);
     }
@@ -3155,17 +3155,17 @@ export default function GeMSyncPage() {
   const handlePublishNewLinkToGem = async (entry: NewLinkChecklistEntry) => {
     const link = (entry.gemLink || "").trim();
     if (!link) {
-      alert("Is row par GeM Product URL nahi hai - 'Revise Rate' se link daalo, phir publish karo.");
+      alert("This row has no GeM Product URL - add the link via 'Revise Rate', then publish.");
       return;
     }
     const rateVal = Number(entry.rate) || 0;
     if (rateVal <= 0) {
-      alert("Rate blank hai - pehle 'Revise Rate' se rate bharo, phir publish karo.");
+      alert("Rate is blank - fill the rate via 'Revise Rate' first, then publish.");
       return;
     }
     const cred = gemCredentials.find(c => c.firmCode === entry.firmCode);
     if (!cred || !cred.gemUserId || !cred.gemPassword) {
-      alert(`"${entry.firmCode}" firm ke GeM login credentials "GeM Login Setup" me save nahi hai - pehle wahan save karo.`);
+      alert(`"${entry.firmCode}" firm's GeM login credentials are not saved in "GeM Login Setup" - save them there first.`);
       return;
     }
 
@@ -3186,9 +3186,9 @@ export default function GeMSyncPage() {
       awaitingGemSyncRef.current = true;
       // Logged at trigger time - same reasoning as handleSyncToGem above.
       logGemAction("sync_new_link", { firmCode: entry.firmCode, rate: entry.rate }, entry.itemName);
-      alert("\u2713 GeM tab khul gaya, publish automation shuru ho gayi. Captcha aur OTP ke liye us tab par nazar rakho - poora hone par yeh row apne aap Stock Update me chali jayegi.");
+      alert("\u2713 GeM tab opened, publish automation started. Keep an eye on that tab for the captcha and OTP - when finished this row moves to Stock Update on its own.");
     } catch (err: any) {
-      alert("Extension trigger nahi hua: " + err.message);
+      alert("Extension did not start: " + err.message);
     } finally {
       setPublishingEntryId(null);
     }
@@ -3527,7 +3527,7 @@ export default function GeMSyncPage() {
   const handleCreateVariantGroup = () => {
     const rows = uploadedRows.filter(r => selectedRowIndices.has(r.index));
     if (rows.length < 2) {
-      alert("Variant group ke liye kam se kam 2 rows select karo.");
+      alert("Select at least 2 rows for a variant group.");
       return;
     }
 
@@ -3581,7 +3581,7 @@ export default function GeMSyncPage() {
         .map(r => r.variantGroupId)
     );
     if (groupIds.size === 0) {
-      alert("Selected rows me se koi bhi kisi variant group me nahi hai.");
+      alert("None of the selected rows is in a variant group.");
       return;
     }
     // Dissolve the WHOLE group, not just the selected rows - half a group
@@ -4259,13 +4259,13 @@ export default function GeMSyncPage() {
                         type="text"
                         value={groupLinkDraft}
                         onChange={(e) => setGroupLinkDraft(e.target.value)}
-                        placeholder="GeM link for the group (blank = jo pehle se bhari hai)"
+                        placeholder="GeM link for the group (blank = keep the existing one)"
                         className="flex-1 min-w-[220px] bg-white border border-blue-200 rounded-lg py-1.5 px-2.5 text-[11px] text-slate-800 focus:outline-none focus:border-blue-500"
                       />
                       <button
                         type="button"
                         onClick={handleCreateVariantGroup}
-                        title="Selected rows ko ek hi GeM listing ke against group kar do - link, firm, rate aur min qty share honge, qty ka merged total alag dikhega"
+                        title="Group the selected rows under one GeM listing - link, firm, rate and min qty are shared, the merged qty total is shown separately"
                         className="bg-blue-600 hover:bg-blue-700 text-white text-[10px] font-black uppercase tracking-wider py-1.5 px-3 rounded-lg transition-all flex items-center gap-1.5"
                       >
                         <FiLink size={12} /> Group as one GeM link
@@ -4273,7 +4273,7 @@ export default function GeMSyncPage() {
                       <button
                         type="button"
                         onClick={handleUngroupVariantRows}
-                        title="Selected rows ka poora group tod do"
+                        title="Break up the whole group of the selected rows"
                         className="bg-[var(--gem-card)] hover:bg-rose-50 text-rose-600 border border-rose-200 text-[10px] font-black uppercase tracking-wider py-1.5 px-3 rounded-lg transition-all"
                       >
                         Ungroup
@@ -4466,7 +4466,7 @@ export default function GeMSyncPage() {
                                     value={row.comment || ""}
                                     onChange={(e) => patchRow(row.index, { comment: e.target.value })}
                                     placeholder="Comment..."
-                                    title="Is item ke liye comment - Excel me apne alag Comment column me jayega"
+                                    title="Comment for this item - goes into its own Comment column in Excel"
                                     className={`mt-1 w-full rounded py-1 px-1.5 text-[10px] focus:outline-none focus:border-blue-500 border ${
                                       row.comment
                                         ? "bg-amber-50 border-amber-300 text-slate-800 font-semibold"
@@ -4483,7 +4483,7 @@ export default function GeMSyncPage() {
                                   <div
                                     className="text-[9px] font-sans font-black text-slate-700 mt-1 rounded px-1 py-0.5 border border-black/10"
                                     style={{ backgroundColor: variantColor(row.variantGroupColor).ui }}
-                                    title="Is variant group ki merged quantity"
+                                    title="Merged quantity of this variant group"
                                   >
                                     Σ {groupQtyLabel(row.variantGroupId)}
                                   </div>
@@ -5042,7 +5042,7 @@ export default function GeMSyncPage() {
                                     <button
                                       type="button"
                                       onClick={() => toggleRowCompleted(row.index)}
-                                      title="Is row ki Sync Checklist entry maujood nahi hai (delete ho chuki hai ya kabhi bani hi nahi) - ise dobara set karna padega."
+                                      title="This row's Sync Checklist entry does not exist (deleted or never created) - it has to be set up again."
                                       className="w-7 h-7 flex items-center justify-center rounded bg-amber-100 text-amber-700 border border-amber-400 hover:bg-amber-200 transition-colors"
                                     >
                                       <FiRotateCcw size={12} />
@@ -5176,7 +5176,7 @@ export default function GeMSyncPage() {
                             <button
                               onClick={() => handleBulkSyncFirm(firm, allFirmListings)}
                               disabled={bulkSyncingFirmCode === firm.firmCode}
-                              title="Is firm ke saare Pending items ek-ek karke GeM par sync karega (ek hi login session me)"
+                              title="Syncs all Pending items of this firm to GeM one by one (in a single login session)"
                               className="text-[10px] font-black uppercase tracking-wider bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 hover:border-emerald-300 py-1.5 px-3.5 rounded-lg transition-all flex items-center gap-1.5 disabled:opacity-50 cursor-pointer"
                             >
                               <FiRefreshCw size={12} className={bulkSyncingFirmCode === firm.firmCode ? "animate-spin" : ""} />
@@ -5283,7 +5283,7 @@ export default function GeMSyncPage() {
                                 <td className="py-3.5 px-4 text-center font-mono font-bold text-[var(--gem-text-primary)]">
                                   ₹{lst.rate}
                                   {lst.pendingRevision && (
-                                    <span className="block text-[9px] font-black text-amber-600 normal-case tracking-normal" title="Sync to GeM push karega isi value ko - confirm hone par yahi Master List ki asli value ban jaayegi">
+                                    <span className="block text-[9px] font-black text-amber-600 normal-case tracking-normal" title="Sync to GeM pushes this value - once confirmed it becomes the real Master List value">
                                       → ₹{lst.pendingRevision.rate} pending
                                     </span>
                                   )}
@@ -5292,7 +5292,7 @@ export default function GeMSyncPage() {
                                 <td className="py-3.5 px-4 text-center font-mono text-[var(--gem-text-primary)]">
                                   {lst.availGemStock || 0}
                                   {lst.pendingRevision && (
-                                    <span className="block text-[9px] font-black text-amber-600" title="Sync to GeM push karega isi value ko">
+                                    <span className="block text-[9px] font-black text-amber-600" title="Sync to GeM pushes this value">
                                       → {lst.pendingRevision.availGemStock} pending
                                     </span>
                                   )}
@@ -5301,7 +5301,7 @@ export default function GeMSyncPage() {
                                 <td className="py-3.5 px-4 text-center font-mono text-[var(--gem-text-primary)]">
                                   {lst.minQty}
                                   {lst.pendingRevision && (
-                                    <span className="block text-[9px] font-black text-amber-600" title="Sync to GeM push karega isi value ko">
+                                    <span className="block text-[9px] font-black text-amber-600" title="Sync to GeM pushes this value">
                                       → {lst.pendingRevision.minQty} pending
                                     </span>
                                   )}
@@ -5318,7 +5318,7 @@ export default function GeMSyncPage() {
                                     <button
                                       onClick={() => handleSyncToGem(lst)}
                                       disabled={syncingListingId === lst.id}
-                                      title="GeM par login karke Rate/Stock/Min Qty automatically update karega (extension ke through)"
+                                      title="Logs in to GeM and updates Rate/Stock/Min Qty automatically (through the extension)"
                                       className="bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 hover:border-emerald-300 text-[10px] font-black tracking-wider uppercase py-1.5 px-3.5 rounded-lg transition-all flex items-center justify-center gap-1.5 disabled:opacity-50"
                                     >
                                       <FiRefreshCw size={12} className={syncingListingId === lst.id ? "animate-spin" : ""} />
@@ -5480,7 +5480,7 @@ export default function GeMSyncPage() {
                                       <button
                                         onClick={() => handlePublishNewLinkToGem(entry)}
                                         disabled={!entry.gemLink || publishingEntryId === entry.id}
-                                        title={entry.gemLink ? "GeM par is product ke against apni listing khud bana do (Sell This Item -> rate/stock -> publish -> OTP)" : "Is row par GeM Product URL nahi hai"}
+                                        title={entry.gemLink ? "Create your own listing for this product on GeM (Sell This Item -> rate/stock -> publish -> OTP)" : "This row has no GeM Product URL"}
                                         className="bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 hover:border-emerald-300 text-[10px] font-black tracking-wider uppercase py-1.5 px-3.5 rounded-lg transition-all flex items-center justify-center gap-1.5 disabled:opacity-40 disabled:cursor-not-allowed"
                                       >
                                         <FiRefreshCw size={12} className={publishingEntryId === entry.id ? "animate-spin" : ""} />
@@ -5493,7 +5493,7 @@ export default function GeMSyncPage() {
                                       <button
                                         onClick={() => handlePushNewLinkToStock(entry)}
                                         disabled={!entry.gemLink}
-                                        title="GeM par listing khud bana li ho to is row ko manually Stock Update checklist me bhej do"
+                                        title="If you created the GeM listing yourself, send this row to the Stock Update checklist manually"
                                         className="bg-[var(--gem-table-header)] hover:bg-[var(--gem-table-row-hover)] text-[var(--gem-text-secondary)] hover:text-[var(--gem-text-primary)] border border-[var(--gem-border)] text-[10px] font-black tracking-wider uppercase py-1.5 px-2 rounded-lg transition-all flex items-center justify-center disabled:opacity-40 disabled:cursor-not-allowed"
                                       >
                                         <FiArrowRight size={12} />
@@ -6740,7 +6740,7 @@ export default function GeMSyncPage() {
                     className="w-full p-3 bg-[var(--gem-table-header)] border border-[var(--gem-border)] rounded-xl text-sm text-[var(--gem-text-primary)] focus:outline-none"
                     value={deleteReasonText}
                     onChange={(e) => setDeleteReasonText(e.target.value)}
-                    placeholder="e.g. GeM ne rate reject kar diya, dobara sahi rate se karna hai..."
+                    placeholder="e.g. GeM rejected the rate, needs to be redone with the correct rate..."
                   />
                 </div>
 
@@ -6892,7 +6892,7 @@ export default function GeMSyncPage() {
                         className="w-full p-3 bg-[var(--gem-table-header)] border border-[var(--gem-border)] rounded-xl text-sm text-[var(--gem-text-primary)] focus:outline-none focus:border-blue-500"
                         value={newLinkGemLinkValue}
                         onChange={(e) => setNewLinkGemLinkValue(e.target.value)}
-                        placeholder="Sheet se aaya link..."
+                        placeholder="Link from the sheet..."
                       />
                     </div>
                     <div>
@@ -6908,7 +6908,7 @@ export default function GeMSyncPage() {
                   </div>
 
                   <p className="text-[11px] text-[var(--gem-text-secondary)] leading-relaxed">
-                    Ye values <b>Push to Stock</b> par is item ki Master List / Stock Update entry me chali jayengi.
+                    On <b>Push to Stock</b> these values go into this item's Master List / Stock Update entry.
                   </p>
                 </div>
 

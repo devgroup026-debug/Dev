@@ -15,7 +15,7 @@ export const GET = cbHandler(async (req: Request) => {
   requirePerm(actor, "cashbookOrderPayment");
   const sp = new URL(req.url).searchParams;
   const institute = (sp.get("institute") || "").trim();
-  if (!institute) throw new CbError(400, "Institute chuno");
+  if (!institute) throw new CbError(400, "Choose an institute");
 
   // What an existing approved receipt already put on each order.
   const credit = new Map<string, number>();

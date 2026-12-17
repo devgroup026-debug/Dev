@@ -1,7 +1,8 @@
 "use client";
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 import { FiSave, FiTrash2, FiChevronUp, FiChevronDown, FiFilter, FiX } from "react-icons/fi";
 import { formatDate } from "@/lib/formatDate";
+import PurchaseHistoryButton from "@/components/purchase/PurchaseHistoryButton";
 
 interface Props {
   data: any[];
@@ -14,6 +15,15 @@ interface Props {
 
 export default function PurchaseRequestTable({ data, vendors, stockData, onInputChange, onSave, onDelete }: Props) {
   const [isSaving, setIsSaving] = useState(false);
+  // "Pichhli kharidi" icon only for users with the purchaseHistory permission (or boss).
+  const [canSeeHistory, setCanSeeHistory] = useState(false);
+  useEffect(() => {
+    try {
+      const u = JSON.parse(localStorage.getItem("oms_user") || "{}");
+      const owner = ["chintan", "hitesh"].includes(String(u.username || "").trim().toLowerCase());
+      setCanSeeHistory(owner || u.permissions?.boss === true || u.permissions?.purchaseHistory === true);
+    } catch {}
+  }, []);
   //console.log("Current Stock List:", stockData);
   const [sortConfig, setSortConfig] = useState<{ key: string; direction: 'asc' | 'desc' } | null>({
     key: 'createdAt',
@@ -195,6 +205,7 @@ export default function PurchaseRequestTable({ data, vendors, stockData, onInput
                       <div className="flex items-center mb-1">
                         <span className="text-[9px] font-bold text-blue-600 uppercase leading-none">{req.sku || "N/A"} - </span>
                         <span className="text-[9px] leading-none">{getStockInfo(req.itemName, req.sku)}</span>
+                        {canSeeHistory && <PurchaseHistoryButton sku={req.sku} itemName={req.itemName} />}
                       </div>
                       <span className="font-bold text-slate-800 text-[12px] ">
                         {req.itemName}

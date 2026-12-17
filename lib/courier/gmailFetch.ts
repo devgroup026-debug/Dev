@@ -61,7 +61,7 @@ function describeGmailAuthError(err: any): Error {
   const raw = String(err?.message || err?.response?.data?.error || "");
   if (!/invalid_grant|invalid_client|unauthorized_client/i.test(raw)) return err;
   return new Error(
-    `Gmail ka refresh token ab valid nahi hai (${raw}). Naya GMAIL_API_REFRESH_TOKEN OAuth Playground se generate karke .env.local (aur Vercel env) me daalo aur server restart karo - steps is file ke top comment me hain. Baar-baar ho raha ho to Google Cloud Console -> OAuth consent screen ko "Publish App" karke Testing se Production me le jao, warna refresh token har 7 din me expire hota rehta hai.`
+    `The Gmail refresh token is no longer valid (${raw}). Generate a new GMAIL_API_REFRESH_TOKEN in OAuth Playground, put it in .env.local (and Vercel env) and restart the server - steps are in the top comment of this file. If it keeps happening, move the Google Cloud Console -> OAuth consent screen from Testing to Production with "Publish App", otherwise the refresh token expires every 7 days.`
   );
 }
 

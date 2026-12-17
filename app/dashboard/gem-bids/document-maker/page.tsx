@@ -956,7 +956,7 @@ function DocumentMakerPageInner() {
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ bidId }),
           });
-          if (!queueRes.ok) throw new Error("Bid Document fetch queue nahi ho paya");
+          if (!queueRes.ok) throw new Error("Could not queue the Bid Document fetch");
           status = "pending";
           setDocFetchStatus({ status: "pending" });
         }
@@ -975,7 +975,7 @@ function DocumentMakerPageInner() {
         }
         if (!haveBidDoc) {
           throw new Error(
-            "Bid Document abhi tak nahi aaya. Check karo ki GeM Bid Exporter extension Chrome mein chal raha hai, phir dobara try karo."
+            "Bid Document has not arrived yet. Check that the GeM Bid Exporter extension is running in Chrome, then try again."
           );
         }
       }
@@ -989,11 +989,11 @@ function DocumentMakerPageInner() {
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error || "Spec extraction failed");
       if (data.reason === "no_spec_link") {
-        alert("Is bid ke Bid Document mein Specification Document ka link nahi mila - zarurat ho to haath se upload karo.");
+        alert("No Specification Document link found in this bid's Bid Document - upload it by hand if needed.");
       } else if (data.reason === "spec_fetch_failed") {
-        alert("Specification link mila, par file download nahi ho payi (GeM site se). Thodi der baad dobara try karo.");
+        alert("Specification link found, but the file could not be downloaded (from the GeM site). Try again in a while.");
       } else if (data.reason === "no_bid_document") {
-        alert("Bid Document nahi mila - dobara try karo.");
+        alert("Bid Document not found - try again.");
       }
       fetchDocStatus();
     } catch (err: any) {
@@ -1211,7 +1211,7 @@ function DocumentMakerPageInner() {
           <div className="text-[9px] text-emerald-700 font-bold">
             L2: {estimated ? "~" : ""}
             {it.l2Rate} ({it.l2Party || "—"})
-            {it.headroomPct != null && ` | +${it.headroomPct}% tak badha sakte ho`}
+            {it.headroomPct != null && ` | +${it.headroomPct}% headroom`}
             <button type="button" onClick={() => updateBoqRate(it.itemNumber, String(it.l2Rate))} className="underline ml-1">
               Use {it.l2Rate}
             </button>
@@ -1990,14 +1990,14 @@ function DocumentMakerPageInner() {
                       <button
                         disabled={specLoadPhase !== "idle" || uploadingSpec}
                         onClick={loadSpecFromBidDoc}
-                        title="Bid Document mein diye link se Specification Document apne aap le aao"
+                        title="Fetch the Specification Document automatically from the link in the Bid Document"
                         className="w-fit flex items-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-40 text-white font-black uppercase text-[10px] tracking-wide py-2.5 px-4 rounded-lg transition-colors"
                       >
                         <FiDownload size={13} />
                         {specLoadPhase === "fetching"
-                          ? "Bid Doc aa raha hai..."
+                          ? "Fetching Bid Doc..."
                           : specLoadPhase === "extracting"
-                          ? "Spec nikal raha hai..."
+                          ? "Extracting spec..."
                           : "Load Spec from Bid Doc"}
                       </button>
                     )}
@@ -2469,7 +2469,7 @@ function DocumentMakerPageInner() {
                                         onBlur={() =>
                                           persistVariantPercents(boqVariantParties, boqVariantCount, boqVariantPercents)
                                         }
-                                        title={v.manual ? "Haath se badla hua rate" : "Rate badalne ke liye type karo"}
+                                        title={v.manual ? "Rate changed by hand" : "Type to change the rate"}
                                         className={`w-20 text-right font-bold rounded px-1 py-0.5 text-[11px] border focus:outline-none focus:ring-1 focus:ring-purple-400 ${
                                           v.manual ? "border-purple-400 bg-purple-50 text-purple-800" : "border-transparent bg-white/60 text-slate-700"
                                         }`}

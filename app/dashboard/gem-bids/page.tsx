@@ -590,7 +590,7 @@ export default function GemBidsPage() {
                 )}
                 {/* Final Rates is switched off - saved firm rates now show in Bid Summary. */}
                 <span
-                  title="Band hai - saved rates ab Bid Summary me dikhte hain"
+                  title="Disabled - saved rates are now shown in Bid Summary"
                   className="flex items-center gap-1.5 bg-slate-300 text-slate-500 cursor-not-allowed font-black uppercase text-[11px] tracking-wide py-2 px-3.5 rounded-xl"
                 >
                   <FiPercent size={13} /> Final Rates

@@ -339,7 +339,7 @@ export default function AttendancePage() {
     const advanceDeduct = Number(approvalForm.advanceDeduct) || 0;
     const loanDeduct = Number(approvalForm.loanDeduct) || 0;
     if (!Number.isFinite(finalSalary) || finalSalary < 0) {
-      alert("Final salary ka valid number daalo.");
+      alert("Enter a valid number for the final salary.");
       return;
     }
     setSavingApproval(true);
@@ -367,7 +367,7 @@ export default function AttendancePage() {
       loadBalances();
       if (detailEmp?._id === approvalTarget.id) refreshAfterDetailChange(approvalTarget.id);
     } catch (err: any) {
-      alert("Salary approve nahi hui: " + err.message);
+      alert("Salary approval failed: " + err.message);
     } finally {
       setSavingApproval(false);
     }
@@ -376,7 +376,7 @@ export default function AttendancePage() {
   const handleUndoApproval = async (entry: LedgerEntry, name: string) => {
     if (
       !confirm(
-        `${name} ki ${entry.forMonth ? monthLabel(entry.forMonth) : ""} ki salary approval undo karein? Salary di aur usse kati hui advance/loan ki entries, sab hat jayengi.`
+        `${name} - undo the salary approval for ${entry.forMonth ? monthLabel(entry.forMonth) : ""}? The salary paid and the advance/loan entries deducted from it will all be removed.`
       )
     )
       return;
@@ -387,7 +387,7 @@ export default function AttendancePage() {
       loadBalances();
       if (detailEmp?._id === entry.employeeId) refreshAfterDetailChange(entry.employeeId);
     } catch (err: any) {
-      alert("Undo nahi hua: " + err.message);
+      alert("Undo failed: " + err.message);
     }
   };
 
@@ -557,7 +557,7 @@ export default function AttendancePage() {
 
   const handleSaveDay = async () => {
     if (roster.length === 0) {
-      alert("Roster khali hai - pehle Employees tab me se employee add karo.");
+      alert("Roster is empty - first add employees from the Employees tab.");
       return;
     }
     setSaving(true);
@@ -585,9 +585,9 @@ export default function AttendancePage() {
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error || "Save failed");
       setSavedIds(new Set(roster.map((e) => e._id)));
-      alert(`✓ ${date} ki attendance save ho gayi (${data.saved} log).`);
+      alert(`✓ Attendance for ${date} saved (${data.saved} people).`);
     } catch (err: any) {
-      alert("Save nahi hui: " + err.message);
+      alert("Save failed: " + err.message);
     } finally {
       setSaving(false);
     }
@@ -596,7 +596,7 @@ export default function AttendancePage() {
   const handleAddEmployee = async () => {
     const name = newEmp.name.trim();
     if (!name) {
-      alert("Naam zaroori hai.");
+      alert("Name is required.");
       return;
     }
     setSavingEmp(true);
@@ -611,22 +611,22 @@ export default function AttendancePage() {
       setNewEmp({ name: "", employeeCode: "", mobile: "", designation: "", monthlySalary: "", joiningDate: "" });
       loadEmployees();
     } catch (err: any) {
-      alert("Employee add nahi hua: " + err.message);
+      alert("Could not add employee: " + err.message);
     } finally {
       setSavingEmp(false);
     }
   };
 
   const handleImportUsers = async () => {
-    if (!confirm("OMS ke jitne login users hain, unka employee record bana diya jaye?")) return;
+    if (!confirm("Create an employee record for every OMS login user?")) return;
     try {
       const res = await fetch("/api/employees?action=import_users", { method: "POST" });
       const data = await res.json();
       if (!res.ok) throw new Error(data?.error || "Failed");
-      alert(data.imported > 0 ? `✓ ${data.imported} naye employee add hue.` : "Sab users pehle se employee list me hain.");
+      alert(data.imported > 0 ? `✓ ${data.imported} new employee(s) added.` : "All users are already in the employee list.");
       loadEmployees();
     } catch (err: any) {
-      alert("Import nahi hua: " + err.message);
+      alert("Import failed: " + err.message);
     }
   };
 
@@ -664,11 +664,11 @@ export default function AttendancePage() {
     if (!detailEmp) return;
     const newSalary = Number(incForm.newSalary);
     if (!Number.isFinite(newSalary) || newSalary < 0) {
-      alert("Salary ka valid number daalo.");
+      alert("Enter a valid salary number.");
       return;
     }
     if (newSalary === (detailEmp.monthlySalary || 0)) {
-      alert("Salary wahi hai jo pehle se hai - kuch badla nahi.");
+      alert("Salary is the same as before - nothing changed.");
       return;
     }
     setSavingDetail(true);
@@ -690,7 +690,7 @@ export default function AttendancePage() {
       setIncForm({ newSalary: String(updated.monthlySalary || ""), effectiveDate: todayLocal(), note: "" });
       loadEmployees();
     } catch (err: any) {
-      alert("Salary update nahi hui: " + err.message);
+      alert("Salary update failed: " + err.message);
     } finally {
       setSavingDetail(false);
     }
@@ -700,7 +700,7 @@ export default function AttendancePage() {
     if (!detailEmp) return;
     const amount = Number(ledgerForm.amount);
     if (!Number.isFinite(amount) || amount <= 0) {
-      alert("Amount 0 se zyada hona chahiye.");
+      alert("Amount must be more than 0.");
       return;
     }
     setSavingDetail(true);
@@ -724,7 +724,7 @@ export default function AttendancePage() {
       refreshAfterDetailChange(detailEmp._id);
       amountInputRef.current?.focus();
     } catch (err: any) {
-      alert("Entry add nahi hui: " + err.message);
+      alert("Could not add entry: " + err.message);
     } finally {
       setSavingDetail(false);
     }
@@ -734,8 +734,8 @@ export default function AttendancePage() {
     if (!detailEmp) return;
     const fromApproval = !!entry.approvalId;
     const msg = fromApproval
-      ? `${ledgerMeta(entry.type)?.label} ${inr(entry.amount)} (${formatDate(entry.date)}) ek salary approval ka hissa hai. Delete karne par us approval ki salary aur usse kati hui advance/loan, sab entries hat jayengi. Aage badhein?`
-      : `${ledgerMeta(entry.type)?.label} ${inr(entry.amount)} (${formatDate(entry.date)}) delete karein?`;
+      ? `${ledgerMeta(entry.type)?.label} ${inr(entry.amount)} (${formatDate(entry.date)}) is part of a salary approval. Deleting it removes that approval's salary and the advance/loan deducted from it. Continue?`
+      : `${ledgerMeta(entry.type)?.label} ${inr(entry.amount)} (${formatDate(entry.date)}) - delete?`;
     if (!confirm(msg)) return;
     try {
       const res = await fetch(`/api/employee-ledger?id=${entry._id}`, { method: "DELETE" });
@@ -743,13 +743,13 @@ export default function AttendancePage() {
       refreshAfterDetailChange(detailEmp._id);
       if (fromApproval) loadApprovals();
     } catch (err: any) {
-      alert("Delete nahi hua: " + err.message);
+      alert("Delete failed: " + err.message);
     }
   };
 
   const handleToggleActive = async (emp: Employee) => {
     const turningOff = emp.isActive;
-    if (turningOff && !confirm(`"${emp.name}" ko roster se hata dein? Purani attendance waise hi rahegi.`)) return;
+    if (turningOff && !confirm(`Remove "${emp.name}" from the roster? Past attendance stays as it is.`)) return;
     try {
       const res = await fetch("/api/employees", {
         method: "PUT",
@@ -759,7 +759,7 @@ export default function AttendancePage() {
       if (!res.ok) throw new Error((await res.json())?.error || "Failed");
       loadEmployees();
     } catch (err: any) {
-      alert("Update nahi hua: " + err.message);
+      alert("Update failed: " + err.message);
     }
   };
 
@@ -906,8 +906,8 @@ export default function AttendancePage() {
                   <h3 className="text-xs font-black uppercase tracking-wider text-slate-900">Daily Register</h3>
                   <p className="text-[10px] text-slate-400 mt-1">
                     {markedCount === roster.length && roster.length > 0
-                      ? `Is din ki attendance save ho chuki hai (${roster.length} log).`
-                      : `${markedCount} / ${roster.length} save hue. Baaki rows Present par pre-filled hain — badalke Save dabao.`}
+                      ? `Attendance for this day is saved (${roster.length} people).`
+                      : `${markedCount} / ${roster.length} saved. Other rows are pre-filled as Present - change them and press Save.`}
                   </p>
                 </div>
 
@@ -921,7 +921,7 @@ export default function AttendancePage() {
                   />
                   <button
                     onClick={loadDay}
-                    title="Is date ka saved data dobara load karo"
+                    title="Reload the saved data for this date"
                     className="bg-slate-100 hover:bg-slate-200 text-slate-600 rounded-xl p-2 transition-colors"
                   >
                     <FiRefreshCw size={13} className={loadingDay ? "animate-spin" : ""} />
@@ -950,7 +950,7 @@ export default function AttendancePage() {
 
               {roster.length === 0 ? (
                 <p className="text-xs text-slate-400 uppercase font-bold tracking-widest text-center py-12">
-                  Koi active employee nahi — Employees tab me jao
+                  No active employees - go to the Employees tab
                 </p>
               ) : (
                 <div className="overflow-x-auto">
@@ -1050,7 +1050,7 @@ export default function AttendancePage() {
                 <div>
                   <h3 className="text-xs font-black uppercase tracking-wider text-slate-900">Monthly Register</h3>
                   <p className="text-[10px] text-slate-400 mt-1">
-                    Blank cell = us din attendance mark hi nahi hui. Net Payable = (Monthly Salary ÷ 30) × (Present + Holiday + Half Day×0.5) — OT ka paisa isme shamil nahi hai. Approve dabane par amount badal sakte ho aur advance/loan katauti bhi laga sakte ho; approve hote hi employee ke ledger me &quot;Salary di&quot; entry ban jati hai.
+                    Blank cell = attendance was not marked that day. Net Payable = (Monthly Salary ÷ 30) × (Present + Holiday + Half Day×0.5) - OT pay is not included. When you press Approve you can change the amount and apply advance/loan deductions; once approved, a &quot;Salary paid&quot; entry is added to the employee's ledger.
                   </p>
                 </div>
                 <div className="flex items-center gap-2">
@@ -1080,7 +1080,7 @@ export default function AttendancePage() {
 
               {monthPeople.length === 0 ? (
                 <p className="text-xs text-slate-400 uppercase font-bold tracking-widest text-center py-12">
-                  Is mahine ka koi record nahi
+                  No records for this month
                 </p>
               ) : (
                 <div className="overflow-x-auto">
@@ -1160,14 +1160,14 @@ export default function AttendancePage() {
                               {approvals[person.id] ? (
                                 <span
                                   className="inline-flex items-center gap-1.5"
-                                  title={`Approved ${approvals[person.id].date} — attendance se ${inr(approvals[person.id].calculatedAmount || 0)}, approved ${inr(approvals[person.id].finalSalary ?? approvals[person.id].amount)}`}
+                                  title={`Approved ${approvals[person.id].date} - from attendance ${inr(approvals[person.id].calculatedAmount || 0)}, approved ${inr(approvals[person.id].finalSalary ?? approvals[person.id].amount)}`}
                                 >
                                   <span className="inline-flex items-center gap-1 text-[10px] font-black uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-lg py-1 px-2">
                                     <FiCheckCircle size={11} /> Paid {inr(approvals[person.id].amount)}
                                   </span>
                                   <button
                                     onClick={() => handleUndoApproval(approvals[person.id], person.name)}
-                                    title="Approval undo karo"
+                                    title="Undo approval"
                                     className="text-slate-300 hover:text-rose-600"
                                   >
                                     <FiRotateCcw size={12} />
@@ -1206,7 +1206,7 @@ export default function AttendancePage() {
                                     records: cells || new Map(),
                                   })
                                 }
-                                title="Salary Slip PDF download karo"
+                                title="Download Salary Slip PDF"
                                 className="p-2 bg-slate-100 text-slate-500 rounded-lg hover:bg-slate-800 hover:text-white transition-all"
                               >
                                 <FiDownload size={13} />
@@ -1229,7 +1229,7 @@ export default function AttendancePage() {
               <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-5">
                 <h3 className="text-xs font-black uppercase tracking-wider text-slate-900 mb-1">Add Employee</h3>
                 <p className="text-[10px] text-slate-400 mb-4">
-                  Jinke OMS login hain unhe haath se likhne ki zaroorat nahi — Import OMS Users dabao.
+                  No need to type in staff who have an OMS login - press Import OMS Users.
                 </p>
                 <div className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-6 gap-3">
                   {([
@@ -1302,7 +1302,7 @@ export default function AttendancePage() {
                   </div>
                 ) : employees.length === 0 ? (
                   <p className="text-xs text-slate-400 uppercase font-bold tracking-widest text-center py-10">
-                    Abhi koi employee nahi
+                    No employees yet
                   </p>
                 ) : (
                   <div className="divide-y divide-slate-100">
@@ -1315,7 +1315,7 @@ export default function AttendancePage() {
                           <button
                             onClick={() => openDetail(emp)}
                             className="min-w-0 text-left flex-1 group"
-                            title="Salary, increment aur advance/loan kholo"
+                            title="Open salary, increment and advance/loan"
                           >
                             <p className={`text-xs font-black truncate group-hover:text-blue-700 ${emp.isActive ? "text-slate-800" : "text-slate-400 line-through"}`}>
                               {emp.name}
@@ -1349,7 +1349,7 @@ export default function AttendancePage() {
 
                           <button
                             onClick={() => handleToggleActive(emp)}
-                            title={emp.isActive ? "Roster se hatao" : "Wapas roster me daalo"}
+                            title={emp.isActive ? "Remove from roster" : "Add back to roster"}
                             className={`shrink-0 rounded-lg py-1.5 px-3 text-[10px] font-black uppercase tracking-wider border transition-colors flex items-center gap-1.5 ${
                               emp.isActive
                                 ? "bg-white hover:bg-rose-50 text-rose-600 border-rose-200"
@@ -1409,7 +1409,7 @@ export default function AttendancePage() {
 
                   <div className="p-5 flex flex-col gap-3">
                     <div className="flex justify-between text-[11px] font-bold text-slate-500">
-                      <span>Attendance se Net Payable</span>
+                      <span>Net Payable from attendance</span>
                       <span className="font-mono">{inr(approvalTarget.calculated)}</span>
                     </div>
 
@@ -1427,7 +1427,7 @@ export default function AttendancePage() {
 
                     <div className="grid grid-cols-2 gap-2">
                       <label className="text-[10px] font-black uppercase tracking-wider text-slate-500">
-                        Advance kato <span className="text-amber-700">(baki {inr(bal.advanceBalance)})</span>
+                        Deduct advance <span className="text-amber-700">(balance {inr(bal.advanceBalance)})</span>
                         <input
                           type="number"
                           min="0"
@@ -1439,7 +1439,7 @@ export default function AttendancePage() {
                         />
                       </label>
                       <label className="text-[10px] font-black uppercase tracking-wider text-slate-500">
-                        Loan kato <span className="text-rose-700">(baki {inr(bal.loanBalance)})</span>
+                        Deduct loan <span className="text-rose-700">(balance {inr(bal.loanBalance)})</span>
                         <input
                           type="number"
                           min="0"
@@ -1475,7 +1475,7 @@ export default function AttendancePage() {
                       }`}
                     >
                       <span className="text-[10px] font-black uppercase tracking-wider">
-                        {invalid ? "Amount check karo" : "Employee ko cash dena hai"}
+                        {invalid ? "Check the amount" : "Cash to pay the employee"}
                       </span>
                       <span className="font-mono font-black text-sm">{inr(cash)}</span>
                     </div>
@@ -1485,7 +1485,7 @@ export default function AttendancePage() {
                       disabled={savingApproval || invalid}
                       className="bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white rounded-xl py-2.5 px-4 text-[11px] font-black uppercase tracking-wider flex items-center justify-center gap-1.5"
                     >
-                      <FiCheckCircle size={13} /> {savingApproval ? "Saving..." : "Approve & ledger me add karo"}
+                      <FiCheckCircle size={13} /> {savingApproval ? "Saving..." : "Approve & add to ledger"}
                     </button>
                   </div>
                 </div>
@@ -1544,7 +1544,7 @@ export default function AttendancePage() {
                         type="date"
                         value={incForm.effectiveDate}
                         onChange={(e) => setIncForm((p) => ({ ...p, effectiveDate: e.target.value }))}
-                        title="Kis date se lagu"
+                        title="Effective from date"
                         className="bg-slate-50 border border-slate-200 rounded-xl py-2 px-3 text-xs focus:outline-none focus:border-blue-500"
                       />
                       <input
@@ -1602,7 +1602,7 @@ export default function AttendancePage() {
                             <span>Jama</span><span className="font-mono">{inr(repaid)}</span>
                           </div>
                           <div className="flex justify-between text-xs font-black border-t border-slate-300/60 mt-1 pt-1">
-                            <span>Baki</span><span className="font-mono">{inr(baki)}</span>
+                            <span>Balance</span><span className="font-mono">{inr(baki)}</span>
                           </div>
                         </div>
                       ))}
@@ -1673,7 +1673,7 @@ export default function AttendancePage() {
                         onClick={() => setLedgerForm((p) => ({ ...p, amount: String(detailBalance.advanceBalance) }))}
                         className="mt-2 text-[10px] font-black uppercase tracking-wider text-emerald-700 hover:underline"
                       >
-                        Poora advance baki jama: {inr(detailBalance.advanceBalance)}
+                        Repay full advance balance: {inr(detailBalance.advanceBalance)}
                       </button>
                     )}
                     {(ledgerForm.type === "loan_repay" && detailBalance.loanBalance > 0) && (
@@ -1681,7 +1681,7 @@ export default function AttendancePage() {
                         onClick={() => setLedgerForm((p) => ({ ...p, amount: String(detailBalance.loanBalance) }))}
                         className="mt-2 text-[10px] font-black uppercase tracking-wider text-emerald-700 hover:underline"
                       >
-                        Poora loan baki jama: {inr(detailBalance.loanBalance)}
+                        Repay full loan balance: {inr(detailBalance.loanBalance)}
                       </button>
                     )}
 
@@ -1692,7 +1692,7 @@ export default function AttendancePage() {
                         </div>
                       ) : ledger.length === 0 ? (
                         <p className="text-[10px] text-slate-400 uppercase font-black tracking-widest text-center py-6">
-                          Koi ledger entry nahi
+                          No ledger entries
                         </p>
                       ) : (
                         <>
@@ -1749,7 +1749,7 @@ export default function AttendancePage() {
                                       <td className="py-1.5 px-2">
                                         <button
                                           onClick={() => handleDeleteLedger(entry)}
-                                          title="Ye entry delete karo"
+                                          title="Delete this entry"
                                           className="text-slate-300 hover:text-rose-600"
                                         >
                                           <FiTrash2 size={12} />
@@ -1787,7 +1787,7 @@ export default function AttendancePage() {
                               <thead className="bg-slate-50 text-slate-400 font-black uppercase tracking-wider text-[9px]">
                                 <tr>
                                   <th className="py-2 px-2">Month</th>
-                                  <th className="py-2 px-2 text-right">Attendance se</th>
+                                  <th className="py-2 px-2 text-right">From attendance</th>
                                   <th className="py-2 px-2 text-right">Approved</th>
                                   <th className="py-2 px-2 text-right">Adv/Loan kata</th>
                                   <th className="py-2 px-2 text-right">Di (cash)</th>
@@ -1801,7 +1801,7 @@ export default function AttendancePage() {
                                     <td className="py-1.5 px-2 text-right font-mono font-bold text-slate-800">
                                       {inr(r.approved)}
                                       {Math.round(r.approved) !== Math.round(r.calculated) && (
-                                        <span className="text-amber-600" title="Haath se badli gayi"> *</span>
+                                        <span className="text-amber-600" title="Changed by hand"> *</span>
                                       )}
                                     </td>
                                     <td className="py-1.5 px-2 text-right font-mono text-amber-700">{r.recovered > 0 ? inr(r.recovered) : "—"}</td>

@@ -8,6 +8,6 @@ export const POST = cbHandler(async (req: Request) => {
   requirePerm(actor, "cashbookOrderPayment");
   const b = await req.json();
   const institute = String(b.institute || "").trim();
-  if (!institute) throw new CbError(400, "Institute chuno");
+  if (!institute) throw new CbError(400, "Choose an institute");
   return NextResponse.json({ ok: true, ...(await allocateOnAccount(institute, b.allocations, actor)) });
 });

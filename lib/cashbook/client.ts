@@ -4,15 +4,15 @@ import { useEffect, useState } from "react";
 import { formatDate } from "@/lib/formatDate";
 
 export const CB_PERMISSIONS: { key: string; label: string }[] = [
-  { key: "cashbookView", label: "Cashbook page dekhna (base access)" },
-  { key: "cashbookEntry", label: "Cash In/Out entry banana (apni pending entry edit/delete)" },
-  { key: "cashbookApprove", label: "Entries Approve / Reject karna" },
-  { key: "cashbookAllEntries", label: "Sabki entries aur balance cards dekhna" },
-  { key: "cashbookEditApproved", label: "Approved entries edit / delete karna" },
-  { key: "cashbookAdvance", label: "Staff advance: top-up / paise wapas lo / sab ka ledger" },
-  { key: "cashbookOrderPayment", label: "Institute se cash payment receive / on-account allocate" },
-  { key: "cashbookMasters", label: "Accounts aur Categories master" },
-  { key: "cashbookReports", label: "Cashbook reports aur Excel export" },
+  { key: "cashbookView", label: "View Cashbook page (base access)" },
+  { key: "cashbookEntry", label: "Create Cash In/Out entries (edit/delete own pending entries)" },
+  { key: "cashbookApprove", label: "Approve / Reject entries" },
+  { key: "cashbookAllEntries", label: "View everyone's entries and balance cards" },
+  { key: "cashbookEditApproved", label: "Edit / delete approved entries" },
+  { key: "cashbookAdvance", label: "Staff advance: top-up / take back / everyone's ledger" },
+  { key: "cashbookOrderPayment", label: "Receive cash payment from institutes / allocate on-account" },
+  { key: "cashbookMasters", label: "Accounts and Categories master" },
+  { key: "cashbookReports", label: "Cashbook reports and Excel export" },
 ];
 
 export interface OmsUser {

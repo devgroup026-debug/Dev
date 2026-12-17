@@ -44,7 +44,7 @@ export default function TaskDrawer({ taskId, ctx, onClose, onChanged }: Props) {
       setError("");
       setConflict(false);
     } catch (e) {
-      setError(e instanceof ApiError ? e.message : "Task load nahi hua");
+      setError(e instanceof ApiError ? e.message : "Task did not load");
     }
   }, [taskId, ctx.me]);
 
@@ -62,7 +62,7 @@ export default function TaskDrawer({ taskId, ctx, onClose, onChanged }: Props) {
       if (okMsg) ctx.notify(okMsg);
     } catch (e) {
       if (e instanceof ApiError && e.status === 409) setConflict(true);
-      ctx.notify(e instanceof ApiError ? e.message : "Action fail ho gaya", "err");
+      ctx.notify(e instanceof ApiError ? e.message : "Action failed", "err");
     } finally {
       setBusy(false);
     }
@@ -91,7 +91,7 @@ export default function TaskDrawer({ taskId, ctx, onClose, onChanged }: Props) {
     const next = checklist.map((c) => ({ _id: c._id, text: c.text, done: c._id === item._id ? !c.done : c.done }));
     await run(() => patch({ checklist: next }));
     if (next.length && next.every((c) => c.done) && task!.status !== "DONE") {
-      ctx.notify("Checklist complete - Mark Done karo?");
+      ctx.notify("Checklist complete - Mark Done?");
     }
   }
 
@@ -130,7 +130,7 @@ export default function TaskDrawer({ taskId, ctx, onClose, onChanged }: Props) {
 
       {conflict && (
         <div className="m-5 mb-0 p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs font-bold text-amber-800 flex items-center justify-between gap-3">
-          Task kisi aur ne update kiya hai, refresh karo
+          Someone else updated this task, refresh
           <button type="button" onClick={load} className="bg-amber-500 text-white rounded-lg px-3 py-1 font-black uppercase cursor-pointer">Refresh</button>
         </div>
       )}
@@ -146,7 +146,7 @@ export default function TaskDrawer({ taskId, ctx, onClose, onChanged }: Props) {
           {canAct && (task.status === "OPEN" || task.status === "IN_PROGRESS" || task.status === "WAITING") && (
             <button disabled={busy} onClick={() => setStatus("DONE")} className={`${btn} bg-emerald-600 text-white`}>Mark Done</button>
           )}
-          {mgr && task.status === "DONE" && <button disabled={busy} onClick={() => run(() => post("verify"), "Verify karke close kiya")} className={`${btn} bg-emerald-600 text-white`}>Verify & Close</button>}
+          {mgr && task.status === "DONE" && <button disabled={busy} onClick={() => run(() => post("verify"), "Verified and closed")} className={`${btn} bg-emerald-600 text-white`}>Verify & Close</button>}
           {mgr && task.status === "DONE" && <button disabled={busy} onClick={() => setPanel(panel === "reject" ? null : "reject")} className={`${btn} bg-red-100 text-red-700`}>Reject</button>}
           {mgr && task.status === "CLOSED" && <button disabled={busy} onClick={() => setPanel(panel === "reopen" ? null : "reopen")} className={`${btn} bg-violet-100 text-violet-700`}>Reopen</button>}
           {mgr && (task.status === "OPEN" || task.status === "IN_PROGRESS" || task.status === "WAITING") && <button disabled={busy} onClick={() => setPanel(panel === "cancel" ? null : "cancel")} className={`${btn} bg-slate-100 text-slate-600`}>Cancel</button>}
@@ -166,20 +166,20 @@ export default function TaskDrawer({ taskId, ctx, onClose, onChanged }: Props) {
             </div>
             <button
               disabled={busy}
-              onClick={() => (nextFollowUp ? setStatus("WAITING", { waitingOn, nextFollowUpAt: new Date(nextFollowUp).toISOString() }) : ctx.notify("Next follow-up date zaroori hai", "err"))}
+              onClick={() => (nextFollowUp ? setStatus("WAITING", { waitingOn, nextFollowUpAt: new Date(nextFollowUp).toISOString() }) : ctx.notify("Next follow-up date is required", "err"))}
               className={`${btn} bg-amber-500 text-white`}
             >Set Waiting</button>
           </div>
         )}
         {(panel === "reject" || panel === "reopen" || panel === "cancel") && (
           <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-            <textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={2} placeholder="Reason (zaroori)" className={field} />
+            <textarea value={reason} onChange={(e) => setReason(e.target.value)} rows={2} placeholder="Reason (required)" className={field} />
             <button
               disabled={busy}
               onClick={() => {
-                if (!reason.trim()) return ctx.notify("Reason likhna zaroori hai", "err");
+                if (!reason.trim()) return ctx.notify("A reason is required", "err");
                 if (panel === "cancel") return setStatus("CANCELLED", { reason });
-                return run(() => post(panel, { reason }), panel === "reject" ? "Task reject hua" : "Task reopen hua");
+                return run(() => post(panel, { reason }), panel === "reject" ? "Task rejected" : "Task reopened");
               }}
               className={`${btn} bg-[#0a2540] text-white`}
             >Confirm {panel}</button>
@@ -195,7 +195,7 @@ export default function TaskDrawer({ taskId, ctx, onClose, onChanged }: Props) {
               <select
                 value={task.assignee}
                 disabled={busy}
-                onChange={(e) => e.target.value !== task.assignee && run(() => post("assign", { assignee: e.target.value }), "Reassign ho gaya")}
+                onChange={(e) => e.target.value !== task.assignee && run(() => post("assign", { assignee: e.target.value }), "Reassigned")}
                 className={field}
               >
                 {!ctx.users.some((u) => u.username === task.assignee) && <option value={task.assignee}>{task.assignee}</option>}
@@ -288,7 +288,7 @@ export default function TaskDrawer({ taskId, ctx, onClose, onChanged }: Props) {
           }}
           className="flex gap-2"
         >
-          <input value={comment} onChange={(e) => setComment(e.target.value)} maxLength={2000} placeholder="Comment likho... (@username se mention)" className={field} />
+          <input value={comment} onChange={(e) => setComment(e.target.value)} maxLength={2000} placeholder="Write a comment... (@username to mention)" className={field} />
           <button disabled={busy || !comment.trim()} className={`${btn} bg-[#ff9933] text-white shrink-0`}>Post</button>
         </form>
 
@@ -302,7 +302,7 @@ export default function TaskDrawer({ taskId, ctx, onClose, onChanged }: Props) {
               {a.text && <p className="mt-1 text-slate-700 whitespace-pre-wrap">{a.text}</p>}
             </li>
           ))}
-          {!filteredActs.length && <li className="text-xs text-slate-400 font-bold">Kuch nahi</li>}
+          {!filteredActs.length && <li className="text-xs text-slate-400 font-bold">Nothing</li>}
         </ul>
       </div>
     </Shell>

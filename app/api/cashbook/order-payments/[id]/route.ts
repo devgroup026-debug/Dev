@@ -7,7 +7,7 @@ export const PUT = cbHandler(async (req: Request, { params }: { params: Promise<
   const actor = await getCbActor(req);
   requirePerm(actor, "cashbookOrderPayment", "cashbookEditApproved");
   const { id } = await params;
-  if (!mongoose.isValidObjectId(id)) throw new CbError(404, "Entry nahi mili");
+  if (!mongoose.isValidObjectId(id)) throw new CbError(404, "Entry not found");
   const doc = await editOrderPayment(id, await req.json(), actor);
   return NextResponse.json(serializeEntry(doc.toObject()));
 });

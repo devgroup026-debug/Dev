@@ -42,7 +42,7 @@ export function submitBillToGem(params: SubmitBillToGemParams): Promise<any> {
   return new Promise((resolve, reject) => {
     const chromeRuntime = (window as any).chrome?.runtime;
     if (!chromeRuntime?.sendMessage) {
-      reject(new Error("Extension detect nahi hua — install hai ya nahi check karo."));
+      reject(new Error("Extension not detected - check that it is installed."));
       return;
     }
 
@@ -80,7 +80,7 @@ export function retryGemDocumentFetch(params: RetryGemDocumentParams): Promise<a
   return new Promise((resolve, reject) => {
     const chromeRuntime = (window as any).chrome?.runtime;
     if (!chromeRuntime?.sendMessage) {
-      reject(new Error("Extension detect nahi hua — install hai ya nahi check karo."));
+      reject(new Error("Extension not detected - check that it is installed."));
       return;
     }
 
@@ -114,7 +114,7 @@ export function triggerGemLogin(params: GemLoginParams): Promise<any> {
   return new Promise((resolve, reject) => {
     const chromeRuntime = (window as any).chrome?.runtime;
     if (!chromeRuntime?.sendMessage) {
-      reject(new Error("Extension detect nahi hua — install hai ya nahi check karo."));
+      reject(new Error("Extension not detected - check that it is installed."));
       return;
     }
 
@@ -156,7 +156,7 @@ export function triggerGemCatalogueUpdate(params: UpdateGemCatalogueItemParams):
   return new Promise((resolve, reject) => {
     const chromeRuntime = (window as any).chrome?.runtime;
     if (!chromeRuntime?.sendMessage) {
-      reject(new Error("Extension detect nahi hua — install hai ya nahi check karo."));
+      reject(new Error("Extension not detected - check that it is installed."));
       return;
     }
 
@@ -199,7 +199,7 @@ export function triggerGemBulkCatalogueUpdate(params: BulkUpdateGemCatalogueItem
   return new Promise((resolve, reject) => {
     const chromeRuntime = (window as any).chrome?.runtime;
     if (!chromeRuntime?.sendMessage) {
-      reject(new Error("Extension detect nahi hua — install hai ya nahi check karo."));
+      reject(new Error("Extension not detected - check that it is installed."));
       return;
     }
 
@@ -245,7 +245,7 @@ export function triggerGemCataloguePublish(params: PublishGemCatalogueItemParams
   return new Promise((resolve, reject) => {
     const chromeRuntime = (window as any).chrome?.runtime;
     if (!chromeRuntime?.sendMessage) {
-      reject(new Error("Extension detect nahi hua — install hai ya nahi check karo."));
+      reject(new Error("Extension not detected - check that it is installed."));
       return;
     }
 

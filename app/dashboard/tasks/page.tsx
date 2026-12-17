@@ -90,7 +90,7 @@ export default function TasksPage() {
       setSummary(sum);
       setFirms((prev) => [...new Set([...prev, ...list.tasks.map((t) => t.firm).filter(Boolean)])].sort());
     } catch (e) {
-      notify(e instanceof ApiError ? e.message : "Tasks load nahi hue", "err");
+      notify(e instanceof ApiError ? e.message : "Tasks did not load", "err");
     } finally {
       setLoading(false);
     }
@@ -144,14 +144,14 @@ export default function TasksPage() {
       else await api(`/api/tasks/${task._id}/status`, me, { method: "POST", body: { status: action === "start" ? "IN_PROGRESS" : "DONE" } });
       refreshAll();
     } catch (e) {
-      notify(e instanceof ApiError ? e.message : "Action fail ho gaya", "err");
+      notify(e instanceof ApiError ? e.message : "Action failed", "err");
     }
   }
 
   async function bulk(kind: "assign" | "priority", value: string) {
     if (!me || !value) return;
     const ids = [...selected];
-    if (ids.length > BULK_MAX) return notify(`Ek baar mein max ${BULK_MAX} tasks`, "err");
+    if (ids.length > BULK_MAX) return notify(`Max ${BULK_MAX} tasks at a time`, "err");
     let ok = 0;
     const failed: string[] = [];
     for (const id of ids) {
@@ -171,7 +171,7 @@ export default function TasksPage() {
   if (!me || !ctx) {
     return (
       <div className="p-8">
-        {loading ? null : <p className="text-sm font-bold text-red-500">Login karke aao.</p>}
+        {loading ? null : <p className="text-sm font-bold text-red-500">Please log in.</p>}
       </div>
     );
   }

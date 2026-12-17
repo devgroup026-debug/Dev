@@ -130,13 +130,13 @@ function Form() {
           {!institute ? (
             <div>
               <label className={label}>Institute</label>
-              <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Institute ka naam search karo" className={input} />
+              <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search institute name" className={input} />
               <div className="mt-2 max-h-72 overflow-y-auto border border-slate-200 rounded-lg divide-y divide-slate-100">
-                {list.length === 0 && <p className="p-3 text-sm text-slate-400">Koi institute nahi mila (sirf jinka paisa baaki hai)</p>}
+                {list.length === 0 && <p className="p-3 text-sm text-slate-400">No institute found (only those with money due)</p>}
                 {list.map((i) => (
                   <button type="button" key={i.name} onClick={() => setInstitute(i.name)} className="w-full text-left px-3 py-2.5 hover:bg-slate-50">
                     <p className="text-sm font-semibold text-slate-800">{i.name}</p>
-                    <p className="text-[11px] text-slate-400">{i.pendingOrders} pending orders · baaki {fmtPaise(Math.round(i.outstanding * 100))}{i.onAccount ? ` · on account ${fmtPaise(Math.round(i.onAccount * 100))}` : ""}</p>
+                    <p className="text-[11px] text-slate-400">{i.pendingOrders} pending orders · due {fmtPaise(Math.round(i.outstanding * 100))}{i.onAccount ? ` · on account ${fmtPaise(Math.round(i.onAccount * 100))}` : ""}</p>
                   </button>
                 ))}
               </div>
@@ -146,23 +146,23 @@ function Form() {
               <div className="rounded-xl bg-slate-50 border border-slate-200 p-3">
                 <div className="flex justify-between gap-2">
                   <p className="font-bold text-slate-900">{institute}</p>
-                  {!editId && <button type="button" onClick={() => { setInstitute(""); setOrders([]); setAlloc({}); }} className="text-xs text-blue-600 font-bold">Badlo</button>}
+                  {!editId && <button type="button" onClick={() => { setInstitute(""); setOrders([]); setAlloc({}); }} className="text-xs text-blue-600 font-bold">Change</button>}
                 </div>
-                <p className="text-sm text-slate-600 mt-1">Total baaki: <b>{fmtPaise(totalOutstanding)}</b>{existingOnAccount > 0 && <> · On account pehle se: <b>{fmtPaise(existingOnAccount)}</b></>}</p>
+                <p className="text-sm text-slate-600 mt-1">Total due: <b>{fmtPaise(totalOutstanding)}</b>{existingOnAccount > 0 && <> · Already on account: <b>{fmtPaise(existingOnAccount)}</b></>}</p>
               </div>
 
               <div>
-                <label className={label}>Cash mila (₹)</label>
+                <label className={label}>Cash received (₹)</label>
                 <input inputMode="decimal" required value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.00" className={`${input} text-2xl font-black`} />
               </div>
 
               <div>
                 <div className="flex items-center justify-between mb-1">
-                  <label className={`${label} mb-0`}>Pending orders (purane pehle)</label>
+                  <label className={`${label} mb-0`}>Pending orders (oldest first)</label>
                   <button type="button" onClick={doAuto} disabled={amountPaise <= 0} className="text-xs font-bold px-3 py-1.5 rounded-lg bg-slate-900 text-white disabled:opacity-40">Auto baanto</button>
                 </div>
                 <div className="border border-slate-200 rounded-lg divide-y divide-slate-100 max-h-80 overflow-y-auto">
-                  {orders.length === 0 && <p className="p-3 text-sm text-slate-400">Koi pending order nahi, poora paisa On account jayega.</p>}
+                  {orders.length === 0 && <p className="p-3 text-sm text-slate-400">No pending orders - the full amount goes On account.</p>}
                   {orders.map((o) => {
                     const v = alloc[o.id] || "";
                     const bad = toPaise(v) > o.outstandingPaise;
@@ -170,7 +170,7 @@ function Form() {
                       <div key={o.id} className="flex items-center justify-between gap-2 px-3 py-2">
                         <div className="min-w-0">
                           <p className="text-sm font-semibold truncate">{o.orderNo}</p>
-                          <p className="text-[11px] text-slate-400">{formatDate(o.contractDate)} · baaki {fmtPaise(o.outstandingPaise)}</p>
+                          <p className="text-[11px] text-slate-400">{formatDate(o.contractDate)} · due {fmtPaise(o.outstandingPaise)}</p>
                         </div>
                         <input inputMode="decimal" value={v} onChange={(e) => setAlloc((a) => ({ ...a, [o.id]: e.target.value }))} placeholder="₹" className={`w-28 border rounded-lg px-2 py-1.5 text-right ${bad ? "border-red-500 bg-red-50" : "border-slate-300"}`} />
                       </div>
@@ -180,10 +180,10 @@ function Form() {
               </div>
 
               <div className={`rounded-xl p-3 text-sm ${onAccount < 0 ? "bg-red-50 text-red-700" : "bg-emerald-50 text-emerald-800"}`}>
-                <div className="flex justify-between"><span>Orders mein</span><b>{fmtPaise(allocated)}</b></div>
-                <div className="flex justify-between"><span>On account (order se baad mein jodna)</span><b>{fmtPaise(onAccount)}</b></div>
-                {onAccount < 0 && <p className="text-xs mt-1">Orders ko baante gaye paise mile hue amount se zyada hain.</p>}
-                {overOrder && <p className="text-xs mt-1">Order {overOrder.orderNo} ke baaki se zyada likha hai.</p>}
+                <div className="flex justify-between"><span>To orders</span><b>{fmtPaise(allocated)}</b></div>
+                <div className="flex justify-between"><span>On account (link to an order later)</span><b>{fmtPaise(onAccount)}</b></div>
+                {onAccount < 0 && <p className="text-xs mt-1">Amount allocated to orders is more than the amount received.</p>}
+                {overOrder && <p className="text-xs mt-1">Order {overOrder.orderNo} - amount is more than its due.</p>}
               </div>
 
               <div className="grid grid-cols-2 gap-2">
@@ -198,7 +198,7 @@ function Form() {
                   </select>
                 </div>
               </div>
-              {dedPaise > 0 && allocated === 0 && <p className="text-xs text-red-600 -mt-2">Deduction ke liye pehle kisi order mein paisa baanto.</p>}
+              {dedPaise > 0 && allocated === 0 && <p className="text-xs text-red-600 -mt-2">To add a deduction, first allocate money to an order.</p>}
 
               <div className="grid grid-cols-2 gap-2">
                 <div>
@@ -218,7 +218,7 @@ function Form() {
                 <label className={label}>Remark (optional)</label>
                 <input value={remark} onChange={(e) => setRemark(e.target.value)} className={input} />
               </div>
-              {editId && <p className="text-xs text-amber-700">Approved payment badalne par purana poora hat kar naya lagega. Baad mein "Order se jodo" se jude paise bhi hat jayenge.</p>}
+              {editId && <p className="text-xs text-amber-700">Editing an approved payment removes the old one fully and applies the new one. Money linked later via "Link to order" will also be removed.</p>}
             </>
           )}
 

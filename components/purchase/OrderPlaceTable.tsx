@@ -41,11 +41,26 @@ interface PurchaseOrder {
 interface OrderPlaceTableProps {
   data: PurchaseOrder[];
   vendors: any[];
+  // Stock rows ({ sku, itemName, totalQty, unit }) - shows "in stock" next to each SKU.
+  stockData?: { sku?: string; itemName?: string; totalQty?: number; unit?: string }[];
   onRefresh: () => void;
   onCancel: (req: PurchaseOrder) => void;
 }
 
-export default function OrderPlaceTable({ data, vendors, onRefresh, onCancel }: OrderPlaceTableProps) {
+export default function OrderPlaceTable({ data, vendors, stockData, onRefresh, onCancel }: OrderPlaceTableProps) {
+  // sku / item name -> current stock, same lookup as Purchase Request
+  const stockBySku = useMemo(() => {
+    const bySku = new Map<string, { qty: number; unit: string }>();
+    const byName = new Map<string, { qty: number; unit: string }>();
+    for (const s of stockData || []) {
+      const v = { qty: Number(s.totalQty) || 0, unit: s.unit || "" };
+      if (s.sku) bySku.set(s.sku, v);
+      if (s.itemName) byName.set(s.itemName.trim().toLowerCase(), v);
+    }
+    return { bySku, byName };
+  }, [stockData]);
+  const stockFor = (sku?: string, itemName?: string) =>
+    (sku && stockBySku.bySku.get(sku)) || stockBySku.byName.get((itemName || "").trim().toLowerCase());
   const [selectedRequest, setSelectedRequest] = useState<PurchaseOrder | null>(null);
   const [receivedQty, setReceivedQty] = useState<number>(0);
   const [isSaving, setIsSaving] = useState(false);
@@ -229,7 +244,7 @@ export default function OrderPlaceTable({ data, vendors, onRefresh, onCancel }: 
   const saveVendor = async (req: PurchaseOrder) => {
     const vendor = vendorDraft.trim();
     if (!vendor) {
-      alert("Vendor khali nahi ho sakta.");
+      alert("Vendor cannot be empty.");
       return;
     }
     setSavingVendorId(req._id);
@@ -244,10 +259,10 @@ export default function OrderPlaceTable({ data, vendors, onRefresh, onCancel }: 
         onRefresh();
       } else {
         const data = await res.json().catch(() => ({}));
-        alert(data.error || "Vendor update nahi hua, dubara try karo.");
+        alert(data.error || "Vendor not updated, try again.");
       }
     } catch {
-      alert("Network error - vendor update nahi hua.");
+      alert("Network error - vendor not updated.");
     } finally {
       setSavingVendorId(null);
     }
@@ -270,10 +285,10 @@ export default function OrderPlaceTable({ data, vendors, onRefresh, onCancel }: 
         setOpenNoteId(null);
         onRefresh();
       } else {
-        alert("Note save nahi hua, dubara try karo.");
+        alert("Note not saved, try again.");
       }
     } catch {
-      alert("Network error - note save nahi hua.");
+      alert("Network error - note not saved.");
     } finally {
       setSavingNoteId(null);
     }
@@ -285,7 +300,7 @@ export default function OrderPlaceTable({ data, vendors, onRefresh, onCancel }: 
       setCopiedNoteId(id);
       setTimeout(() => setCopiedNoteId(null), 1500);
     } catch {
-      alert("Copy nahi ho paya.");
+      alert("Copy failed.");
     }
   };
 
@@ -616,7 +631,18 @@ export default function OrderPlaceTable({ data, vendors, onRefresh, onCancel }: 
                   </td>
                   <td className="py-3 px-4">
                     <div className="flex flex-col">
-                      <span className="text-[9px] font-bold text-blue-500 mb-1">{req.sku || "N/A"}</span>
+                      <span className="text-[9px] font-bold text-blue-500 mb-1">
+                        {req.sku || "N/A"}
+                        {(() => {
+                          const st = stockFor(req.sku, req.itemName);
+                          return st ? (
+                            <span className="text-emerald-600">
+                              {" "}
+                              - {st.qty} {st.unit}
+                            </span>
+                          ) : null;
+                        })()}
+                      </span>
                       <span className="font-black text-slate-800 text-xs uppercase">{req.itemName}</span>
                     </div>
                   </td>
@@ -630,7 +656,7 @@ export default function OrderPlaceTable({ data, vendors, onRefresh, onCancel }: 
                       <button
                         type="button"
                         onClick={() => (editVendorId === req._id ? setEditVendorId(null) : openVendorEdit(req))}
-                        title="Vendor change karo"
+                        title="Change vendor"
                         className="p-1 rounded-md text-slate-300 hover:text-blue-600 hover:bg-blue-50 transition-all"
                       >
                         <FiEdit3 size={12} />
@@ -683,7 +709,7 @@ export default function OrderPlaceTable({ data, vendors, onRefresh, onCancel }: 
                     <button
                       type="button"
                       onClick={() => (openNoteId === req._id ? setOpenNoteId(null) : openNote(req))}
-                      title={req.manualRemark ? "Note edit karo" : "Note add karo"}
+                      title={req.manualRemark ? "Edit note" : "Add note"}
                       className={`p-2 rounded-lg transition-all ${
                         req.manualRemark
                           ? "bg-amber-100 text-amber-700 hover:bg-amber-200"
@@ -704,7 +730,7 @@ export default function OrderPlaceTable({ data, vendors, onRefresh, onCancel }: 
                           onChange={(e) => setNoteDraft(e.target.value)}
                           rows={3}
                           autoFocus
-                          placeholder="Yaha manual note likho..."
+                          placeholder="Write a manual note here..."
                           className="w-full p-2 text-xs border border-slate-200 rounded-lg focus:outline-none focus:border-blue-500 resize-none"
                         />
                         <div className="flex items-center justify-between mt-2">

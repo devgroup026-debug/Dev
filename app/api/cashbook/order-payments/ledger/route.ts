@@ -8,7 +8,7 @@ export const GET = cbHandler(async (req: Request) => {
   const actor = await getCbActor(req);
   requirePerm(actor, "cashbookOrderPayment", "cashbookAllEntries", "cashbookApprove");
   const institute = (new URL(req.url).searchParams.get("institute") || "").trim();
-  if (!institute) throw new CbError(400, "Institute chuno");
+  if (!institute) throw new CbError(400, "Choose an institute");
   const rows: any[] = await CashbookEntry.find({ type: "ORDER_PAYMENT_CASH", institute, status: { $in: ["APPROVED", "PENDING"] } })
     .sort({ date: 1, createdAt: 1 })
     .lean();

@@ -196,7 +196,7 @@ export default function AddVendorModal({ isOpen, onClose, onCreated }: AddVendor
                 </datalist>
               </div>
               {formData.place.trim() && !placeCounts[normPlace(formData.place)] && !placeSuggestion && (
-                <p className="text-[10px] font-bold text-amber-600 ml-1">Naya place - list me nahi hai</p>
+                <p className="text-[10px] font-bold text-amber-600 ml-1">New place - not in the list</p>
               )}
             </div>
             <div className="space-y-1.5">
@@ -217,8 +217,8 @@ export default function AddVendorModal({ isOpen, onClose, onCreated }: AddVendor
           {placeSuggestion && (
             <div className="bg-amber-50 border border-amber-200 rounded-xl p-3 space-y-2">
               <p className="text-xs font-bold text-amber-800">
-                &quot;{normPlace(formData.place)}&quot; list me nahi hai. Kya aapka matlab{" "}
-                <span className="text-amber-900 underline">{placeSuggestion}</span> hai?
+                &quot;{normPlace(formData.place)}&quot; is not in the list. Did you mean{" "}
+                <span className="text-amber-900 underline">{placeSuggestion}</span>?
               </p>
               <div className="flex gap-2">
                 <button
@@ -236,7 +236,7 @@ export default function AddVendorModal({ isOpen, onClose, onCreated }: AddVendor
                   onClick={() => saveVendor(true)}
                   className="flex-1 bg-white border border-amber-300 text-amber-800 text-[10px] font-black uppercase py-2 rounded-lg"
                 >
-                  Nahi, naya place hi sahi hai
+                  No, the new place is correct
                 </button>
               </div>
             </div>

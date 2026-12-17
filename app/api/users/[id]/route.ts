@@ -21,7 +21,7 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     const users = (await clientPromise).db().collection("users");
     const me = await getSessionUser(req);
     if (me?.id === id && me.permissions.boss && data.permissions && !data.permissions.boss) {
-      return NextResponse.json({ error: "Aap apna khud ka Boss access nahi hata sakte" }, { status: 400 });
+      return NextResponse.json({ error: "You cannot remove your own Boss access" }, { status: 400 });
     }
     if (
       data.username &&
@@ -55,7 +55,7 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ i
     const { id } = await params;
     if (!ObjectId.isValid(id)) return NextResponse.json({ error: "Invalid ID format" }, { status: 400 });
     if ((await getSessionUser(req))?.id === id) {
-      return NextResponse.json({ error: "Aap khud ko delete nahi kar sakte" }, { status: 400 });
+      return NextResponse.json({ error: "You cannot delete yourself" }, { status: 400 });
     }
 
     const result = await (await clientPromise).db().collection("users").deleteOne({ _id: new ObjectId(id) });

@@ -24,6 +24,6 @@ export async function respond(fn: () => Promise<any>, successStatus = 200) {
       return NextResponse.json({ error: err.message }, { status: 400 });
     }
     console.error("Tasks API error:", err);
-    return NextResponse.json({ error: err?.message || "Task request fail ho gayi" }, { status: 500 });
+    return NextResponse.json({ error: err?.message || "Task request failed" }, { status: 500 });
   }
 }

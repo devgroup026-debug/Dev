@@ -11,8 +11,8 @@ export const POST = cbHandler(async (req: Request) => {
   requirePerm(actor, "cashbookEntry");
   const form = await req.formData();
   const file = form.get("file");
-  if (!(file instanceof File)) throw new CbError(400, "File nahi mili");
-  if (file.size > MAX_BYTES) throw new CbError(400, "File 8 MB se badi hai");
+  if (!(file instanceof File)) throw new CbError(400, "File not received");
+  if (file.size > MAX_BYTES) throw new CbError(400, "File is larger than 8 MB");
   if (!ALLOWED.includes(file.type)) throw new CbError(400, "Sirf photo (jpg/png/webp) ya PDF chalegi");
   const safe = file.name.replace(/[^a-zA-Z0-9._-]/g, "_").slice(-80);
   const key = `cashbook-bills/${Date.now()}-${safe}`;

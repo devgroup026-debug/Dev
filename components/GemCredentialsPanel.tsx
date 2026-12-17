@@ -191,14 +191,14 @@ export default function GemCredentialsPanel() {
 
   const handleLogin = async (cred: GemCredential) => {
     if (!cred.gemUserId || !cred.gemPassword) {
-      alert("Pehle User ID aur Password save karo.");
+      alert("Save the User ID and Password first.");
       return;
     }
     setLoggingInFirm(cred.firmCode);
     try {
       await triggerGemLogin({ gemUserId: cred.gemUserId, gemPassword: cred.gemPassword, gemMailId: cred.gemMailId });
     } catch (err: any) {
-      alert("GeM login trigger nahi hua: " + err.message);
+      alert("GeM login did not start: " + err.message);
     } finally {
       setLoggingInFirm(null);
     }
