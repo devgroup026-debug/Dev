@@ -203,9 +203,10 @@ interface RateVariantRow {
 // UP only (never down, unlike the ± tool) by a cumulative random amount
 // from the same brackets, so the grand total strictly increases L1 < L2 <
 // L3 by construction - the whole point being that L1 always wins.
-const BOQ_VARIANT_COLORS = ["00B050", "92D050", "00B0F0"]; // L1, L2, L3 - matches the user's own reference file exactly
-const DEFAULT_BOQ_VARIANT_L2_PERCENT = "0.5";
-const DEFAULT_BOQ_VARIANT_L3_PERCENT = "0.7";
+const BOQ_VARIANT_COLORS = ["00B050", "92D050", "00B0F0", "FFC000"]; // L1, L2, L3 (reference file), L4 amber
+// Default % over L1 for L2, L3, L4.
+const DEFAULT_BOQ_VARIANT_PERCENTS = ["0.5", "0.7", "0.9"];
+type BoqVariantCount = 2 | 3 | 4;
 // GeM's own gem-offer-price-items export title-cases each item and
 // appends "∗ :" (confirmed against a real sample file) - replicated
 // exactly so the generated file matches what GeM itself would produce.
@@ -518,13 +519,13 @@ function DocumentMakerPageInner() {
   // display name) because its firmCode now feeds straight into the
   // generated gem-offer-price-items file name below, by request - no longer
   // "reference only".
-  const [boqVariantCount, setBoqVariantCount] = useState<2 | 3>(2);
+  const [boqVariantCount, setBoqVariantCount] = useState<BoqVariantCount>(2);
   const [boqVariantParties, setBoqVariantParties] = useState<Record<number, string>>({});
   // L1 is always exactly the filled Rate column; L2/L3 are each computed
   // straight off L1 (not chained off each other) as "item rate + this many
   // percent", independently configurable per request.
-  const [boqVariantL2Percent, setBoqVariantL2Percent] = useState(DEFAULT_BOQ_VARIANT_L2_PERCENT);
-  const [boqVariantL3Percent, setBoqVariantL3Percent] = useState(DEFAULT_BOQ_VARIANT_L3_PERCENT);
+  // [L2 %, L3 %, L4 %] over L1.
+  const [boqVariantPercents, setBoqVariantPercents] = useState<string[]>(DEFAULT_BOQ_VARIANT_PERCENTS);
   const [boqRateVariants, setBoqRateVariants] = useState<BoqVariantRow[] | null>(null);
   const [downloadingBoqVariants, setDownloadingBoqVariants] = useState(false);
 
@@ -1383,15 +1384,21 @@ function DocumentMakerPageInner() {
   // see /api/gem-bids/boq/save-variants and the Bid Summary page, which
   // reads this to bump each assigned firm's Final Rate by its own variant's
   // % rather than just showing every firm the plain L1 total.
-  const persistVariantPercents = (parties: Record<number, string>, count: number, l2Pct: string, l3Pct: string) => {
+  const persistVariantPercents = (parties: Record<number, string>, count: number, pcts: string[]) => {
     if (!selectedBidId) return;
     const percents: Record<string, number> = {};
+    // Which L (1-4) each firm was given - shown in Bid Summary.
+    const levels: Record<string, number> = {};
     const v1Party = parties[1];
-    if (v1Party) percents[v1Party] = 0;
+    if (v1Party) {
+      percents[v1Party] = 0;
+      levels[v1Party] = 1;
+    }
     for (let v = 2; v <= count; v++) {
       const partyId = parties[v];
       if (!partyId) continue;
-      percents[partyId] = v === 2 ? parseFloat(l2Pct) || 0 : parseFloat(l3Pct) || 0;
+      percents[partyId] = parseFloat(pcts[v - 2]) || 0;
+      levels[partyId] = v;
     }
     fetch("/api/gem-bids/boq/save-variants", {
       method: "POST",
@@ -1401,14 +1408,15 @@ function DocumentMakerPageInner() {
       body: JSON.stringify({
         bidId: selectedBidId,
         variantPartyPercents: percents,
+        variantPartyLevels: levels,
         items: boqItems.map((it) => ({ itemNumber: it.itemNumber, itemTitle: it.itemTitle, rate: it.rate, quantity: it.quantity })),
       }),
     }).catch(() => {});
   };
 
   const generateBoqRateVariants = () => {
-    persistVariantPercents(boqVariantParties, boqVariantCount, boqVariantL2Percent, boqVariantL3Percent);
-    const percents = [parseFloat(boqVariantL2Percent) || 0, parseFloat(boqVariantL3Percent) || 0];
+    persistVariantPercents(boqVariantParties, boqVariantCount, boqVariantPercents);
+    const percents = boqVariantPercents.map((p) => parseFloat(p) || 0);
     const rows: BoqVariantRow[] = boqItems.map((it) => {
       const qty = parseFloat(it.quantity) || 0;
       const baseRate = parseFloat(it.rate) || 0;
@@ -2296,22 +2304,21 @@ function DocumentMakerPageInner() {
                     <FiPercent className="text-purple-600" size={14} /> BOQ Rate Variants
                   </h3>
                   <p className="text-[10px] text-slate-400 mt-1">
-                    Builds a GeM-ready BOQ-Filled file (VARIANT 1/2/3 columns, color-coded exactly like GeM&apos;s own
-                    L1/L2/L3) plus one gem-offer-price-items upload file per variant, ready to download together.
-                    Variant 1 (L1) is always exactly your filled Rate column; L2/L3 are each L1&apos;s own rate plus
-                    the percent set below, so the grand total always comes out L1 &lt; L2
-                    {boqVariantCount === 3 ? " < L3" : ""} - L1 wins, every time.
+                    Builds a GeM-ready BOQ-Filled file (VARIANT 1-{boqVariantCount} columns, color-coded like GeM&apos;s own
+                    L1/L2/L3/L4) plus one gem-offer-price-items upload file per variant, ready to download together.
+                    Variant 1 (L1) is always exactly your filled Rate column; L2-L4 are each L1&apos;s own rate plus
+                    the percent set below. Each party&apos;s rate is saved in Bid Summary.
                   </p>
                 </div>
                 <div className="p-5 flex flex-col gap-3">
                   <div className="flex flex-wrap items-center gap-3">
                     <div className="flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-xl p-1">
-                      {([2, 3] as const).map((n) => (
+                      {([2, 3, 4] as const).map((n) => (
                         <button
                           key={n}
                           onClick={() => {
                             setBoqVariantCount(n);
-                            persistVariantPercents(boqVariantParties, n, boqVariantL2Percent, boqVariantL3Percent);
+                            persistVariantPercents(boqVariantParties, n, boqVariantPercents);
                           }}
                           className={`px-4 py-1.5 rounded-lg text-[11px] font-black uppercase tracking-wide transition-colors ${
                             boqVariantCount === n ? "bg-purple-600 text-white shadow" : "text-slate-500 hover:text-slate-800"
@@ -2321,46 +2328,29 @@ function DocumentMakerPageInner() {
                         </button>
                       ))}
                     </div>
-                    <div className="flex items-center gap-1.5">
-                      <span
-                        className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded text-white"
-                        style={{ backgroundColor: `#${BOQ_VARIANT_COLORS[1]}` }}
-                      >
-                        L2 = L1 +
-                      </span>
-                      <input
-                        type="number"
-                        step="0.01"
-                        value={boqVariantL2Percent}
-                        onChange={(e) => {
-                          setBoqVariantL2Percent(e.target.value);
-                          persistVariantPercents(boqVariantParties, boqVariantCount, e.target.value, boqVariantL3Percent);
-                        }}
-                        className="w-16 border border-slate-200 rounded px-2 py-1 text-[10px] text-right focus:outline-none focus:ring-1 focus:ring-purple-400"
-                      />
-                      <span className="text-[10px] text-slate-400">%</span>
-                    </div>
-                    {boqVariantCount === 3 && (
-                      <div className="flex items-center gap-1.5">
+                    {Array.from({ length: boqVariantCount - 1 }, (_, k) => (
+                      <div key={k} className="flex items-center gap-1.5">
                         <span
                           className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded text-white"
-                          style={{ backgroundColor: `#${BOQ_VARIANT_COLORS[2]}` }}
+                          style={{ backgroundColor: `#${BOQ_VARIANT_COLORS[k + 1]}` }}
                         >
-                          L3 = L1 +
+                          L{k + 2} = L1 +
                         </span>
                         <input
                           type="number"
                           step="0.01"
-                          value={boqVariantL3Percent}
+                          value={boqVariantPercents[k]}
                           onChange={(e) => {
-                            setBoqVariantL3Percent(e.target.value);
-                            persistVariantPercents(boqVariantParties, boqVariantCount, boqVariantL2Percent, e.target.value);
+                            const next = [...boqVariantPercents];
+                            next[k] = e.target.value;
+                            setBoqVariantPercents(next);
+                            persistVariantPercents(boqVariantParties, boqVariantCount, next);
                           }}
                           className="w-16 border border-slate-200 rounded px-2 py-1 text-[10px] text-right focus:outline-none focus:ring-1 focus:ring-purple-400"
                         />
                         <span className="text-[10px] text-slate-400">%</span>
                       </div>
-                    )}
+                    ))}
                     <button
                       onClick={generateBoqRateVariants}
                       className="flex items-center gap-1.5 bg-purple-600 hover:bg-purple-700 text-white font-black uppercase text-[10px] tracking-wide py-2 px-4 rounded-lg transition-colors"
@@ -2383,7 +2373,7 @@ function DocumentMakerPageInner() {
                           onChange={(e) => {
                             const next = { ...boqVariantParties, [i + 1]: e.target.value };
                             setBoqVariantParties(next);
-                            persistVariantPercents(next, boqVariantCount, boqVariantL2Percent, boqVariantL3Percent);
+                            persistVariantPercents(next, boqVariantCount, boqVariantPercents);
                           }}
                           className="border border-slate-200 rounded px-2 py-1 text-[10px] focus:outline-none focus:ring-1 focus:ring-purple-400"
                         >

@@ -20,6 +20,7 @@ interface BidSummaryBid {
   currentSection: string;
   savedFirmIds: string[];
   percentByParty: Record<string, number>;
+  levelByParty?: Record<string, number>;
   savedAtByParty: Record<string, string>;
   bidEndDateTime: string;
   items: string;
@@ -41,6 +42,7 @@ interface SummaryRow {
   finalRate: number | null;
   rateSaved: boolean;
   percent: number;
+  level: number;
   result: string;
   remark: string;
 }
@@ -104,7 +106,7 @@ export default function BidSummaryPage() {
       const matchedInstitute = guessInstituteForAddress(b.address || "", sellers);
       const bid = { ...b, address: matchedInstitute || b.address };
       if (b.partyIds.length === 0) {
-        out.push({ bid, partyId: null, firmName: "—", finalRate: b.hasRates ? b.baseTotal : null, rateSaved: false, percent: 0, result: "", remark: "" });
+        out.push({ bid, partyId: null, firmName: "—", finalRate: b.hasRates ? b.baseTotal : null, rateSaved: false, percent: 0, level: 0, result: "", remark: "" });
         continue;
       }
       for (const pid of b.partyIds) {
@@ -116,6 +118,7 @@ export default function BidSummaryPage() {
           finalRate: b.hasRates ? b.finalRateByParty[pid] ?? b.baseTotal : null,
           rateSaved: (b.savedFirmIds || []).includes(pid),
           percent: b.percentByParty?.[pid] || 0,
+          level: b.levelByParty?.[pid] || 0,
           result: summary.result || "",
           remark: summary.remark || "",
         });
@@ -345,7 +348,8 @@ export default function BidSummaryPage() {
                             {r.finalRate != null ? r.finalRate.toLocaleString("en-IN", { maximumFractionDigits: 2 }) : "—"}
                             {r.rateSaved && (
                               <div className="text-[9px] font-bold text-emerald-600">
-                                Saved{r.percent ? ` · +${r.percent}%` : " · L1"}
+                                Saved · {r.level ? `L${r.level}` : r.percent ? "" : "L1"}
+                                {r.percent ? `${r.level ? " " : ""}+${r.percent}%` : ""}
                               </div>
                             )}
                           </td>

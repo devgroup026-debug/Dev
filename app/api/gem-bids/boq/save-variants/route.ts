@@ -30,9 +30,21 @@ export async function POST(req: Request) {
       if (Number.isFinite(n)) clean[partyId] = n;
     }
 
+    // Optional { [companyId]: 1-4 } - which L each firm was given.
+    const levels: Record<string, number> = {};
+    const rawLevels = body.variantPartyLevels;
+    if (rawLevels && typeof rawLevels === "object" && !Array.isArray(rawLevels)) {
+      for (const [partyId, lv] of Object.entries(rawLevels)) {
+        const n = Number(lv);
+        if (clean[partyId] !== undefined && Number.isInteger(n) && n >= 1 && n <= 4) levels[partyId] = n;
+      }
+    }
+
     const client = await clientPromise;
     const db = client.db(DB_NAME);
-    await db.collection("gem_bids").updateOne({ _id: new ObjectId(bidId) }, { $set: { boqVariantPartyPercents: clean } });
+    await db
+      .collection("gem_bids")
+      .updateOne({ _id: new ObjectId(bidId) }, { $set: { boqVariantPartyPercents: clean, boqVariantPartyLevels: levels } });
 
     // Save each assigned firm's own final rates (L1 + its variant %) under its
     // name. `items` (the Rate column as currently on screen) is optional - when

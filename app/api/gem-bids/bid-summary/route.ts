@@ -47,6 +47,7 @@ export async function GET() {
             selectedPartyId: 1,
             boqRates: 1,
             boqVariantPartyPercents: 1,
+            boqVariantPartyLevels: 1,
             firmRates: 1,
             summaryByParty: 1,
           },
@@ -61,6 +62,10 @@ export async function GET() {
       const savedFirmIds = Object.keys(b.firmRates || {});
       const partyIds: string[] = [...new Set([...selected, ...savedFirmIds])];
       const percentByParty: Record<string, number> = {};
+      const levelByParty: Record<string, number> = {};
+      for (const [pid, lv] of Object.entries(b.boqVariantPartyLevels || {})) {
+        if (savedFirmIds.includes(pid)) levelByParty[pid] = Number(lv) || 0;
+      }
       const savedAtByParty: Record<string, string> = {};
       for (const pid of savedFirmIds) {
         percentByParty[pid] = Number(b.firmRates[pid]?.percent) || 0;
@@ -98,6 +103,7 @@ export async function GET() {
         currentSection: b.currentSection || "",
         savedFirmIds,
         percentByParty,
+        levelByParty,
         savedAtByParty,
         bidEndDateTime: b.bidEndDateTime || "",
         items: b.items || "",
