@@ -21,6 +21,7 @@ interface BidSummaryBid {
   savedFirmIds: string[];
   percentByParty: Record<string, number>;
   levelByParty?: Record<string, number>;
+  manualByParty?: Record<string, number>;
   savedAtByParty: Record<string, string>;
   bidEndDateTime: string;
   items: string;
@@ -43,6 +44,7 @@ interface SummaryRow {
   rateSaved: boolean;
   percent: number;
   level: number;
+  manual: number;
   result: string;
   remark: string;
 }
@@ -106,7 +108,7 @@ export default function BidSummaryPage() {
       const matchedInstitute = guessInstituteForAddress(b.address || "", sellers);
       const bid = { ...b, address: matchedInstitute || b.address };
       if (b.partyIds.length === 0) {
-        out.push({ bid, partyId: null, firmName: "—", finalRate: b.hasRates ? b.baseTotal : null, rateSaved: false, percent: 0, level: 0, result: "", remark: "" });
+        out.push({ bid, partyId: null, firmName: "—", finalRate: b.hasRates ? b.baseTotal : null, rateSaved: false, percent: 0, level: 0, manual: 0, result: "", remark: "" });
         continue;
       }
       for (const pid of b.partyIds) {
@@ -119,6 +121,7 @@ export default function BidSummaryPage() {
           rateSaved: (b.savedFirmIds || []).includes(pid),
           percent: b.percentByParty?.[pid] || 0,
           level: b.levelByParty?.[pid] || 0,
+          manual: b.manualByParty?.[pid] || 0,
           result: summary.result || "",
           remark: summary.remark || "",
         });
@@ -350,6 +353,7 @@ export default function BidSummaryPage() {
                               <div className="text-[9px] font-bold text-emerald-600">
                                 Saved · {r.level ? `L${r.level}` : r.percent ? "" : "L1"}
                                 {r.percent ? `${r.level ? " " : ""}+${r.percent}%` : ""}
+                                {r.manual ? <span className="text-purple-600"> · {r.manual} manual</span> : null}
                               </div>
                             )}
                           </td>

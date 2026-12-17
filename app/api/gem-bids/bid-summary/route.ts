@@ -63,12 +63,14 @@ export async function GET() {
       const partyIds: string[] = [...new Set([...selected, ...savedFirmIds])];
       const percentByParty: Record<string, number> = {};
       const levelByParty: Record<string, number> = {};
+      const manualByParty: Record<string, number> = {};
       for (const [pid, lv] of Object.entries(b.boqVariantPartyLevels || {})) {
         if (savedFirmIds.includes(pid)) levelByParty[pid] = Number(lv) || 0;
       }
       const savedAtByParty: Record<string, string> = {};
       for (const pid of savedFirmIds) {
         percentByParty[pid] = Number(b.firmRates[pid]?.percent) || 0;
+        if (Number(b.firmRates[pid]?.manualCount) > 0) manualByParty[pid] = Number(b.firmRates[pid].manualCount);
         const at = b.firmRates[pid]?.savedAt;
         if (at) savedAtByParty[pid] = new Date(at).toISOString();
       }
@@ -104,6 +106,7 @@ export async function GET() {
         savedFirmIds,
         percentByParty,
         levelByParty,
+        manualByParty,
         savedAtByParty,
         bidEndDateTime: b.bidEndDateTime || "",
         items: b.items || "",

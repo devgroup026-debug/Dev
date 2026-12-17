@@ -224,7 +224,8 @@ interface BoqVariantRow {
   consigneeId: string;
   deliveryPeriod: string;
   rate: number;
-  variants: { rate: number; total: number }[];
+  // manual = rate typed by hand in the variant table (not L1 + %)
+  variants: { rate: number; total: number; manual?: boolean }[];
 }
 
 interface DownloadResult {
@@ -1384,8 +1385,15 @@ function DocumentMakerPageInner() {
   // see /api/gem-bids/boq/save-variants and the Bid Summary page, which
   // reads this to bump each assigned firm's Final Rate by its own variant's
   // % rather than just showing every firm the plain L1 total.
-  const persistVariantPercents = (parties: Record<number, string>, count: number, pcts: string[]) => {
+  const persistVariantPercents = (
+    parties: Record<number, string>,
+    count: number,
+    pcts: string[],
+    rows: BoqVariantRow[] | null = boqRateVariants
+  ) => {
     if (!selectedBidId) return;
+    // Hand-typed L2-L4 rates, per firm: { companyId: { itemNumber: rate } }
+    const rateOverrides: Record<string, Record<string, number>> = {};
     const percents: Record<string, number> = {};
     // Which L (1-4) each firm was given - shown in Bid Summary.
     const levels: Record<string, number> = {};
@@ -1399,6 +1407,10 @@ function DocumentMakerPageInner() {
       if (!partyId) continue;
       percents[partyId] = parseFloat(pcts[v - 2]) || 0;
       levels[partyId] = v;
+      for (const r of rows || []) {
+        const cell = r.variants[v - 1];
+        if (cell?.manual) (rateOverrides[partyId] ||= {})[r.itemNumber] = cell.rate;
+      }
     }
     fetch("/api/gem-bids/boq/save-variants", {
       method: "POST",
@@ -1409,13 +1421,13 @@ function DocumentMakerPageInner() {
         bidId: selectedBidId,
         variantPartyPercents: percents,
         variantPartyLevels: levels,
+        partyRateOverrides: rateOverrides,
         items: boqItems.map((it) => ({ itemNumber: it.itemNumber, itemTitle: it.itemTitle, rate: it.rate, quantity: it.quantity })),
       }),
     }).catch(() => {});
   };
 
   const generateBoqRateVariants = () => {
-    persistVariantPercents(boqVariantParties, boqVariantCount, boqVariantPercents);
     const percents = boqVariantPercents.map((p) => parseFloat(p) || 0);
     const rows: BoqVariantRow[] = boqItems.map((it) => {
       const qty = parseFloat(it.quantity) || 0;
@@ -1439,6 +1451,24 @@ function DocumentMakerPageInner() {
       };
     });
     setBoqRateVariants(rows);
+    // Regenerate = fresh L1 + % rates, so hand-typed rates are cleared too.
+    persistVariantPercents(boqVariantParties, boqVariantCount, boqVariantPercents, rows);
+  };
+
+  // Hand-edit one L2-L4 cell in the variant table.
+  const editBoqVariantRate = (rowIdx: number, vIdx: number, value: string) => {
+    setBoqRateVariants((prev) => {
+      if (!prev) return prev;
+      return prev.map((r, i) => {
+        if (i !== rowIdx) return r;
+        const qty = parseFloat(r.quantity) || 0;
+        const rate = parseFloat(value) || 0;
+        const variants = r.variants.map((c, j) =>
+          j === vIdx ? { rate, total: Math.round(qty * rate * 100) / 100, manual: true } : c
+        );
+        return { ...r, variants };
+      });
+    });
   };
 
   const boqVariantGrandTotals = useMemo(() => {
@@ -2359,9 +2389,12 @@ function DocumentMakerPageInner() {
                     </button>
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-3">
+                  <div
+                    className="flex items-center gap-2 overflow-x-auto"
+                    title="Which real GeM seller account to upload each variant under - its firm code also goes into that variant's gem-offer-price-items file name."
+                  >
                     {Array.from({ length: boqVariantCount }, (_, i) => (
-                      <div key={i} className="flex items-center gap-1.5">
+                      <div key={i} className="flex items-center gap-1 shrink-0">
                         <span
                           className="text-[9px] font-black uppercase px-1.5 py-0.5 rounded text-white"
                           style={{ backgroundColor: `#${BOQ_VARIANT_COLORS[i]}` }}
@@ -2375,9 +2408,10 @@ function DocumentMakerPageInner() {
                             setBoqVariantParties(next);
                             persistVariantPercents(next, boqVariantCount, boqVariantPercents);
                           }}
-                          className="border border-slate-200 rounded px-2 py-1 text-[10px] focus:outline-none focus:ring-1 focus:ring-purple-400"
+                          title={companies.find((c) => c._id === boqVariantParties[i + 1])?.firmName || "Select party"}
+                          className="w-32 border border-slate-200 rounded px-1.5 py-1 text-[10px] focus:outline-none focus:ring-1 focus:ring-purple-400"
                         >
-                          <option value="">Select party...</option>
+                          <option value="">Party...</option>
                           {companies.map((c) => (
                             <option key={c._id} value={c._id}>
                               {c.firmCode ? `${c.firmCode} - ${c.firmName}` : c.firmName}
@@ -2386,10 +2420,6 @@ function DocumentMakerPageInner() {
                         </select>
                       </div>
                     ))}
-                    <span className="text-[9px] text-slate-400">
-                      Which real GeM seller account to upload each variant under - its short name (firm code) also
-                      goes into that variant&apos;s gem-offer-price-items file name.
-                    </span>
                   </div>
 
                   {boqRateVariants && (
@@ -2414,7 +2444,7 @@ function DocumentMakerPageInner() {
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-slate-100">
-                            {boqRateVariants.map((r) => (
+                            {boqRateVariants.map((r, rowIdx) => (
                               <tr key={r.itemNumber}>
                                 <td className="py-2 px-2 font-bold text-slate-700 max-w-[260px] truncate" title={r.itemTitle}>
                                   {r.itemTitle}
@@ -2428,7 +2458,23 @@ function DocumentMakerPageInner() {
                                     className="py-2 px-2 text-right whitespace-nowrap"
                                     style={{ backgroundColor: `#${BOQ_VARIANT_COLORS[i]}22` }}
                                   >
-                                    <span className="font-bold text-slate-700">{v.rate || "—"}</span>{" "}
+                                    {i === 0 ? (
+                                      <span className="font-bold text-slate-700">{v.rate || "—"}</span>
+                                    ) : (
+                                      <input
+                                        type="number"
+                                        step="0.01"
+                                        value={v.rate || ""}
+                                        onChange={(e) => editBoqVariantRate(rowIdx, i, e.target.value)}
+                                        onBlur={() =>
+                                          persistVariantPercents(boqVariantParties, boqVariantCount, boqVariantPercents)
+                                        }
+                                        title={v.manual ? "Haath se badla hua rate" : "Rate badalne ke liye type karo"}
+                                        className={`w-20 text-right font-bold rounded px-1 py-0.5 text-[11px] border focus:outline-none focus:ring-1 focus:ring-purple-400 ${
+                                          v.manual ? "border-purple-400 bg-purple-50 text-purple-800" : "border-transparent bg-white/60 text-slate-700"
+                                        }`}
+                                      />
+                                    )}{" "}
                                     <span className="text-slate-400">({v.total.toLocaleString("en-IN", { maximumFractionDigits: 2 })})</span>
                                   </td>
                                 ))}

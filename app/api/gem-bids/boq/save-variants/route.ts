@@ -40,17 +40,34 @@ export async function POST(req: Request) {
       }
     }
 
+    // Optional { [companyId]: { [itemNumber]: rate } } - L2-L4 rates typed by
+    // hand in the variant table. Sent = replaces the stored set.
+    let rateOverrides: Record<string, Record<string, number>> | undefined;
+    const rawOv = body.partyRateOverrides;
+    if (rawOv && typeof rawOv === "object" && !Array.isArray(rawOv)) {
+      rateOverrides = {};
+      for (const [partyId, items] of Object.entries(rawOv)) {
+        if (clean[partyId] === undefined || !items || typeof items !== "object") continue;
+        const m: Record<string, number> = {};
+        for (const [itemNo, rate] of Object.entries(items as Record<string, unknown>)) {
+          const n = Number(rate);
+          if (Number.isFinite(n) && n > 0) m[String(itemNo)] = n;
+        }
+        if (Object.keys(m).length) rateOverrides[partyId] = m;
+      }
+    }
+
     const client = await clientPromise;
     const db = client.db(DB_NAME);
-    await db
-      .collection("gem_bids")
-      .updateOne({ _id: new ObjectId(bidId) }, { $set: { boqVariantPartyPercents: clean, boqVariantPartyLevels: levels } });
+    const setDoc: Record<string, unknown> = { boqVariantPartyPercents: clean, boqVariantPartyLevels: levels };
+    if (rateOverrides) setDoc.boqVariantPartyRateOverrides = rateOverrides;
+    await db.collection("gem_bids").updateOne({ _id: new ObjectId(bidId) }, { $set: setDoc });
 
     // Save each assigned firm's own final rates (L1 + its variant %) under its
     // name. `items` (the Rate column as currently on screen) is optional - when
     // sent, it wins over the last saved boqRates so an unsaved edit isn't missed.
     const items = Array.isArray(body.items) ? body.items : undefined;
-    const firmRatesSaved = await syncFirmRates(db, { _id: new ObjectId(bidId) }, { percents: clean, items });
+    const firmRatesSaved = await syncFirmRates(db, { _id: new ObjectId(bidId) }, { percents: clean, items, rateOverrides });
 
     return NextResponse.json({ success: true, firmRatesSaved });
   } catch (error: any) {

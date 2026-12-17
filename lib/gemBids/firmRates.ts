@@ -16,6 +16,7 @@ export type FirmRates = Record<
   {
     source: "variant" | "auto";
     percent: number;
+    manualCount?: number; // items whose rate was typed by hand
     rates: { itemNumber: string; itemTitle: string; quantity: string; rate: number; total: number }[];
     grandTotal: number;
     savedAt: Date;
@@ -24,24 +25,36 @@ export type FirmRates = Record<
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
-function buildFirm(boqRates: any[], percent: number, source: "variant" | "auto", now: Date) {
+// manual: { itemNumber: rate } typed by hand in BOQ Rate Variants - wins over L1 + %.
+function buildFirm(boqRates: any[], percent: number, source: "variant" | "auto", now: Date, manual?: Record<string, number>) {
+  let manualCount = 0;
   const rates = boqRates
     .filter((r) => parseFloat(r.rate) > 0)
     .map((r) => {
       const qty = parseFloat(r.quantity) || 0;
-      const rate = round2(parseFloat(r.rate) * (1 + percent / 100));
-      return { itemNumber: String(r.itemNumber || ""), itemTitle: String(r.itemTitle || ""), quantity: String(r.quantity || ""), rate, total: round2(qty * rate) };
+      const key = String(r.itemNumber || "");
+      const typed = manual?.[key];
+      const useTyped = typeof typed === "number" && typed > 0;
+      if (useTyped) manualCount++;
+      const rate = useTyped ? round2(typed) : round2(parseFloat(r.rate) * (1 + percent / 100));
+      return { itemNumber: key, itemTitle: String(r.itemTitle || ""), quantity: String(r.quantity || ""), rate, total: round2(qty * rate) };
     });
-  return { source, percent, rates, grandTotal: round2(rates.reduce((s, r) => s + r.total, 0)), savedAt: now };
+  return { source, percent, manualCount, rates, grandTotal: round2(rates.reduce((s, r) => s + r.total, 0)), savedAt: now };
 }
 
-export function computeFirmRates(bid: any, overrides?: { items?: any[]; percents?: Record<string, number> }): FirmRates {
+export function computeFirmRates(
+  bid: any,
+  overrides?: { items?: any[]; percents?: Record<string, number>; rateOverrides?: Record<string, Record<string, number>> }
+): FirmRates {
   const now = new Date();
   const boqRates: any[] = overrides?.items ?? bid.boqRates ?? [];
   const percents: Record<string, number> = overrides?.percents ?? bid.boqVariantPartyPercents ?? {};
+  const manualByParty: Record<string, Record<string, number>> =
+    overrides?.rateOverrides ?? bid.boqVariantPartyRateOverrides ?? {};
   const out: FirmRates = {};
   if (!boqRates.some((r) => parseFloat(r.rate) > 0)) return out;
-  for (const [pid, pct] of Object.entries(percents)) out[pid] = buildFirm(boqRates, Number(pct) || 0, "variant", now);
+  for (const [pid, pct] of Object.entries(percents))
+    out[pid] = buildFirm(boqRates, Number(pct) || 0, "variant", now, manualByParty[pid]);
   const partyIds: string[] = bid.selectedPartyIds?.length ? bid.selectedPartyIds : bid.selectedPartyId ? [bid.selectedPartyId] : [];
   const first = partyIds[0];
   if (first && !out[first]) out[first] = buildFirm(boqRates, 0, "auto", now);
@@ -52,7 +65,7 @@ export function computeFirmRates(bid: any, overrides?: { items?: any[]; percents
 export async function syncFirmRates(
   db: Db,
   filter: { _id: ObjectId } | { bidNo: string },
-  overrides?: { items?: any[]; percents?: Record<string, number> }
+  overrides?: { items?: any[]; percents?: Record<string, number>; rateOverrides?: Record<string, Record<string, number>> }
 ): Promise<string[]> {
   const col = db.collection("gem_bids");
   const bid = await col.findOne(filter);
