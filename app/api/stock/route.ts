@@ -7,6 +7,7 @@ const CHUNK_CONCURRENCY = 12;
 const STOCK_PROJECTION = {
   sku: 1, itemName: 1, category: 1, location: 1, reQty: 1, quantity: 1, unit: 1, hidden: 1, rate: 1,
   variantGroup: 1, variantLabel: 1, hsnSac: 1, gstPercent: 1, hsnGstConfirmed: 1, specification: 1,
+  aliases: 1, mergedInto: 1,
 };
 
 const escapeRegex =(s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -35,7 +36,8 @@ export async function GET(req: Request) {
       filter = { variantGroup, hidden: { $ne: true } };
     } else if (searchParams.has("search")) {
       const rx = { $regex: escapeRegex((searchParams.get("search") || "").trim()), $options: "i" };
-      filter = { hidden: { $ne: true }, $or: [{ itemName: rx }, { sku: rx }, { category: rx }] };
+      // aliases = linked names of a master item (Stock page -> Merge / Linked Names)
+      filter = { hidden: { $ne: true }, $or: [{ itemName: rx }, { sku: rx }, { category: rx }, { aliases: rx }] };
       limit = Number.isFinite(limitParam) && limitParam > 0 ? Math.min(limitParam, 100) : 20;
     }
 
@@ -100,6 +102,8 @@ export async function GET(req: Request) {
         gstPercent: item.gstPercent || 0,
         hsnGstConfirmed: item.hsnGstConfirmed || false,
         specification: item.specification || "",
+        aliases: Array.isArray(item.aliases) ? item.aliases : [],
+        mergedInto: item.mergedInto || "",
         ...(withOrdered ? { orderedQty: orderedBySku.get(item.sku) || 0 } : {}),
       };
     });

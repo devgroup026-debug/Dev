@@ -29,14 +29,11 @@ export async function GET(req: Request) {
       const groups = await col
         .aggregate([
           { $sort: { createdAt: 1 } },
-          { $group: { _id: "$sku", count: { $sum: 1 }, keys: { $push: { $arrayElemAt: ["$photoKeys", 0] } } } },
+          { $group: { _id: "$sku", count: { $sum: 1 } } },
         ])
         .toArray();
-      const summary: Record<string, { count: number; coverUrl: string }> = {};
-      for (const g of groups) {
-        const key = (g.keys as (string | null)[]).find(Boolean);
-        summary[String(g._id)] = { count: g.count, coverUrl: key ? await getSignedDownloadUrl(key, 3600) : "" };
-      }
+      const summary: Record<string, { count: number }> = {};
+      for (const g of groups) summary[String(g._id)] = { count: g.count };
       return NextResponse.json({ summary });
     }
 

@@ -17,6 +17,7 @@ const userSchema = new mongoose.Schema({
         manageStock: { type: Boolean, default: false },
         receivePurchaseRate: { type: Boolean, default: false },
         stockLastRate: { type: Boolean, default: false },
+        stockMerge: { type: Boolean, default: false },
         printLabels: { type: Boolean, default: false },
         accountStatements: { type: Boolean, default: false },
         bankReconciliation: { type: Boolean, default: false },

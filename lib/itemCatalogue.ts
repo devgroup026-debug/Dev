@@ -5,6 +5,7 @@ import { uploadFileToR2 } from "@/lib/cloudflareR2";
 export interface CatalogueBuyer {
   name: string;
   rate: number;
+  gst: "" | "incl" | "extra" | "none"; // does the rate include GST?
   note: string;
 }
 
@@ -37,6 +38,7 @@ export function cleanBuyers(raw: unknown): CatalogueBuyer[] {
       return {
         name: String(o.name || "").trim().replace(/\s+/g, " "),
         rate: Math.max(0, Number(o.rate) || 0),
+        gst: (["incl", "extra", "none"].includes(String(o.gst)) ? String(o.gst) : "") as CatalogueBuyer["gst"],
         note: String(o.note || "").trim(),
       };
     })

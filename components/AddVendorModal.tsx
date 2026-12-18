@@ -229,7 +229,7 @@ export default function AddVendorModal({ isOpen, onClose, onCreated }: AddVendor
                   }}
                   className="flex-1 bg-amber-600 hover:bg-amber-700 text-white text-[10px] font-black uppercase py-2 rounded-lg"
                 >
-                  Haan, {placeSuggestion} lo
+                  Yes, use {placeSuggestion}
                 </button>
                 <button
                   type="button"

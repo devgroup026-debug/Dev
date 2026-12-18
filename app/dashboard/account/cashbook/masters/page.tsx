@@ -118,7 +118,7 @@ export default function MastersPage() {
               ))}
             </div>
             <form onSubmit={addCategory} className="mt-4 flex flex-wrap gap-2">
-              <input required value={cName} onChange={(e) => setCName(e.target.value)} placeholder="Nayi category" className={input} />
+              <input required value={cName} onChange={(e) => setCName(e.target.value)} placeholder="New category" className={input} />
               <select value={cDir} onChange={(e) => setCDir(e.target.value as any)} className={input}><option value="OUT">Cash Out</option><option value="IN">Cash In</option><option value="BOTH">Dono</option></select>
               <button className="px-4 py-2 rounded-lg bg-slate-900 text-white text-sm font-bold">+ Category</button>
             </form>

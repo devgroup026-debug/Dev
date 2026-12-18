@@ -28,6 +28,7 @@ const initialState = {
         stockLastRate: false,
         printLabels: false,
         hideStockItem: false,
+        stockMerge: false,
         gemLinks: false,
         accountStatements: false,
         bankReconciliation: false,
@@ -71,7 +72,8 @@ const MODULE_GROUPS = [
             { key: "stock", label: "View Warehouse Stock" },
             { key: "addNewItem", label: "Configure New Item" },
             { key: "stockLastRate", label: "Hide Last Rate on Stock Page" },
-            { key: "hideStockItem", label: "View Hide/Show stock item toggle column" }
+            { key: "hideStockItem", label: "View Hide/Show stock item toggle column" },
+            { key: "stockMerge", label: "Merge Items, Linked Names & Merge History (Undo)" }
         ]
     },
     {
@@ -82,8 +84,8 @@ const MODULE_GROUPS = [
             { key: "addVendor", label: "Register Purchase Vendor" },
             { key: "receivePurchaseRate", label: "Hide Rate on Receive Purchase" },
             { key: "itemCatalogue", label: "Item Catalogue Page (photo, description, share)" },
-            { key: "itemCatalogueVendorRate", label: "Item Catalogue: Vendor name & Rate dekhna / bharna" },
-            { key: "purchaseHistory", label: "Purchase Request: pichhli kharidi (vendor & rate) icon" }
+            { key: "itemCatalogueVendorRate", label: "Item Catalogue: view & enter Vendor name and Rate" },
+            { key: "purchaseHistory", label: "Purchase Request: past purchases (vendor & rate) icon" }
         ]
     },
     {
@@ -246,6 +248,7 @@ export default function ManageUsers() {
                 stockLastRate: user.permissions?.stockLastRate || false,
                 printLabels: user.permissions?.printLabels || false,
                 hideStockItem: user.permissions?.hideStockItem || false,
+                stockMerge: user.permissions?.stockMerge || false,
                 gemLinks: user.permissions?.gemLinks || false,
                 accountStatements: user.permissions?.accountStatements || false,
                 bankReconciliation: user.permissions?.bankReconciliation || false,

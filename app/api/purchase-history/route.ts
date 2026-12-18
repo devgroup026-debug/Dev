@@ -19,10 +19,14 @@ export async function GET(req: Request) {
     const itemName = (searchParams.get("itemName") || "").trim();
     if (!sku && !itemName) return NextResponse.json({ rows: [] });
 
-    const filter = sku
-      ? { sku }
-      : { itemName: { $regex: `^\\s*${itemName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*$`, $options: "i" } };
     const client = await clientPromise;
+    // A master item also shows what was bought under the items merged into it.
+    const mergedSkus = sku
+      ? (await client.db(DB_NAME).collection("stock").find({ mergedInto: sku }, { projection: { sku: 1 } }).toArray()).map((d) => String(d.sku))
+      : [];
+    const filter = sku
+      ? { sku: { $in: [sku, ...mergedSkus] } }
+      : { itemName: { $regex: `^\\s*${itemName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*$`, $options: "i" } };
     const rows = await client
       .db(DB_NAME)
       .collection("Received purchase")

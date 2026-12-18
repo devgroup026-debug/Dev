@@ -214,7 +214,7 @@ function ChangePinModal({ page, onClose }: { page: string; onClose: () => void }
             inputMode="numeric"
             value={newPin}
             onChange={(e) => setNewPin(e.target.value.replace(/\D/g, "").slice(0, 8))}
-            placeholder="Naya PIN"
+            placeholder="New PIN"
             className={inputCls}
           />
           <input

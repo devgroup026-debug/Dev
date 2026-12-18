@@ -44,3 +44,13 @@ export async function denyUnlessBoss(req: Request): Promise<NextResponse | null>
   if (!user.isBoss) return NextResponse.json({ error: "Only a boss can do this" }, { status: 403 });
   return null;
 }
+
+/** Response to return unless the caller is a boss or has permission `key` (Settings), otherwise null. */
+export async function denyUnlessPermission(req: Request, key: string): Promise<NextResponse | null> {
+  const user = await getSessionUser(req);
+  if (!user) return loginRequired();
+  if (!user.isBoss && user.permissions[key] !== true) {
+    return NextResponse.json({ error: "You do not have permission to do this" }, { status: 403 });
+  }
+  return null;
+}

@@ -114,7 +114,7 @@ export default function AdvancePage() {
                 )}
                 {manage && (
                   <div className="mt-4 flex gap-2">
-                    <button onClick={() => setModal("TOPUP")} className="flex-1 py-2.5 rounded-lg bg-green-600 text-white text-sm font-bold">+ Top-up do</button>
+                    <button onClick={() => setModal("TOPUP")} className="flex-1 py-2.5 rounded-lg bg-green-600 text-white text-sm font-bold">+ Give top-up</button>
                     <button onClick={() => setModal("RETURN")} className="flex-1 py-2.5 rounded-lg bg-slate-900 text-white text-sm font-bold">Take money back</button>
                   </div>
                 )}

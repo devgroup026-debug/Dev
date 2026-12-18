@@ -1,6 +1,7 @@
 ﻿import { NextResponse } from "next/server";
 import clientPromise from "@/lib/mongodb";
 import { ObjectId } from "mongodb";
+import { findNameClash } from "@/lib/stockMerge";
 
 export async function PATCH(
   req: Request,
@@ -36,6 +37,17 @@ export async function PATCH(
     if (data.variantGroup !== undefined) updateFields.variantGroup = data.variantGroup;
     if (data.variantLabel !== undefined) updateFields.variantLabel = data.variantLabel;
     if (data.specification !== undefined) updateFields.specification = String(data.specification || "").trim();
+
+    // A merged item stays hidden (undo the merge from Merge History instead),
+    // and a rename must not take a name linked to another master item.
+    const current = await db.collection("stock").findOne({ _id: new ObjectId(id) }, { projection: { mergedInto: 1, sku: 1 } });
+    if (current?.mergedInto && updateFields.hidden === false) {
+      return NextResponse.json({ error: `This item is merged into ${current.mergedInto}. Undo the merge to use it again.` }, { status: 400 });
+    }
+    if (updateFields.itemName) {
+      const clash = await findNameClash(db, [String(updateFields.itemName)], [String(current?.sku || "")]);
+      if (clash) return NextResponse.json({ error: `"${updateFields.itemName}" is already used by ${clash.itemName} (SKU ${clash.sku})` }, { status: 409 });
+    }
 
     // 3. STEP A: Update the Stock document first
     const stockResult = await db.collection("stock").findOneAndUpdate(

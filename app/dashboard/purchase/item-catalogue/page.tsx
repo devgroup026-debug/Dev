@@ -26,9 +26,20 @@ interface StockRow {
   hidden?: boolean;
 }
 
+// How the vendor's rate treats GST: "incl" = rate includes GST,
+// "extra" = GST is charged on top, "none" = no GST on this rate.
+export type GstMode = "" | "incl" | "extra" | "none";
+
+const GST_LABEL: Record<string, string> = {
+  incl: "Incl. GST",
+  extra: "+ GST extra",
+  none: "No GST",
+};
+
 interface Buyer {
   name: string;
   rate: number;
+  gst?: GstMode;
   note: string;
 }
 
@@ -77,7 +88,7 @@ async function shrinkImage(file: File): Promise<File> {
 export default function ItemCataloguePage() {
   const [stock, setStock] = useState<StockRow[]>([]);
   const [summary, setSummary] = useState<
-    Record<string, { count: number; coverUrl: string }>
+    Record<string, { count: number }>
   >({});
   const [loadingList, setLoadingList] = useState(true);
   const [search, setSearch] = useState("");
@@ -278,18 +289,6 @@ export default function ItemCataloguePage() {
                             : ""
                         }`}
                       >
-                        <div className="w-10 h-10 rounded-lg bg-slate-100 overflow-hidden shrink-0 flex items-center justify-center">
-                          {info?.coverUrl ? (
-                            // eslint-disable-next-line @next/next/no-img-element
-                            <img
-                              src={info.coverUrl}
-                              alt=""
-                              className="w-full h-full object-cover"
-                            />
-                          ) : (
-                            <FiImage className="text-slate-300" />
-                          )}
-                        </div>
                         <div className="min-w-0 flex-1">
                           <p className="text-[11px] font-black text-slate-800 uppercase truncate">
                             {s.itemName}
@@ -343,7 +342,7 @@ export default function ItemCataloguePage() {
                         onClick={() => setEditing("new")}
                         className="flex items-center gap-1.5 bg-teal-600 hover:bg-teal-700 text-white font-black uppercase text-[11px] py-2 px-4 rounded-xl"
                       >
-                        <FiPlus /> Naya Catalogue
+                        <FiPlus /> New Catalogue
                       </button>
                     )}
                   </div>
@@ -468,6 +467,11 @@ export default function ItemCataloguePage() {
                                           </td>
                                           <td className="py-1 text-right font-black text-teal-700 whitespace-nowrap">
                                             {money(b.rate)}
+                                            {b.gst && GST_LABEL[b.gst] && (
+                                              <span className="block text-[9px] font-bold text-slate-400">
+                                                {GST_LABEL[b.gst]}
+                                              </span>
+                                            )}
                                           </td>
                                           <td className="py-1 pl-2 text-slate-400">
                                             {b.note}
@@ -532,15 +536,16 @@ function CatalogueForm({
 }) {
   const [description, setDescription] = useState(existing?.description || "");
   const [buyers, setBuyers] = useState<
-    { name: string; rate: string; note: string }[]
+    { name: string; rate: string; gst: GstMode; note: string }[]
   >(
     existing?.buyers.length
       ? existing.buyers.map((b) => ({
           name: b.name,
           rate: b.rate ? String(b.rate) : "",
+          gst: b.gst || "",
           note: b.note,
         }))
-      : [{ name: "", rate: "", note: "" }],
+      : [{ name: "", rate: "", gst: "", note: "" }],
   );
   const [removeKeys, setRemoveKeys] = useState<string[]>([]);
   const [newFiles, setNewFiles] = useState<{ file: File; preview: string }[]>(
@@ -585,7 +590,7 @@ function CatalogueForm({
 
   const setBuyer = (
     i: number,
-    field: "name" | "rate" | "note",
+    field: "name" | "rate" | "gst" | "note",
     value: string,
   ) =>
     setBuyers((prev) =>
@@ -630,6 +635,7 @@ function CatalogueForm({
                     (v) => v.name.toUpperCase() === b.name.trim().toUpperCase(),
                   )?.name || b.name,
                 rate: Number(b.rate) || 0,
+                gst: b.gst,
                 note: b.note,
               })),
           ),
@@ -680,7 +686,7 @@ function CatalogueForm({
       }}
     >
       <p className="text-xs font-black uppercase text-teal-700">
-        {existing ? "Catalogue Edit" : "Naya Catalogue"}
+        {existing ? "Edit Catalogue" : "New Catalogue"}
       </p>
       {error && (
         <p className="bg-rose-50 text-rose-600 border border-rose-100 rounded-lg p-2 text-[11px] font-bold">
@@ -764,7 +770,7 @@ function CatalogueForm({
             <label className="w-24 h-24 rounded-xl border-2 border-dashed border-slate-300 flex flex-col items-center justify-center text-slate-400 cursor-pointer hover:border-teal-400 hover:text-teal-600">
               <FiImage size={20} />
               <span className="text-[9px] font-black uppercase mt-1">
-                {dragOver ? "Yaha chhodo" : "Photo add"}
+                {dragOver ? "Drop here" : "Add photo"}
               </span>
               <input
                 type="file"
@@ -824,6 +830,19 @@ function CatalogueForm({
                   placeholder="Rate ₹"
                   className="w-28 border border-slate-200 rounded-lg px-2 py-1.5 text-xs text-right focus:outline-none focus:border-teal-500"
                 />
+                <select
+                  value={b.gst}
+                  onChange={(e) => setBuyer(i, "gst", e.target.value)}
+                  title="Does this rate include GST?"
+                  className={`w-32 border rounded-lg px-1.5 py-1.5 text-xs focus:outline-none focus:border-teal-500 ${
+                    b.gst ? "border-slate-200 text-slate-700" : "border-amber-300 text-slate-400"
+                  }`}
+                >
+                  <option value="">GST?</option>
+                  <option value="incl">Incl. GST</option>
+                  <option value="extra">+ GST extra</option>
+                  <option value="none">No GST</option>
+                </select>
                 <input
                   value={b.note}
                   onChange={(e) => setBuyer(i, "note", e.target.value)}
@@ -835,7 +854,7 @@ function CatalogueForm({
                     setBuyers((p) =>
                       p.length > 1
                         ? p.filter((_, j) => j !== i)
-                        : [{ name: "", rate: "", note: "" }],
+                        : [{ name: "", rate: "", gst: "", note: "" }],
                     )
                   }
                   className="p-1.5 text-rose-500 hover:bg-rose-50 rounded-lg"
@@ -848,11 +867,11 @@ function CatalogueForm({
           </div>
           <button
             onClick={() =>
-              setBuyers((p) => [...p, { name: "", rate: "", note: "" }])
+              setBuyers((p) => [...p, { name: "", rate: "", gst: "", note: "" }])
             }
             className="mt-1.5 text-[10px] font-black uppercase text-teal-700 hover:underline"
           >
-            + Vendor add
+            + Add vendor
           </button>
         </div>
       )}

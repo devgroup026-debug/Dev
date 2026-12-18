@@ -7,6 +7,9 @@ import Link from "next/link";
 import { useState, useEffect, useMemo } from "react";
 import { FiMapPin, FiPackage, FiTrendingUp, FiSearch, FiEdit, FiDownload, FiArrowUp, FiArrowDown, FiEye, FiEyeOff } from "react-icons/fi";
 import { formatDate } from "@/lib/formatDate";
+import MergeItemsModal from "@/components/stock/MergeItemsModal";
+import LinkedNamesModal from "@/components/stock/LinkedNamesModal";
+import MergeHistoryModal from "@/components/stock/MergeHistoryModal";
 
 
 export default function StockPage() {
@@ -25,6 +28,11 @@ export default function StockPage() {
   const [userPermissions, setUserPermissions] = useState<any>(null);
   const [sortConfig, setSortConfig] = useState<{ key: string | null; direction: "asc" | "desc" }>({ key: null, direction: "asc" });
   const [displayLimit, setDisplayLimit] = useState(50);
+  // Merge items (boss only): ticked SKUs, the merge popup, linked names, history.
+  const [selectedSkus, setSelectedSkus] = useState<string[]>([]);
+  const [mergeOpen, setMergeOpen] = useState(false);
+  const [linkItem, setLinkItem] = useState<{ sku: string; itemName: string; aliases?: string[] } | null>(null);
+  const [historyOpen, setHistoryOpen] = useState(false);
   const [visibleColumns, setVisibleColumns] = useState({
     hide: true,
     sku: true,
@@ -148,8 +156,12 @@ export default function StockPage() {
 
   // Filter logic for search
   const filteredStock = useMemo(() => {
+    const q = nameSearch.toLowerCase();
     return stock.filter(item => {
-      const matchesName = (item.itemName || "").toLowerCase().includes(nameSearch.toLowerCase());
+      // Items merged into a master are not shown; the master carries their names.
+      if (item.mergedInto) return false;
+      const matchesName = (item.itemName || "").toLowerCase().includes(q) ||
+        (item.aliases || []).some((a: string) => a.toLowerCase().includes(q));
       const matchesCategory = (item.category || "").toLowerCase().includes(categorySearch.toLowerCase());
       const matchesSku = (item.sku || "").toLowerCase().includes(skuSearch.toLowerCase());
       return matchesName && matchesCategory && matchesSku;
@@ -202,6 +214,7 @@ export default function StockPage() {
     const excelData = filteredStock.map((item) => ({
       SKU: item.sku,
       "Item Name": item.itemName,
+      "Linked Names": (item.aliases || []).join(", "),
       Specification: item.specification || "",
       Category: item.category,
       Location: item.location,
@@ -224,9 +237,11 @@ export default function StockPage() {
   const showRate = isSuperAdmin || userPermissions?.stockLastRate !== true;
   const showAddNewItem = isSuperAdmin || userPermissions?.addNewItem === true;
   const showHideColumn = isSuperAdmin || userPermissions?.hideStockItem === true;
+  // Merge items, Linked Names, Merge History/Undo: boss, or the "stockMerge" permission (Settings).
+  const canMerge = isSuperAdmin || userPermissions?.stockMerge === true;
 
   const activeColumnsCount = useMemo(() => {
-    let count = 0;
+    let count = canMerge ? 1 : 0; // merge tick column
     if (showHideColumn && visibleColumns.hide) count++;
     if (visibleColumns.sku) count++;
     if (visibleColumns.itemName) count++;
@@ -239,10 +254,10 @@ export default function StockPage() {
     if (showRate && visibleColumns.total) count++;
     if (showAddNewItem) count++; // Edit column
     return count;
-  }, [visibleColumns, showRate, showHideColumn, showAddNewItem]);
+  }, [visibleColumns, showRate, showHideColumn, showAddNewItem, isSuperAdmin, canMerge]);
 
   const leftSummaryColspan = useMemo(() => {
-    let count = 0;
+    let count = canMerge ? 1 : 0;
     if (showHideColumn && visibleColumns.hide) count++;
     if (visibleColumns.sku) count++;
     if (visibleColumns.itemName) count++;
@@ -250,7 +265,14 @@ export default function StockPage() {
     if (visibleColumns.location) count++;
     if (visibleColumns.latestRate) count++;
     return count;
-  }, [visibleColumns, showHideColumn]);
+  }, [visibleColumns, showHideColumn, isSuperAdmin, canMerge]);
+
+  const selectedItems = useMemo(
+    () => stock.filter((i) => selectedSkus.includes(i.sku) && !i.mergedInto),
+    [stock, selectedSkus]
+  );
+  const toggleSelect = (sku: string) =>
+    setSelectedSkus((prev) => (prev.includes(sku) ? prev.filter((s) => s !== sku) : [...prev, sku]));
 
   return (
     <BlockGuard
@@ -313,6 +335,15 @@ export default function StockPage() {
                 className="flex items-center gap-2 bg-violet-600 text-white px-6 py-4 rounded-2xl font-black uppercase text-xs hover:bg-violet-700 hover:scale-105 active:scale-95 transition-all shadow-xl shadow-violet-100 disabled:opacity-60 disabled:cursor-not-allowed"
               >
                 {checkingDuplicates ? "Scanning..." : "🔍 Check Duplicates"}
+              </button>
+            )}
+
+            {canMerge && (
+              <button
+                onClick={() => setHistoryOpen(true)}
+                className="flex items-center gap-2 bg-slate-700 text-white px-6 py-4 rounded-2xl font-black uppercase text-xs hover:bg-slate-800 transition-all shadow-xl shadow-slate-200"
+              >
+                Merge History
               </button>
             )}
 
@@ -409,6 +440,29 @@ export default function StockPage() {
 
           </div>
         </div>
+
+        {canMerge && selectedSkus.length > 0 && (
+          <div className="mb-4 bg-indigo-50 border border-indigo-200 rounded-2xl px-4 py-3 flex flex-wrap items-center gap-3">
+            <span className="text-xs font-black uppercase text-indigo-900">{selectedItems.length} item(s) selected</span>
+            <span className="text-[11px] font-bold text-indigo-700 truncate max-w-[60%]">{selectedItems.map((i) => i.sku).join(", ")}</span>
+            <div className="ml-auto flex gap-2">
+              <button
+                onClick={() => setSelectedSkus([])}
+                className="px-3 py-2 text-[10px] font-black uppercase text-slate-500 hover:text-slate-800"
+              >
+                Clear
+              </button>
+              <button
+                onClick={() => setMergeOpen(true)}
+                disabled={selectedItems.length < 2}
+                title={selectedItems.length < 2 ? "Select at least 2 items" : "Merge the selected items into one"}
+                className="px-4 py-2 rounded-xl bg-indigo-600 text-white text-[10px] font-black uppercase hover:bg-indigo-700 disabled:opacity-50"
+              >
+                Merge ({selectedItems.length})
+              </button>
+            </div>
+          </div>
+        )}
 
         {/* Dynamic Column Toggles Checkboxes row */}
         <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm flex flex-wrap gap-x-6 gap-y-3 items-center justify-start text-[10px] font-black uppercase text-slate-500 tracking-wider">
@@ -516,6 +570,11 @@ export default function StockPage() {
             <table className="w-full text-left border-collapse">
               <thead className="bg-slate-900 text-white">
                 <tr>
+                  {canMerge && (
+                    <th className="py-5 px-3 text-[10px] font-black uppercase tracking-widest border-r border-slate-800 text-center select-none" title="Tick items to merge">
+                      Merge
+                    </th>
+                  )}
                   {showHideColumn && visibleColumns.hide && (
                     <th className="py-5 px-4 text-[10px] font-black uppercase tracking-widest border-r border-slate-800 text-center select-none whitespace-nowrap">
                       Hide
@@ -584,7 +643,19 @@ export default function StockPage() {
                   const rateNumber = parseFloat(String(item.rateDisplay || item.rate || 0).replace(/[^0-9.-]+/g, "")) || 0;
                   const rowTotalValue = (item.totalQty || 0) * rateNumber;
                   return (
-                    <tr key={idx} className="hover:bg-blue-50/30 transition-all group">
+                    <tr key={idx} className={`hover:bg-blue-50/30 transition-all group ${selectedSkus.includes(item.sku) ? "bg-indigo-50/60" : ""}`}>
+                      {canMerge && (
+                        <td className="py-4 px-3 text-center border-r border-slate-50">
+                          <input
+                            type="checkbox"
+                            checked={selectedSkus.includes(item.sku)}
+                            onChange={() => toggleSelect(item.sku)}
+                            disabled={item.hidden === true}
+                            title={item.hidden ? "Show the item first to merge it" : "Select to merge"}
+                            className="w-4 h-4 rounded border-slate-300"
+                          />
+                        </td>
+                      )}
                       {showHideColumn && visibleColumns.hide && (
                         <td className="py-4 px-4 text-center border-r border-slate-50">
                           <button
@@ -632,6 +703,20 @@ export default function StockPage() {
                             >
                               {item.specification}
                             </p>
+                          )}
+                          {(item.aliases || []).length > 0 && (
+                            <p className="mt-1 ml-6 text-[10px] font-semibold text-slate-400 normal-case" title={(item.aliases || []).join("\n")}>
+                              Also: {(item.aliases || []).slice(0, 2).join(", ")}
+                              {(item.aliases || []).length > 2 ? ` (+${(item.aliases || []).length - 2})` : ""}
+                            </p>
+                          )}
+                          {canMerge && !item.hidden && (
+                            <button
+                              onClick={(e) => { e.stopPropagation(); setLinkItem(item); }}
+                              className="mt-1 ml-6 px-2 py-0.5 rounded-full bg-indigo-50 border border-indigo-100 text-[9px] font-black uppercase text-indigo-600 hover:bg-indigo-100"
+                            >
+                              Linked Names ({(item.aliases || []).length})
+                            </button>
                           )}
                         </td>
                       )}
@@ -807,6 +892,24 @@ export default function StockPage() {
           }}
           initialData={editingItem}
         />
+        {mergeOpen && selectedItems.length >= 2 && (
+          <MergeItemsModal
+            items={selectedItems}
+            onClose={() => setMergeOpen(false)}
+            onDone={(msg) => {
+              setMergeOpen(false);
+              setSelectedSkus([]);
+              fetchStock();
+              alert(`✅ ${msg}`);
+            }}
+          />
+        )}
+        {linkItem && (
+          <LinkedNamesModal item={linkItem} onClose={() => setLinkItem(null)} onChanged={fetchStock} />
+        )}
+        {historyOpen && (
+          <MergeHistoryModal onClose={() => setHistoryOpen(false)} onChanged={fetchStock} />
+        )}
         {selectedSku && (
           <ItemReportModal
             sku={selectedSku}

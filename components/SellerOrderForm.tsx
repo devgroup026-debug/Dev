@@ -30,6 +30,38 @@ interface ItemRow {
   remark: string;
 }
 
+// Linked names (aliases): a master item on the Stock page can carry other
+// names of the same physical item. Typing / picking one of them selects the
+// master (its sku/stock) while the order keeps the linked name it was ordered by.
+const keyOf = (s: unknown) => String(s ?? "").toLowerCase().replace(/\s+/g, " ").replace(/\s*-\s*/g, "-").trim();
+function findStockByName(list: any[], name: string) {
+  const active = list.filter((x: any) => x.hidden !== true);
+  const exact = active.find((x: any) => x.itemName === name);
+  if (exact) return exact;
+  const k = keyOf(name);
+  if (!k) return undefined;
+  return active.find((x: any) => (x.aliases || []).some((a: string) => keyOf(a) === k));
+}
+function orderNameFor(item: any, typed?: string) {
+  const k = keyOf(typed);
+  const alias = k ? (item?.aliases || []).find((a: string) => keyOf(a) === k) : undefined;
+  return alias || item?.itemName || typed || "";
+}
+function stockDatalistOptions(options: any[]) {
+  return options
+    .filter((i: any) => i.hidden !== true)
+    .flatMap((i: any) => [
+      <option key={i._id} value={i.itemName}>
+        {i.sku} — {i.category} ({i.unit})
+      </option>,
+      ...(i.aliases || []).map((a: string) => (
+        <option key={`${i._id}-${a}`} value={a}>
+          {i.sku} — linked to {i.itemName}
+        </option>
+      )),
+    ]);
+}
+
 // Firms (companies) rarely change - fetched once per browser tab and reused
 // every time the order modal opens.
 let firmsCache: any[] | null = null;
@@ -185,7 +217,7 @@ export default function SellerOrderForm({ onClose, initialData, isModal = false 
     setItemRows([{
       key: `row-${++itemRowKeyRef.current}`,
       itemId: initialData.itemId || "",
-      itemName: item?.itemName || initialData.itemName || "",
+      itemName: item ? orderNameFor(item, initialData.itemName) : initialData.itemName || "",
       category: initialData.category || "",
       unit: initialData.unit || "",
       sku: initialData.sku || "",
@@ -316,11 +348,13 @@ export default function SellerOrderForm({ onClose, initialData, isModal = false 
     updateItemRow(index, { itemName: val, itemId: "", category: "", unit: "", sku: "" });
     if (!fromSearchResult) queueStockSearch(val);
 
-    const selectedItem = stocks.find((x: any) => x.itemName === val && x.hidden !== true);
+    // A linked name (alias) of a master item picks the master - the order
+    // keeps the linked name, the stock moves on the master's sku.
+    const selectedItem = findStockByName(stocks, val);
     if (selectedItem) {
       updateItemRow(index, {
         itemId: selectedItem._id,
-        itemName: selectedItem.itemName,
+        itemName: orderNameFor(selectedItem, val),
         category: selectedItem.category,
         unit: selectedItem.unit,
         sku: selectedItem.sku,
@@ -354,7 +388,7 @@ export default function SellerOrderForm({ onClose, initialData, isModal = false 
   // picked from the dropdown.
   useEffect(() => {
     itemRows.forEach((r, i) => {
-      if (r.itemName && !r.itemId && stocks.some((x: any) => x.itemName === r.itemName && x.hidden !== true)) {
+      if (r.itemName && !r.itemId && findStockByName(stocks, r.itemName)) {
         handleItemSelectForRow(i, r.itemName, true);
       }
     });
@@ -481,7 +515,7 @@ export default function SellerOrderForm({ onClose, initialData, isModal = false 
         const payload: any = {
           ...formData,
           itemId: matchedStockItem._id,
-          itemName: matchedStockItem.itemName,
+          itemName: orderNameFor(matchedStockItem, itemRows[0]?.itemName),
           category: matchedStockItem.category,
           unit: matchedStockItem.unit,
           sku: matchedStockItem.sku,
@@ -614,7 +648,7 @@ export default function SellerOrderForm({ onClose, initialData, isModal = false 
         const payload: any = {
           ...formData,
           itemId: matchedStockItem._id,
-          itemName: matchedStockItem.itemName,
+          itemName: orderNameFor(matchedStockItem, nonEmptyRows[0].itemName),
           category: matchedStockItem.category,
           unit: matchedStockItem.unit,
           sku: matchedStockItem.sku,
@@ -662,7 +696,7 @@ export default function SellerOrderForm({ onClose, initialData, isModal = false 
           const matchedStockItem = stocks.find((x: any) => x._id === r.itemId);
           return {
             itemId: r.itemId,
-            itemName: matchedStockItem?.itemName || r.itemName,
+            itemName: matchedStockItem ? orderNameFor(matchedStockItem, r.itemName) : r.itemName,
             category: matchedStockItem?.category || r.category,
             unit: matchedStockItem?.unit || r.unit,
             sku: matchedStockItem?.sku || r.sku,
@@ -933,21 +967,13 @@ export default function SellerOrderForm({ onClose, initialData, isModal = false 
                   onChange={(e) => handleItemSelectForRow(0, e.target.value)}
                 />
                 <datalist id="stock-items">
-                  {stockOptions.filter((i: any) => i.hidden !== true).map((i: any) => (
-                    <option key={i._id} value={i.itemName}>
-                      {i.sku} — {i.category} ({i.unit})
-                    </option>
-                  ))}
+                  {stockDatalistOptions(stockOptions)}
                 </datalist>
               </div>
             )}
             {isMultiRowMode && (
               <datalist id="stock-items">
-                {stockOptions.filter((i: any) => i.hidden !== true).map((i: any) => (
-                  <option key={i._id} value={i.itemName}>
-                    {i.sku} — {i.category} ({i.unit})
-                  </option>
-                ))}
+                {stockDatalistOptions(stockOptions)}
               </datalist>
             )}
 

@@ -3,6 +3,7 @@ import clientPromise from "@/lib/mongodb";
 import Item from "@/models/Item";
 import mongoose from "mongoose";
 import dbConnect from "@/lib/dbConnect";
+import { findNameClash } from "@/lib/stockMerge";
 
 async function connectDB() {
   await clientPromise;
@@ -51,6 +52,18 @@ export async function POST(req: Request) {
       if (existing) {
         return NextResponse.json(
           { error: `An item named "${normalizedName}" already exists (SKU ${(existing as any).sku}). Use that item instead of creating a new one.` },
+          { status: 409 }
+        );
+      }
+    }
+
+    // A name already linked to a master item (Stock page -> Linked Names /
+    // Merge) belongs to that item - adding it again would split the stock.
+    if (normalizedName) {
+      const clash = await findNameClash((await clientPromise).db("dev_oms_db"), [normalizedName]);
+      if (clash) {
+        return NextResponse.json(
+          { error: `"${normalizedName}" is already a linked name of ${clash.itemName} (SKU ${clash.sku}). Use that item instead.` },
           { status: 409 }
         );
       }
