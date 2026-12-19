@@ -4,6 +4,7 @@ import clientPromise from "@/lib/mongodb";
 import dbConnect from "@/lib/dbConnect";
 import { syncPurchaseRequest } from "@/lib/syncPurchaseRequest";
 import SellerOrder from "@/models/SellerOrder";
+import { normUnit } from "@/lib/unitConversion";
 import { ADVANCE_MERGE_STATUSES, OFFICIAL_MERGE_STATUSES, allocateAdvanceQty, normalizeInstitute } from "@/lib/advanceMerge";
 
 class MergeError extends Error {
@@ -69,6 +70,9 @@ export async function POST(req: Request) {
             throw new MergeError(`${o.orderNo} is ${o.status} - only ${OFFICIAL_MERGE_STATUSES.join(" / ")} orders can take an Advance`);
           }
           if (!sameTarget(o)) throw new MergeError(`${o.orderNo} is for a different institute / item than ${officials[0].orderNo}`);
+          if (normUnit(o.unit) !== normUnit(officials[0].unit)) {
+            throw new MergeError(`${o.orderNo} is in ${o.unit} but ${officials[0].orderNo} is in ${officials[0].unit} - edit one so both use the same unit`);
+          }
         }
         for (const a of advances) {
           if (!a.isAdvance) throw new MergeError(`${a.orderNo} is not an Advance entry`);
@@ -77,6 +81,9 @@ export async function POST(req: Request) {
             throw new MergeError(`${a.orderNo} is ${a.status} - only ${ADVANCE_MERGE_STATUSES.join(" / ")} Advance entries can be merged`);
           }
           if (!sameTarget(a)) throw new MergeError(`${a.orderNo} is for a different institute / item than ${officials[0].orderNo}`);
+          if (normUnit(a.unit) !== normUnit(officials[0].unit)) {
+            throw new MergeError(`${a.orderNo} is in ${a.unit} but ${officials[0].orderNo} is in ${officials[0].unit} - edit one so both use the same unit`);
+          }
         }
 
         const oldestFirst = (x: any, y: any) =>

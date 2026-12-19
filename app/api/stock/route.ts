@@ -7,7 +7,7 @@ const CHUNK_CONCURRENCY = 12;
 const STOCK_PROJECTION = {
   sku: 1, itemName: 1, category: 1, location: 1, reQty: 1, quantity: 1, unit: 1, hidden: 1, rate: 1,
   variantGroup: 1, variantLabel: 1, hsnSac: 1, gstPercent: 1, hsnGstConfirmed: 1, specification: 1,
-  aliases: 1, mergedInto: 1,
+  aliases: 1, mergedInto: 1, unitConversions: 1,
 };
 
 const escapeRegex =(s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -103,6 +103,7 @@ export async function GET(req: Request) {
         hsnGstConfirmed: item.hsnGstConfirmed || false,
         specification: item.specification || "",
         aliases: Array.isArray(item.aliases) ? item.aliases : [],
+        unitConversions: Array.isArray(item.unitConversions) ? item.unitConversions : [],
         mergedInto: item.mergedInto || "",
         ...(withOrdered ? { orderedQty: orderedBySku.get(item.sku) || 0 } : {}),
       };

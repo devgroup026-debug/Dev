@@ -1,3 +1,5 @@
+import { qtyWithStock } from "@/lib/unitConversion";
+
 // Sticker-label printing for the Orders page. Builds a self-contained HTML
 // document (thermal 50x25mm, or A4 sheet of 40 labels) that is rendered in a
 // new window and printed from there.
@@ -65,7 +67,8 @@ function expandLabels(orders: any[], copies: LabelCopies): LabelData[] {
     const label: LabelData = {
       orderNo: String(o.orderNo ?? ""),
       buyer: String(o.instituteName || o.buyerName || "").toUpperCase(),
-      qtyText: `QTY: ${qty} ${o.unit || ""}`.trim().toUpperCase(),
+      // "QTY: 10 NOS (= 30 MTR)" when the order is in another unit than the stock.
+      qtyText: `QTY: ${qtyWithStock(o)}`.trim().toUpperCase(),
     };
     for (let i = 0; i < n; i++) out.push(label);
   }

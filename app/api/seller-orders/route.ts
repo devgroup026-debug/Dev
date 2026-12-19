@@ -5,6 +5,7 @@ import mongoose from "mongoose";
 import { ObjectId } from "mongodb";
 import dbConnect from "@/lib/dbConnect";
 import { syncPurchaseRequest } from "@/lib/syncPurchaseRequest";
+import { resolveOrderUnit, round3, UnitError } from "@/lib/unitConversion";
 
 // A seller's registered instituteName is the single source of truth for how that
 // institute's name should read on an order — instituteName typed/scraped at order-creation
@@ -81,9 +82,23 @@ export async function POST(req: Request) {
     const rate = Number(data.rate || 0);
     const totalAmount = Number(data.total || data.totalAmount || (orderQty * rate));
     const itemSku = data.sku?.trim() || "";
+    // Order keeps the buyer's qty + unit; stock moves by qty x unitFactor
+    // in the item's base unit (lib/unitConversion.ts).
+    const isRawImport = data.source === "GeM Chrome Extension" || !data.sellerId || !data.firmCode || !data.itemId;
+    let conv: { unit: string; stockUnit: string; unitFactor: number } | null = null;
+    try {
+      conv = await resolveOrderUnit(db, itemSku, data.unit);
+    } catch (e) {
+      // A raw GeM import is never blocked - it gets checked when verified.
+      if (!(e instanceof UnitError) || !isRawImport) {
+        if (e instanceof UnitError) return NextResponse.json({ error: e.message }, { status: 400, headers: corsHeaders });
+        throw e;
+      }
+    }
+    const stockQty = round3(orderQty * (conv?.unitFactor || 1));
 
     // If order comes from GeM Chrome Extension or is missing mandatory Mongoose fields (like sellerId/firmCode/itemId), handle insertion safely
-    if (data.source === "GeM Chrome Extension" || !data.sellerId || !data.firmCode || !data.itemId) {
+    if (isRawImport) {
       const rawInstituteName = data.instituteName || data.buyerDesignation || "GeM Buyer";
       const newOrderDoc = {
         orderNo: newOrderNo,
@@ -94,6 +109,7 @@ export async function POST(req: Request) {
         itemName: data.itemName || data.itemNameRaw || "GeM Order Item",
         category: data.category || "General",
         unit: data.unit || "nos",
+        ...(conv && itemSku ? { unit: conv.unit, stockUnit: conv.stockUnit, unitFactor: conv.unitFactor } : {}),
         sku: itemSku,
         contractDate: data.contractDate || "",
         contractNo: (data.contractNo || "").trim(),
@@ -127,6 +143,7 @@ export async function POST(req: Request) {
       reQty: orderQty,
       totalAmount,
       sku: itemSku,
+      ...(conv ? { unit: conv.unit, stockUnit: conv.stockUnit, unitFactor: conv.unitFactor } : {}),
       // Trimmed separately from the dup-check above (which already trims)
       // so a leading/trailing space pasted into the form can't slip through
       // untrimmed and silently break exact-contractNo duplicate detection
@@ -165,13 +182,13 @@ export async function POST(req: Request) {
 
       await db.collection("stock").updateOne(
         skuFilter,
-        { $inc: { reQty: orderQty } },
+        { $inc: { reQty: stockQty } },
         { upsert: false }
       );
 
       await db.collection("items").updateOne(
         skuFilter,
-        { $inc: { reQty: orderQty } },
+        { $inc: { reQty: stockQty } },
         { upsert: false }
       );
     }
@@ -271,7 +288,7 @@ const LIST_PROJECTION = {
   firmCode: 1, subParty: 1, createdBy: 1, isAdvance: 1, merged: 1, mergedFromOrderId: 1,
   sellerId: 1, instituteName: 1, category: 1, itemId: 1, itemName: 1, sku: 1, unit: 1,
   contractNo: 1, contractUrl: 1, contractDate: 1,
-  reQty: 1, orderQty: 1, rate: 1, totalAmount: 1, remark: 1, status: 1, isPaid: 1,
+  reQty: 1, orderQty: 1, unitFactor: 1, stockUnit: 1, rate: 1, totalAmount: 1, remark: 1, status: 1, isPaid: 1,
   transportName: 1, transportRemark: 1, deliveryDate: 1,
 } as const;
 

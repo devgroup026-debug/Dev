@@ -4,6 +4,7 @@ import { FiSave, FiArrowLeft, FiX, FiTrash2, FiPlus } from "react-icons/fi";
 import { useRouter } from "next/navigation";
 import BlockGuard from "./BlockGuard";
 import Link from "next/link";
+import { normUnit, round3, unitFactors, type UnitConversion } from "@/lib/unitConversion";
 
 interface SellerOrderFormProps {
   // Called on every way the modal closes (X, or after a successful save).
@@ -60,6 +61,43 @@ function stockDatalistOptions(options: any[]) {
         </option>
       )),
     ]);
+}
+
+// Order unit: an item keeps stock in one base unit but can be ordered in any
+// unit it has a conversion for (Stock page -> Units). The order saves the
+// buyer's qty + unit; the server converts it to the base unit for stock.
+function UnitPick({ item, value, qty, onChange, compact = false }: {
+  item?: { unit?: string; unitConversions?: UnitConversion[] }; value: string; qty: number | ""; onChange: (u: string) => void; compact?: boolean;
+}) {
+  if (!item?.unit) return null;
+  const factors = unitFactors(item.unit, item.unitConversions);
+  const current = normUnit(value) || normUnit(item.unit);
+  const options = Array.from(factors.keys());
+  if (!options.includes(current)) options.push(current);
+  const f = factors.get(current);
+  const base = normUnit(item.unit);
+  const note =
+    current === base ? "" :
+    f === undefined ? `No conversion for ${current} - add it on the Stock page (Units)` :
+    `= ${round3((Number(qty) || 0) * f)} ${base} from stock`;
+  return (
+    <div className={compact ? "space-y-0.5" : "space-y-1"}>
+      <select
+        className={compact
+          ? "w-full p-3 bg-white border border-slate-200 rounded-lg text-xs font-bold text-center outline-none focus:ring-2 focus:ring-blue-400"
+          : "w-full p-4 bg-slate-50 border rounded-xl text-sm font-bold outline-none"}
+        value={current}
+        onChange={(e) => onChange(e.target.value)}
+        disabled={options.length < 2}
+        title={options.length < 2 ? "This item has no other units (add them on the Stock page)" : "Unit the buyer ordered in"}
+      >
+        {options.map((u) => <option key={u} value={u}>{u}</option>)}
+      </select>
+      {note && (
+        <p className={`text-[10px] font-bold ${f === undefined ? "text-red-600" : "text-blue-600"} ${compact ? "text-center" : "px-1"}`}>{note}</p>
+      )}
+    </div>
+  );
 }
 
 // Firms (companies) rarely change - fetched once per browser tab and reused
@@ -517,7 +555,7 @@ export default function SellerOrderForm({ onClose, initialData, isModal = false 
           itemId: matchedStockItem._id,
           itemName: orderNameFor(matchedStockItem, itemRows[0]?.itemName),
           category: matchedStockItem.category,
-          unit: matchedStockItem.unit,
+          unit: itemRows[0]?.unit || matchedStockItem.unit,
           sku: matchedStockItem.sku,
           reQty: qty,
           orderQty: qty,
@@ -650,7 +688,7 @@ export default function SellerOrderForm({ onClose, initialData, isModal = false 
           itemId: matchedStockItem._id,
           itemName: orderNameFor(matchedStockItem, nonEmptyRows[0].itemName),
           category: matchedStockItem.category,
-          unit: matchedStockItem.unit,
+          unit: nonEmptyRows[0].unit || matchedStockItem.unit,
           sku: matchedStockItem.sku,
           reQty: Number(nonEmptyRows[0].qty),
           orderQty: Number(nonEmptyRows[0].qty),
@@ -698,7 +736,7 @@ export default function SellerOrderForm({ onClose, initialData, isModal = false 
             itemId: r.itemId,
             itemName: matchedStockItem ? orderNameFor(matchedStockItem, r.itemName) : r.itemName,
             category: matchedStockItem?.category || r.category,
-            unit: matchedStockItem?.unit || r.unit,
+            unit: r.unit || matchedStockItem?.unit,
             sku: matchedStockItem?.sku || r.sku,
             qty: Number(r.qty),
             rate: Number(r.rate) || 0,
@@ -1070,14 +1108,27 @@ export default function SellerOrderForm({ onClose, initialData, isModal = false 
                       {variantQtySum} <span className="font-medium text-slate-400 normal-case">(sum of variants above)</span>
                     </div>
                   ) : (
-                    <input
-                      type="number"
-                      required
-                      className="w-full p-4 bg-slate-50 border rounded-xl text-sm"
-                      placeholder="Enter quantity"
-                      value={itemRows[0]?.qty ?? ""}
-                      onChange={(e) => updateItemRow(0, { qty: e.target.value === "" ? "" : Number(e.target.value) })}
-                    />
+                    <div className="flex gap-2 items-start">
+                      <input
+                        type="number"
+                        required
+                        step="any"
+                        className="flex-1 min-w-0 p-4 bg-slate-50 border rounded-xl text-sm"
+                        placeholder="Enter quantity"
+                        value={itemRows[0]?.qty ?? ""}
+                        onChange={(e) => updateItemRow(0, { qty: e.target.value === "" ? "" : Number(e.target.value) })}
+                      />
+                      {itemRows[0]?.itemId && (
+                        <div className="w-28 shrink-0">
+                          <UnitPick
+                            item={stocks.find((x) => x._id === itemRows[0].itemId)}
+                            value={itemRows[0].unit}
+                            qty={itemRows[0].qty}
+                            onChange={(u) => updateItemRow(0, { unit: u })}
+                          />
+                        </div>
+                      )}
+                    </div>
                   )}
                 </div>
 
@@ -1111,6 +1162,7 @@ export default function SellerOrderForm({ onClose, initialData, isModal = false 
                   <span className="w-6 shrink-0" />
                   <div className="flex-1 text-slate-500 font-bold uppercase tracking-wider text-[10px]">Item Name</div>
                   <div className="w-20 shrink-0 text-slate-500 font-bold uppercase tracking-wider text-[10px] text-center">Qty</div>
+                  <div className="w-24 shrink-0 text-slate-500 font-bold uppercase tracking-wider text-[10px] text-center">Unit</div>
                   <div className="w-24 shrink-0 text-slate-500 font-bold uppercase tracking-wider text-[10px] text-center">Rate ₹</div>
                   <div className="w-28 shrink-0 text-slate-500 font-bold uppercase tracking-wider text-[10px] text-center">Line Total</div>
                   <span className="w-5 shrink-0" />
@@ -1146,12 +1198,24 @@ export default function SellerOrderForm({ onClose, initialData, isModal = false 
                             <div className="w-20 shrink-0">
                               <input
                                 type="number"
-                                min={1}
+                                min={0}
+                                step="any"
                                 placeholder="Qty"
                                 className="w-full p-3 bg-white border border-slate-200 rounded-lg text-sm text-center outline-none focus:ring-2 focus:ring-blue-400"
                                 value={row.qty}
                                 onChange={(e) => updateItemRow(index, { qty: e.target.value === "" ? "" : Number(e.target.value) })}
                               />
+                            </div>
+                            <div className="w-24 shrink-0">
+                              {row.itemId && (
+                                <UnitPick
+                                  compact
+                                  item={stocks.find((x) => x._id === row.itemId)}
+                                  value={row.unit}
+                                  qty={row.qty}
+                                  onChange={(u) => updateItemRow(index, { unit: u })}
+                                />
+                              )}
                             </div>
                             <div className="w-24 shrink-0">
                               <input

@@ -1,7 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { FiFileText, FiArrowLeft, FiList, FiBookOpen, FiCheckSquare, FiPrinter, FiCreditCard, FiClock, FiHash, FiDollarSign } from "react-icons/fi";
+import { FiFileText, FiArrowLeft, FiList, FiBookOpen, FiCheckSquare, FiPrinter, FiCreditCard, FiClock, FiHash, FiDollarSign, FiEdit3 } from "react-icons/fi";
 import BlockGuard from "@/components/BlockGuard";
 import { useOmsUser } from "@/lib/cashbook/client";
 
@@ -60,6 +60,13 @@ export default function AccountPage() {
       sub: "TENDER SECURITY DEPOSIT DDs",
       icon: <FiCreditCard />,
       color: "bg-[#be123c]",
+    },
+    {
+      name: "Bank Tools",
+      path: "/dashboard/account/bank-tools",
+      sub: "DD FORM / DD CANCEL / CHEQUE PRINT",
+      icon: <FiEdit3 />,
+      color: "bg-[#4338ca]",
     },
     {
       name: "Payment Turnaround",

@@ -23,6 +23,11 @@ const SellerOrderSchema = new Schema({
   itemName: { type: String, required: true },
   category: { type: String },
   unit: { type: String },
+  // Unit conversion snapshot (lib/unitConversion.ts): reQty/unit are the
+  // buyer's own qty + unit (bills, GeM); stock moves by reQty x unitFactor in
+  // the item's base unit stockUnit. Missing on older orders = factor 1.
+  stockUnit: { type: String },
+  unitFactor: { type: Number },
   sku: { type: String },
   contractDate: { type: String },
   contractNo: { type: String },

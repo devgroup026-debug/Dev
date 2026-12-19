@@ -1,4 +1,5 @@
 import SellerOrder from "@/models/SellerOrder";
+import { stockQtyOf } from "@/lib/unitConversion";
 
 // Cancels one seller order and reverses whatever stock impact its current
 // status had - mirrors the "STANDARD UPDATE" cancel-transition logic in
@@ -12,7 +13,7 @@ export async function cancelSellerOrder(db: any, orderId: any, userName: string)
   if (originalOrder.status === "CANCELL ORDER") return originalOrder; // already cancelled, no-op
 
   const itemSku = originalOrder.sku?.trim();
-  const adjustQty = Number(originalOrder.reQty || 0);
+  const adjustQty = stockQtyOf(originalOrder); // in the item's stock (base) unit
 
   const updated = await SellerOrder.findOneAndUpdate(
     { _id: orderId, status: originalOrder.status },

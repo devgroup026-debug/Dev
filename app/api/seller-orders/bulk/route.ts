@@ -2,6 +2,7 @@ import { NextResponse, after } from "next/server";
 import clientPromise from "@/lib/mongodb";
 import { ObjectId } from "mongodb";
 import { syncPurchaseRequest } from "@/lib/syncPurchaseRequest";
+import { resolveOrderUnit, round3, UnitError } from "@/lib/unitConversion";
 
 // A seller's registered instituteName is the single source of truth - same
 // helper as app/api/seller-orders/route.ts.
@@ -90,6 +91,9 @@ export async function POST(req: Request) {
           const rate = Number(item.rate || 0);
           const totalAmount = orderQty * rate;
           const itemSku = (item.sku || "").trim();
+          // Buyer's qty + unit stay on the order; stock moves in the base unit.
+          const conv = await resolveOrderUnit(db, itemSku, item.unit, session);
+          const stockQty = round3(orderQty * conv.unitFactor);
 
           // Generate the next OD#### order number inside the transaction so
           // each item in this batch gets its own unique, sequential one -
@@ -120,7 +124,9 @@ export async function POST(req: Request) {
             itemId: new ObjectId(item.itemId),
             itemName: item.itemName,
             category: item.category || "",
-            unit: item.unit || "",
+            unit: conv.unit || item.unit || "",
+            stockUnit: conv.stockUnit,
+            unitFactor: conv.unitFactor,
             sku: itemSku,
             contractDate: body.contractDate || "",
             contractNo,
@@ -163,8 +169,8 @@ export async function POST(req: Request) {
 
           if (itemSku && orderQty > 0) {
             const skuFilter = { sku: itemSku };
-            await db.collection("stock").updateOne(skuFilter, { $inc: { reQty: orderQty } }, { session });
-            await db.collection("items").updateOne(skuFilter, { $inc: { reQty: orderQty } }, { session });
+            await db.collection("stock").updateOne(skuFilter, { $inc: { reQty: stockQty } }, { session });
+            await db.collection("items").updateOne(skuFilter, { $inc: { reQty: stockQty } }, { session });
             stockBumps.push({
               itemSku, orderQty,
               itemId: item.itemId, itemName: item.itemName, category: item.category, unit: item.unit,
@@ -200,6 +206,6 @@ export async function POST(req: Request) {
     return NextResponse.json({ success: true, orders: savedOrders, orderGroupId }, { status: 201, headers: corsHeaders });
   } catch (error: any) {
     console.error("Bulk seller-orders POST error:", error);
-    return NextResponse.json({ error: error.message }, { status: 500, headers: corsHeaders });
+    return NextResponse.json({ error: error.message }, { status: error instanceof UnitError ? 400 : 500, headers: corsHeaders });
   }
 }

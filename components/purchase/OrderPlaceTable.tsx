@@ -16,6 +16,13 @@ import {
 } from "react-icons/fi";
 import { formatDate } from "@/lib/formatDate";
 import SearchSelect from "@/components/purchase/SearchSelect";
+import { round3 } from "@/lib/unitConversion";
+
+// "= 90 MTR" for a row bought in another unit than the stock unit.
+const inStockUnit = (r: { orderQty?: unknown; unitFactor?: unknown; stockUnit?: unknown }, qty?: unknown) =>
+  Number(r?.unitFactor) > 0 && Number(r.unitFactor) !== 1 && r.stockUnit
+    ? `= ${round3(Number(qty ?? r.orderQty ?? 0) * Number(r.unitFactor))} ${r.stockUnit}`
+    : "";
 
 interface PurchaseOrder {
   _id: string;
@@ -29,6 +36,9 @@ interface PurchaseOrder {
   prQty: number;
   orderQty: number;
   unit: string;
+  // Bought in another unit than the stock unit (app/api/orders): 1 unit = unitFactor x stockUnit.
+  unitFactor?: number;
+  stockUnit?: string;
   rate: number;
   vendor: string;
   remark?: string;
@@ -648,7 +658,11 @@ export default function OrderPlaceTable({ data, vendors, stockData, onRefresh, o
                   </td>
                   <td className="py-3 px-4 text-[10px] font-bold text-slate-500 uppercase">{req.category || "General"}</td>
                   <td className="py-3 px-4 text-center text-xs font-bold text-slate-500">{req.prQty}</td>
-                  <td className="py-3 px-4 text-center font-black text-slate-800 text-xs">{req.orderQty}</td>
+                  <td className="py-3 px-4 text-center font-black text-slate-800 text-xs">
+                    {req.orderQty}{" "}
+                    {Number(req.unitFactor) > 0 && Number(req.unitFactor) !== 1 && <span className="text-[9px] text-slate-400">{req.unit}</span>}
+                    {inStockUnit(req) && <div className="text-[9px] font-black text-teal-600">{inStockUnit(req)}</div>}
+                  </td>
                   <td className="py-3 px-4 font-bold text-blue-600 text-xs">₹{req.rate}</td>
                   <td className="py-3 px-4 relative">
                     <div className="flex items-center gap-1.5">
@@ -809,7 +823,10 @@ export default function OrderPlaceTable({ data, vendors, stockData, onRefresh, o
                 <div>
                   <span className="text-[10px] font-black text-slate-400 uppercase tracking-tighter">Item: {selectedRequest.sku}</span>
                   <h4 className="font-black text-slate-800 uppercase text-sm">{selectedRequest.itemName}</h4>
-                  <p className="text-[10px] text-blue-600 font-bold">Ordered Qty: {selectedRequest.orderQty}</p>
+                  <p className="text-[10px] text-blue-600 font-bold">Ordered Qty: {selectedRequest.orderQty} {selectedRequest.unit}</p>
+                  {inStockUnit(selectedRequest, receivedQty) && (
+                    <p className="text-[10px] text-teal-600 font-black">Received goes to stock as {inStockUnit(selectedRequest, receivedQty).slice(2)}</p>
+                  )}
                 </div>
 
                 <div className="text-right">

@@ -1,9 +1,10 @@
 "use client";
 import { useState, useEffect, useCallback, useRef } from "react";
 import Link from "next/link";
-import { FiArrowLeft, FiTruck, FiCornerUpLeft, FiX, FiFilter, FiEdit3, FiUpload, FiSave, FiLoader, FiCheckCircle, FiDownload, FiSearch } from "react-icons/fi";
+import { FiArrowLeft, FiTruck, FiCornerUpLeft, FiX, FiFilter, FiEdit3, FiUpload, FiSave, FiLoader, FiCheckCircle, FiDownload, FiSearch, FiFileText } from "react-icons/fi";
 import BlockGuard from "@/components/BlockGuard";
 import { formatDate } from "@/lib/formatDate";
+import * as XLSX from "xlsx";
 
 interface DDEntry {
   _id: string;
@@ -115,6 +116,43 @@ export default function DDLedgerPage() {
   useEffect(() => {
     load();
   }, [load]);
+
+  // Excel report of the rows on screen (all filters + Tender Ref search applied).
+  const exportExcel = () => {
+    if (visibleEntries.length === 0) {
+      alert("No DD entries to export");
+      return;
+    }
+    const rows: Record<string, string | number>[] = visibleEntries.map((e, i) => ({
+      "Sr": i + 1,
+      "DD No": e.ddNumber,
+      "DD Date": e.ddDate ? formatDate(e.ddDate) : "",
+      "Firm": e.firmBankAccount?.firmCode || "",
+      "Bank": e.firmBankAccount?.bankName || "",
+      "Institute": e.seller?.instituteName || "",
+      "Payee": e.payeeName || "",
+      "Amount": Number(e.amount) || 0,
+      "Purpose": e.purpose || "",
+      "Issuance Charge": Number(e.issuanceCharge) || 0,
+      "Tender Ref": e.tenderReference || "",
+      "Tender Status": e.tenderStatus || "",
+      "DD Status": STATUS_LABEL[e.status] || e.status || "",
+      "Courier Sent": e.courierSentDate ? formatDate(e.courierSentDate) : "",
+      "Tracking No": e.courierTrackingNumber || "",
+      "Notes": e.notes || "",
+    }));
+    rows.push({
+      "Sr": "",
+      "DD No": "TOTAL",
+      "Amount": visibleEntries.reduce((t, e) => t + (Number(e.amount) || 0), 0),
+      "Issuance Charge": visibleEntries.reduce((t, e) => t + (Number(e.issuanceCharge) || 0), 0),
+    });
+    const ws = XLSX.utils.json_to_sheet(rows);
+    ws["!cols"] = [5, 14, 12, 10, 18, 30, 30, 12, 14, 12, 30, 12, 18, 12, 16, 30].map((wch) => ({ wch }));
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, "DD Ledger");
+    XLSX.writeFile(wb, `DD_Ledger_${new Date().toISOString().slice(0, 10)}.xlsx`);
+  };
   useEffect(() => {
     fetch("/api/companies").then((r) => r.json()).then((d) => setCompanies(Array.isArray(d) ? d : [])).catch(() => {});
     fetch("/api/firm-bank-accounts").then((r) => r.json()).then((d) => setAccounts(Array.isArray(d) ? d : [])).catch(() => {});
@@ -313,12 +351,22 @@ export default function DDLedgerPage() {
               <h1 className="text-xl font-black uppercase tracking-tight text-slate-900">DD Ledger</h1>
               <p className="text-slate-500 text-[10px] uppercase font-bold tracking-widest mt-0.5">{tenderQ ? `${visibleEntries.length} of ${entries.length}` : entries.length} entries</p>
             </div>
-            <button
-              onClick={openCreateEntry}
-              className="flex items-center gap-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl py-2.5 px-4 text-[11px] font-black uppercase tracking-wide transition-colors"
-            >
-              + New DD Entry
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                onClick={exportExcel}
+                disabled={loading || visibleEntries.length === 0}
+                title="Download the rows shown below as an Excel file"
+                className="flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white rounded-xl py-2.5 px-4 text-[11px] font-black uppercase tracking-wide transition-colors"
+              >
+                <FiFileText size={13} /> Export Excel
+              </button>
+              <button
+                onClick={openCreateEntry}
+                className="flex items-center gap-1.5 bg-blue-600 hover:bg-blue-700 text-white rounded-xl py-2.5 px-4 text-[11px] font-black uppercase tracking-wide transition-colors"
+              >
+                + New DD Entry
+              </button>
+            </div>
           </div>
 
           <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-4 flex flex-wrap items-center gap-2">

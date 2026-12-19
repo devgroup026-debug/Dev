@@ -29,7 +29,7 @@ export async function POST(req: NextRequest) {
       sku: order.sku,
       category: order.category,
       prQty: order.prQty,
-      unit: order.unit,
+      unit: order.stockUnit || order.unit, // prQty is in the stock unit
       status: "Purchase Request",
       createdAt: new Date(),
       remark: `Reverted from Order: ${orderId}`

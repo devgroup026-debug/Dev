@@ -2,6 +2,7 @@
 import clientPromise from "@/lib/mongodb";
 import { ObjectId } from "mongodb";
 import { findNameClash } from "@/lib/stockMerge";
+import { normUnit } from "@/lib/unitConversion";
 
 export async function PATCH(
   req: Request,
@@ -40,9 +41,21 @@ export async function PATCH(
 
     // A merged item stays hidden (undo the merge from Merge History instead),
     // and a rename must not take a name linked to another master item.
-    const current = await db.collection("stock").findOne({ _id: new ObjectId(id) }, { projection: { mergedInto: 1, sku: 1 } });
+    const current = await db.collection("stock").findOne({ _id: new ObjectId(id) }, { projection: { mergedInto: 1, sku: 1, unit: 1, unitConversions: 1 } });
     if (current?.mergedInto && updateFields.hidden === false) {
       return NextResponse.json({ error: `This item is merged into ${current.mergedInto}. Undo the merge to use it again.` }, { status: 400 });
+    }
+    // The stock unit is what the item's unit conversions are counted in, so
+    // it can't change under them (lib/unitConversion.ts).
+    if (
+      updateFields.unit !== undefined &&
+      normUnit(updateFields.unit) !== normUnit(current?.unit) &&
+      (current?.unitConversions || []).length > 0
+    ) {
+      return NextResponse.json(
+        { error: `This item has unit conversions counted in ${current?.unit}. Remove them on the Stock page (Units) before changing the stock unit.` },
+        { status: 400 },
+      );
     }
     if (updateFields.itemName) {
       const clash = await findNameClash(db, [String(updateFields.itemName)], [String(current?.sku || "")]);

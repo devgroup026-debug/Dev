@@ -4,13 +4,43 @@ import AddItemModal from "@/components/AddItemModal";
 import BlockGuard from "@/components/BlockGuard";
 import ItemReportModal from "@/components/ItemReportModal";
 import Link from "next/link";
-import { useState, useEffect, useMemo } from "react";
-import { FiMapPin, FiPackage, FiTrendingUp, FiSearch, FiEdit, FiDownload, FiArrowUp, FiArrowDown, FiEye, FiEyeOff } from "react-icons/fi";
+import { useState, useEffect, useMemo, type ReactNode } from "react";
+import { FiMapPin, FiPackage, FiTrendingUp, FiSearch, FiEdit, FiDownload, FiArrowUp, FiArrowDown, FiEye, FiEyeOff, FiMenu, FiChevronDown, FiPlus, FiTrendingDown, FiLayers, FiClock, FiAlertTriangle, FiColumns } from "react-icons/fi";
 import { formatDate } from "@/lib/formatDate";
 import MergeItemsModal from "@/components/stock/MergeItemsModal";
 import LinkedNamesModal from "@/components/stock/LinkedNamesModal";
 import MergeHistoryModal from "@/components/stock/MergeHistoryModal";
+import UnitConversionsModal from "@/components/stock/UnitConversionsModal";
+import UnitsFromNamesModal from "@/components/stock/UnitsFromNamesModal";
+import type { UnitConversion } from "@/lib/unitConversion";
 
+const MENU_TONES = {
+  emerald: "bg-emerald-100 text-emerald-600",
+  teal: "bg-teal-100 text-teal-600",
+  slate: "bg-slate-100 text-slate-600",
+  violet: "bg-violet-100 text-violet-600",
+  rose: "bg-rose-100 text-rose-600",
+} as const;
+
+// One row of the Actions menu on the Stock page.
+function MenuItem({ icon, tone, label, hint, onClick, disabled }: {
+  icon: ReactNode; tone: keyof typeof MENU_TONES; label: string; hint: string; onClick: () => void; disabled?: boolean;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={disabled}
+      className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-slate-50 text-left disabled:opacity-50 disabled:cursor-not-allowed"
+    >
+      <span className={`w-8 h-8 rounded-lg flex items-center justify-center ${MENU_TONES[tone]}`}>{icon}</span>
+      <span>
+        <span className="block text-xs font-black text-slate-800 uppercase">{label}</span>
+        <span className="block text-[10px] font-semibold text-slate-400">{hint}</span>
+      </span>
+    </button>
+  );
+}
 
 export default function StockPage() {
   const [stock, setStock] = useState<any[]>([]);
@@ -33,6 +63,9 @@ export default function StockPage() {
   const [mergeOpen, setMergeOpen] = useState(false);
   const [linkItem, setLinkItem] = useState<{ sku: string; itemName: string; aliases?: string[] } | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
+  // Order units popup (other units an item is ordered in).
+  const [fillUnitsOpen, setFillUnitsOpen] = useState(false);
+  const [unitItem, setUnitItem] = useState<{ sku: string; itemName: string; unit: string; unitConversions?: UnitConversion[] } | null>(null);
   const [visibleColumns, setVisibleColumns] = useState({
     hide: true,
     sku: true,
@@ -45,6 +78,18 @@ export default function StockPage() {
     lastRate: true,
     total: true,
   });
+  // Which header dropdown is open: the Actions menu or the Columns picker.
+  const [openMenu, setOpenMenu] = useState<"actions" | "columns" | null>(null);
+  useEffect(() => {
+    if (!openMenu) return;
+    const close = (e: MouseEvent) => {
+      if (!(e.target as HTMLElement).closest(`[data-menu="${openMenu}"]`)) setOpenMenu(null);
+    };
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") setOpenMenu(null); };
+    document.addEventListener("mousedown", close);
+    document.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("mousedown", close); document.removeEventListener("keydown", onKey); };
+  }, [openMenu]);
 
   useEffect(() => {
     const session = localStorage.getItem("oms_user");
@@ -221,6 +266,7 @@ export default function StockPage() {
       "Required Qty": item.reQty || 0,
       "Available Qty": item.totalQty,
       Unit: item.unit,
+      "Other Units": (item.unitConversions || []).map((c: UnitConversion) => `1 ${c.unit} = ${c.factor} ${item.unit}`).join(", "),
       "Last Rate": item.rateDisplay,
     }));
 
@@ -239,6 +285,20 @@ export default function StockPage() {
   const showHideColumn = isSuperAdmin || userPermissions?.hideStockItem === true;
   // Merge items, Linked Names, Merge History/Undo: boss, or the "stockMerge" permission (Settings).
   const canMerge = isSuperAdmin || userPermissions?.stockMerge === true;
+  // Order units (1 NOS = 3 MTR...): boss, or the "stockUnits" permission (Settings).
+  const canEditUnits = isSuperAdmin || userPermissions?.stockUnits === true;
+
+  const columnOptions: { key: keyof typeof visibleColumns; label: string }[] = [
+    ...(showHideColumn ? [{ key: "hide" as const, label: "Hide Button" }] : []),
+    { key: "sku", label: "SKU" },
+    { key: "itemName", label: "Item Name" },
+    { key: "category", label: "Category" },
+    { key: "location", label: "Location" },
+    { key: "latestRate", label: "Latest Rate" },
+    { key: "reQty", label: "Required Qty" },
+    { key: "totalQty", label: "Available Qty" },
+    ...(showRate ? [{ key: "lastRate" as const, label: "Last Rate" }, { key: "total" as const, label: "Total" }] : []),
+  ];
 
   const activeColumnsCount = useMemo(() => {
     let count = canMerge ? 1 : 0; // merge tick column
@@ -295,100 +355,139 @@ export default function StockPage() {
           while the table itself still had to horizontally scroll inside its
           own box to fit them all. */}
       <div className="p-4 md:p-8 w-full min-h-screen bg-slate-50/50">
-        {/* Page Header */}
-        <div className="mb-8 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-          <div>
-            <h1 className="text-2xl font-black text-slate-900 tracking-tight uppercase">Inventory Master List</h1>
-            <p className="text-slate-500 text-[10px] font-black uppercase tracking-[0.2em]">Warehouse Live Stock Balance</p>
-          </div>
+        {/* Page Header: title on the left; Add New Item + one Actions menu on the right. */}
+        <div className="mb-6 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
           <div className="flex items-center gap-3">
-
-            <Link
-              href="/dashboard/stock/low-stock"
-              className="flex items-center gap-2 bg-amber-500 text-white px-6 py-4 rounded-2xl font-black uppercase text-xs hover:bg-amber-600 hover:scale-105 active:scale-95 transition-all shadow-xl shadow-amber-100"
-            >
-              Low Stock Report
-            </Link>
-
-            <button
-              onClick={downloadExcel}
-              className="flex items-center gap-2 bg-emerald-600 text-white px-6 py-4 rounded-2xl font-black uppercase text-xs hover:bg-emerald-700 hover:scale-105 active:scale-95 transition-all shadow-xl shadow-emerald-100"
-            >
-              <FiDownload size={16} />
-              Export Excel
-            </button>
-
-            {isSuperAdmin && (
+            <div className="w-11 h-11 rounded-2xl bg-blue-600 text-white flex items-center justify-center shadow-lg shadow-blue-200">
+              <FiPackage size={20} />
+            </div>
+            <div>
+              <h1 className="text-2xl font-black text-slate-900 tracking-tight uppercase leading-none">Inventory Master List</h1>
+              <p className="text-slate-500 text-[10px] font-black uppercase tracking-[0.2em] mt-1">Warehouse Live Stock Balance</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2">
+            <div className="relative" data-menu="actions">
               <button
-                onClick={handleFixNegative}
-                disabled={fixingNegative}
-                className="flex items-center gap-2 bg-rose-600 text-white px-6 py-4 rounded-2xl font-black uppercase text-xs hover:bg-rose-700 hover:scale-105 active:scale-95 transition-all shadow-xl shadow-rose-100 disabled:opacity-60 disabled:cursor-not-allowed"
+                type="button"
+                onClick={() => setOpenMenu((m) => (m === "actions" ? null : "actions"))}
+                className={`flex items-center gap-2 px-4 py-2.5 rounded-xl border font-black uppercase text-xs transition-all shadow-sm ${openMenu === "actions" ? "bg-slate-900 text-white border-slate-900" : "bg-white text-slate-700 border-slate-200 hover:bg-slate-50"}`}
               >
-                {fixingNegative ? "Fixing..." : "⚠ Fix Negative Stock"}
+                <FiMenu size={15} />
+                Actions
+                <FiChevronDown size={14} className={`transition-transform ${openMenu === "actions" ? "rotate-180" : ""}`} />
               </button>
-            )}
-
-            {isSuperAdmin && (
-              <button
-                onClick={handleCheckDuplicates}
-                disabled={checkingDuplicates}
-                className="flex items-center gap-2 bg-violet-600 text-white px-6 py-4 rounded-2xl font-black uppercase text-xs hover:bg-violet-700 hover:scale-105 active:scale-95 transition-all shadow-xl shadow-violet-100 disabled:opacity-60 disabled:cursor-not-allowed"
-              >
-                {checkingDuplicates ? "Scanning..." : "🔍 Check Duplicates"}
-              </button>
-            )}
-
-            {canMerge && (
-              <button
-                onClick={() => setHistoryOpen(true)}
-                className="flex items-center gap-2 bg-slate-700 text-white px-6 py-4 rounded-2xl font-black uppercase text-xs hover:bg-slate-800 transition-all shadow-xl shadow-slate-200"
-              >
-                Merge History
-              </button>
-            )}
+              {openMenu === "actions" && (
+                <div className="absolute right-0 mt-2 w-72 bg-white border border-slate-200 rounded-2xl shadow-2xl z-50 p-1.5">
+                  <Link
+                    href="/dashboard/stock/low-stock"
+                    onClick={() => setOpenMenu(null)}
+                    className="flex items-center gap-3 px-3 py-2.5 rounded-xl hover:bg-amber-50 group"
+                  >
+                    <span className="w-8 h-8 rounded-lg bg-amber-100 text-amber-600 flex items-center justify-center"><FiTrendingDown size={15} /></span>
+                    <span>
+                      <span className="block text-xs font-black text-slate-800 uppercase">Low Stock Report</span>
+                      <span className="block text-[10px] font-semibold text-slate-400">Items below their minimum qty</span>
+                    </span>
+                  </Link>
+                  <MenuItem
+                    icon={<FiDownload size={15} />}
+                    tone="emerald"
+                    label="Export Excel"
+                    hint="Download the filtered list"
+                    onClick={() => { setOpenMenu(null); downloadExcel(); }}
+                  />
+                  {canEditUnits && (
+                    <MenuItem
+                      icon={<FiLayers size={15} />}
+                      tone="teal"
+                      label="Fill Units from Names"
+                      hint="Read 1 NOS = 3 MTR from item names"
+                      onClick={() => { setOpenMenu(null); setFillUnitsOpen(true); }}
+                    />
+                  )}
+                  {canMerge && (
+                    <MenuItem
+                      icon={<FiClock size={15} />}
+                      tone="slate"
+                      label="Merge History"
+                      hint="See or undo past merges"
+                      onClick={() => { setOpenMenu(null); setHistoryOpen(true); }}
+                    />
+                  )}
+                  {isSuperAdmin && (
+                    <>
+                      <div className="my-1.5 border-t border-slate-100" />
+                      <p className="px-3 pt-1 pb-1 text-[9px] font-black uppercase tracking-widest text-slate-400">Admin Tools</p>
+                      <MenuItem
+                        icon={<FiSearch size={15} />}
+                        tone="violet"
+                        label={checkingDuplicates ? "Scanning..." : "Check Duplicates"}
+                        hint="Find items listed twice"
+                        disabled={checkingDuplicates}
+                        onClick={() => { setOpenMenu(null); handleCheckDuplicates(); }}
+                      />
+                      <MenuItem
+                        icon={<FiAlertTriangle size={15} />}
+                        tone="rose"
+                        label={fixingNegative ? "Fixing..." : "Fix Negative Stock"}
+                        hint="Set minus stock back to 0"
+                        disabled={fixingNegative}
+                        onClick={() => { setOpenMenu(null); handleFixNegative(); }}
+                      />
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
 
             {showAddNewItem && (
               <button
                 onClick={() => setIsModalOpen(true)}
-                className="flex items-center gap-2 bg-blue-600 text-white px-8 py-4 rounded-2xl font-black uppercase text-xs hover:bg-blue-700 hover:scale-105 active:scale-95 transition-all shadow-xl shadow-blue-100"
-              >Add New Item</button>
+                className="flex items-center gap-2 bg-blue-600 text-white px-5 py-2.5 rounded-xl font-black uppercase text-xs hover:bg-blue-700 active:scale-95 transition-all shadow-lg shadow-blue-200"
+              >
+                <FiPlus size={15} />
+                Add New Item
+              </button>
             )}
           </div>
-
         </div>
-        <div className="mb-6 bg-white p-4 rounded-2xl border border-slate-200 shadow-sm flex flex-col md:flex-row items-center justify-between gap-4">
+        <div className="mb-4 bg-white p-3 rounded-2xl border border-slate-200 shadow-sm flex flex-col md:flex-row items-center justify-between gap-4">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 w-full flex-1">
 
             {/* SKU Input Search */}
             <div className="relative">
+              <FiSearch size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
               <input
                 type="text"
-                placeholder="TYPE SKU..."
+                placeholder="SEARCH SKU..."
                 value={skuSearch}
                 onChange={(e) => setSkuSearch(e.target.value)}
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs font-bold uppercase tracking-wider outline-none focus:bg-white focus:border-blue-500 transition-all placeholder:text-slate-400"
+                className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-4 py-2.5 text-xs font-bold uppercase tracking-wider outline-none focus:bg-white focus:border-blue-500 transition-all placeholder:text-slate-400"
               />
             </div>
 
             {/* Item Name Input Search */}
             <div className="relative">
+              <FiSearch size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
               <input
                 type="text"
-                placeholder="TYPE ITEM NAME..."
+                placeholder="SEARCH ITEM NAME..."
                 value={nameSearch}
                 onChange={(e) => setNameSearch(e.target.value)}
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs font-bold uppercase tracking-wider outline-none focus:bg-white focus:border-blue-500 transition-all placeholder:text-slate-400"
+                className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-4 py-2.5 text-xs font-bold uppercase tracking-wider outline-none focus:bg-white focus:border-blue-500 transition-all placeholder:text-slate-400"
               />
             </div>
 
             {/* Category Input Search */}
             <div className="relative">
+              <FiSearch size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
               <input
                 type="text"
-                placeholder="TYPE CATEGORY..."
+                placeholder="SEARCH CATEGORY..."
                 value={categorySearch}
                 onChange={(e) => setCategorySearch(e.target.value)}
-                className="w-full bg-slate-50 border border-slate-200 rounded-xl px-4 py-2.5 text-xs font-bold uppercase tracking-wider outline-none focus:bg-white focus:border-blue-500 transition-all placeholder:text-slate-400"
+                className="w-full bg-slate-50 border border-slate-200 rounded-xl pl-9 pr-4 py-2.5 text-xs font-bold uppercase tracking-wider outline-none focus:bg-white focus:border-blue-500 transition-all placeholder:text-slate-400"
               />
             </div>
 
@@ -413,12 +512,39 @@ export default function StockPage() {
                 }}
                 type="button"
                 title="Reset Filters"
-                className="bg-rose-600 hover:bg-rose-700 text-white font-black text-[10px] uppercase tracking-wider px-4 py-3.5 rounded-xl transition-all active:scale-95 shadow-md shadow-rose-100 flex items-center justify-center whitespace-nowrap"
+                className="bg-rose-600 hover:bg-rose-700 text-white font-black text-[10px] uppercase tracking-wider px-4 py-3 rounded-xl transition-all active:scale-95 shadow-md shadow-rose-100 flex items-center justify-center whitespace-nowrap"
               >
                 Reset Filters
               </button>
             )}
 
+            {/* Show / hide table columns (was the big "Toggle Columns" row). */}
+            <div className="relative" data-menu="columns">
+              <button
+                type="button"
+                onClick={() => setOpenMenu((m) => (m === "columns" ? null : "columns"))}
+                title="Show / hide columns"
+                className={`flex items-center gap-2 px-3.5 py-3 rounded-xl border text-[10px] font-black uppercase tracking-wider transition-all ${openMenu === "columns" ? "bg-slate-900 text-white border-slate-900" : "bg-white text-slate-600 border-slate-200 hover:bg-slate-50"}`}
+              >
+                <FiColumns size={14} />
+                Columns
+              </button>
+              {openMenu === "columns" && (
+                <div className="absolute right-0 mt-2 w-56 bg-white border border-slate-200 rounded-2xl shadow-2xl z-50 p-2">
+                  {columnOptions.map((c) => (
+                    <label key={c.key} className="flex items-center gap-2.5 px-2.5 py-2 rounded-lg hover:bg-slate-50 cursor-pointer select-none text-[11px] font-black uppercase text-slate-600">
+                      <input
+                        type="checkbox"
+                        checked={visibleColumns[c.key]}
+                        onChange={(e) => setVisibleColumns({ ...visibleColumns, [c.key]: e.target.checked })}
+                        className="rounded border-slate-300 text-blue-600 w-4 h-4"
+                      />
+                      {c.label}
+                    </label>
+                  ))}
+                </div>
+              )}
+            </div>
             {/* 🔄 Dynamic Reload Button (Wired up to fetchStock without reloading page) */}
             <button
               onClick={fetchStock}
@@ -464,173 +590,72 @@ export default function StockPage() {
           </div>
         )}
 
-        {/* Dynamic Column Toggles Checkboxes row */}
-        <div className="bg-white p-6 rounded-3xl border border-slate-200 shadow-sm flex flex-wrap gap-x-6 gap-y-3 items-center justify-start text-[10px] font-black uppercase text-slate-500 tracking-wider">
-          <span className="text-slate-400 font-black">Toggle Columns:</span>
-          {showHideColumn && (
-            <label className="flex items-center gap-2 cursor-pointer hover:text-blue-600 transition-colors select-none">
-              <input
-                type="checkbox"
-                checked={visibleColumns.hide}
-                onChange={(e) => setVisibleColumns({ ...visibleColumns, hide: e.target.checked })}
-                className="rounded border-slate-300 text-blue-600 focus:ring-blue-500/20 w-4 h-4 transition-all"
-              />
-              Hide Button
-            </label>
-          )}
-          <label className="flex items-center gap-2 cursor-pointer hover:text-blue-600 transition-colors select-none">
-            <input
-              type="checkbox"
-              checked={visibleColumns.sku}
-              onChange={(e) => setVisibleColumns({ ...visibleColumns, sku: e.target.checked })}
-              className="rounded border-slate-300 text-blue-600 focus:ring-blue-500/20 w-4 h-4 transition-all"
-            />
-            SKU
-          </label>
-          <label className="flex items-center gap-2 cursor-pointer hover:text-blue-600 transition-colors select-none">
-            <input
-              type="checkbox"
-              checked={visibleColumns.itemName}
-              onChange={(e) => setVisibleColumns({ ...visibleColumns, itemName: e.target.checked })}
-              className="rounded border-slate-300 text-blue-600 focus:ring-blue-500/20 w-4 h-4 transition-all"
-            />
-            Item Name
-          </label>
-          <label className="flex items-center gap-2 cursor-pointer hover:text-blue-600 transition-colors select-none">
-            <input
-              type="checkbox"
-              checked={visibleColumns.category}
-              onChange={(e) => setVisibleColumns({ ...visibleColumns, category: e.target.checked })}
-              className="rounded border-slate-300 text-blue-600 focus:ring-blue-500/20 w-4 h-4 transition-all"
-            />
-            Category
-          </label>
-          <label className="flex items-center gap-2 cursor-pointer hover:text-blue-600 transition-colors select-none">
-            <input
-              type="checkbox"
-              checked={visibleColumns.location}
-              onChange={(e) => setVisibleColumns({ ...visibleColumns, location: e.target.checked })}
-              className="rounded border-slate-300 text-blue-600 focus:ring-blue-500/20 w-4 h-4 transition-all"
-            />
-            Location
-          </label>
-          <label className="flex items-center gap-2 cursor-pointer hover:text-blue-600 transition-colors select-none">
-            <input
-              type="checkbox"
-              checked={visibleColumns.latestRate}
-              onChange={(e) => setVisibleColumns({ ...visibleColumns, latestRate: e.target.checked })}
-              className="rounded border-slate-300 text-blue-600 focus:ring-blue-500/20 w-4 h-4 transition-all"
-            />
-            Latest Rate
-          </label>
-          <label className="flex items-center gap-2 cursor-pointer hover:text-blue-600 transition-colors select-none">
-            <input
-              type="checkbox"
-              checked={visibleColumns.reQty}
-              onChange={(e) => setVisibleColumns({ ...visibleColumns, reQty: e.target.checked })}
-              className="rounded border-slate-300 text-blue-600 focus:ring-blue-500/20 w-4 h-4 transition-all"
-            />
-            Required Qty
-          </label>
-          <label className="flex items-center gap-2 cursor-pointer hover:text-blue-600 transition-colors select-none">
-            <input
-              type="checkbox"
-              checked={visibleColumns.totalQty}
-              onChange={(e) => setVisibleColumns({ ...visibleColumns, totalQty: e.target.checked })}
-              className="rounded border-slate-300 text-blue-600 focus:ring-blue-500/20 w-4 h-4 transition-all"
-            />
-            Available Qty
-          </label>
-          {showRate && (
-            <>
-              <label className="flex items-center gap-2 cursor-pointer hover:text-blue-600 transition-colors select-none">
-                <input
-                  type="checkbox"
-                  checked={visibleColumns.lastRate}
-                  onChange={(e) => setVisibleColumns({ ...visibleColumns, lastRate: e.target.checked })}
-                  className="rounded border-slate-300 text-blue-600 focus:ring-blue-500/20 w-4 h-4 transition-all"
-                />
-                Last Rate
-              </label>
-              <label className="flex items-center gap-2 cursor-pointer hover:text-blue-600 transition-colors select-none">
-                <input
-                  type="checkbox"
-                  checked={visibleColumns.total}
-                  onChange={(e) => setVisibleColumns({ ...visibleColumns, total: e.target.checked })}
-                  className="rounded border-slate-300 text-blue-600 focus:ring-blue-500/20 w-4 h-4 transition-all"
-                />
-                Total
-              </label>
-            </>
-          )}
-        </div>
-
-        <div className="bg-white rounded-3xl border border-slate-200 shadow-xl overflow-hidden">
+        <div className="bg-white rounded-2xl border border-slate-200 shadow-lg overflow-hidden">
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead className="bg-slate-900 text-white">
                 <tr>
                   {canMerge && (
-                    <th className="py-5 px-3 text-[10px] font-black uppercase tracking-widest border-r border-slate-800 text-center select-none" title="Tick items to merge">
+                    <th className="py-3.5 px-3 text-[10px] font-black uppercase tracking-widest border-r border-slate-800 text-center select-none" title="Tick items to merge">
                       Merge
                     </th>
                   )}
                   {showHideColumn && visibleColumns.hide && (
-                    <th className="py-5 px-4 text-[10px] font-black uppercase tracking-widest border-r border-slate-800 text-center select-none whitespace-nowrap">
+                    <th className="py-3.5 px-4 text-[10px] font-black uppercase tracking-widest border-r border-slate-800 text-center select-none whitespace-nowrap">
                       Hide
                     </th>
                   )}
                   {visibleColumns.sku && (
-                    <th onClick={() => handleSort("sku")} className="py-5 px-6 text-[10px] font-black uppercase tracking-widest border-r border-slate-800 cursor-pointer select-none hover:bg-slate-800 transition-colors group whitespace-nowrap">
+                    <th onClick={() => handleSort("sku")} className="py-3.5 px-6 text-[10px] font-black uppercase tracking-widest border-r border-slate-800 cursor-pointer select-none hover:bg-slate-800 transition-colors group whitespace-nowrap">
                       <span className="inline-flex items-center gap-1">SKU{getSortIcon("sku")}</span>
                     </th>
                   )}
                   {visibleColumns.itemName && (
-                    <th onClick={() => handleSort("itemName")} className="py-5 px-6 text-[10px] font-black uppercase tracking-widest border-r border-slate-800 cursor-pointer select-none hover:bg-slate-800 transition-colors group whitespace-nowrap">
+                    <th onClick={() => handleSort("itemName")} className="py-3.5 px-6 text-[10px] font-black uppercase tracking-widest border-r border-slate-800 cursor-pointer select-none hover:bg-slate-800 transition-colors group whitespace-nowrap">
                       <span className="inline-flex items-center gap-1">Item Name{getSortIcon("itemName")}</span>
                     </th>
                   )}
                   {visibleColumns.category && (
-                    <th onClick={() => handleSort("category")} className="py-5 px-6 text-[10px] font-black uppercase tracking-widest border-r border-slate-800 cursor-pointer select-none hover:bg-slate-800 transition-colors group whitespace-nowrap">
+                    <th onClick={() => handleSort("category")} className="py-3.5 px-6 text-[10px] font-black uppercase tracking-widest border-r border-slate-800 cursor-pointer select-none hover:bg-slate-800 transition-colors group whitespace-nowrap">
                       <span className="inline-flex items-center gap-1">Category{getSortIcon("category")}</span>
                     </th>
                   )}
                   {visibleColumns.location && (
-                    <th onClick={() => handleSort("location")} className="py-5 px-6 text-[10px] font-black uppercase tracking-widest border-r border-slate-800 cursor-pointer select-none hover:bg-slate-800 transition-colors group whitespace-nowrap">
+                    <th onClick={() => handleSort("location")} className="py-3.5 px-6 text-[10px] font-black uppercase tracking-widest border-r border-slate-800 cursor-pointer select-none hover:bg-slate-800 transition-colors group whitespace-nowrap">
                       <span className="inline-flex items-center gap-1">Location{getSortIcon("location")}</span>
                     </th>
                   )}
                   {visibleColumns.latestRate && (
-                    <th onClick={() => handleSort("rate")} className="py-5 px-6 text-[10px] font-black uppercase tracking-widest border-r border-slate-800 cursor-pointer select-none hover:bg-slate-800 transition-colors group whitespace-nowrap">
+                    <th onClick={() => handleSort("rate")} className="py-3.5 px-6 text-[10px] font-black uppercase tracking-widest border-r border-slate-800 cursor-pointer select-none hover:bg-slate-800 transition-colors group whitespace-nowrap">
                       <span className="inline-flex items-center gap-1 font-black">Latest Rate{getSortIcon("rate")}</span>
                     </th>
                   )}
                   {visibleColumns.reQty && (
-                    <th onClick={() => handleSort("reQty")} className="py-5 px-6 text-[10px] font-black uppercase tracking-widest text-center border-r border-slate-800 cursor-pointer select-none hover:bg-slate-800 transition-colors group whitespace-nowrap">
+                    <th onClick={() => handleSort("reQty")} className="py-3.5 px-6 text-[10px] font-black uppercase tracking-widest text-center border-r border-slate-800 cursor-pointer select-none hover:bg-slate-800 transition-colors group whitespace-nowrap">
                       <span className="inline-flex items-center gap-1">Required Qty{getSortIcon("reQty")}</span>
                     </th>
                   )}
                   {visibleColumns.totalQty && (
-                    <th onClick={() => handleSort("totalQty")} className="py-5 px-6 text-[10px] font-black uppercase tracking-widest text-center border-r border-slate-800 cursor-pointer select-none hover:bg-slate-800 transition-colors group whitespace-nowrap">
+                    <th onClick={() => handleSort("totalQty")} className="py-3.5 px-6 text-[10px] font-black uppercase tracking-widest text-center border-r border-slate-800 cursor-pointer select-none hover:bg-slate-800 transition-colors group whitespace-nowrap">
                       <span className="inline-flex items-center gap-1">Available Qty{getSortIcon("totalQty")}</span>
                     </th>
                   )}
                   {showRate && (
                     <>
                       {visibleColumns.lastRate && (
-                        <th onClick={() => handleSort("rate")} className="py-5 px-6 text-[10px] font-black uppercase tracking-widest text-center border-r border-slate-800 cursor-pointer select-none hover:bg-slate-800 transition-colors group whitespace-nowrap">
+                        <th onClick={() => handleSort("rate")} className="py-3.5 px-6 text-[10px] font-black uppercase tracking-widest text-center border-r border-slate-800 cursor-pointer select-none hover:bg-slate-800 transition-colors group whitespace-nowrap">
                           <span className="inline-flex items-center gap-1">Last Rate{getSortIcon("rate")}</span>
                         </th>
                       )}
                       {visibleColumns.total && (
-                        <th onClick={() => handleSort("total")} className="py-5 px-6 text-[10px] font-black uppercase tracking-widest text-right cursor-pointer select-none hover:bg-slate-800 transition-colors group whitespace-nowrap">
+                        <th onClick={() => handleSort("total")} className="py-3.5 px-6 text-[10px] font-black uppercase tracking-widest text-right cursor-pointer select-none hover:bg-slate-800 transition-colors group whitespace-nowrap">
                           <span className="inline-flex items-center gap-1">Total{getSortIcon("total")}</span>
                         </th>
                       )}
                     </>
                   )}
                   {showAddNewItem && (
-                    <th className="py-5 px-4 text-[10px] font-black uppercase tracking-widest text-center select-none whitespace-nowrap">
+                    <th className="py-3.5 px-4 text-[10px] font-black uppercase tracking-widest text-center select-none whitespace-nowrap">
                       Edit
                     </th>
                   )}
@@ -643,9 +668,9 @@ export default function StockPage() {
                   const rateNumber = parseFloat(String(item.rateDisplay || item.rate || 0).replace(/[^0-9.-]+/g, "")) || 0;
                   const rowTotalValue = (item.totalQty || 0) * rateNumber;
                   return (
-                    <tr key={idx} className={`hover:bg-blue-50/30 transition-all group ${selectedSkus.includes(item.sku) ? "bg-indigo-50/60" : ""}`}>
+                    <tr key={idx} className={`odd:bg-white even:bg-slate-50/40 hover:bg-blue-50/40 transition-all group ${selectedSkus.includes(item.sku) ? "bg-indigo-50/60" : ""}`}>
                       {canMerge && (
-                        <td className="py-4 px-3 text-center border-r border-slate-50">
+                        <td className="py-3 px-3 text-center border-r border-slate-50">
                           <input
                             type="checkbox"
                             checked={selectedSkus.includes(item.sku)}
@@ -657,7 +682,7 @@ export default function StockPage() {
                         </td>
                       )}
                       {showHideColumn && visibleColumns.hide && (
-                        <td className="py-4 px-4 text-center border-r border-slate-50">
+                        <td className="py-3 px-4 text-center border-r border-slate-50">
                           <button
                             onClick={async () => {
                               try {
@@ -686,11 +711,11 @@ export default function StockPage() {
                         </td>
                       )}
                       {visibleColumns.sku && (
-                        <td className="py-4 px-6 uppercase font-bold text-xs text-blue-600">{item.sku}</td>
+                        <td className="py-3 px-6 uppercase font-bold text-xs text-blue-600">{item.sku}</td>
                       )}
 
                       {visibleColumns.itemName && (
-                        <td className="py-4 px-6 border-r border-slate-50 cursor-pointer" onClick={() => setSelectedSku(item.sku)}>
+                        <td className="py-3 px-6 border-r border-slate-50 cursor-pointer" onClick={() => setSelectedSku(item.sku)}>
                           <span className="font-black text-slate-800 text-sm uppercase flex items-center gap-2">
                             <FiPackage className="text-slate-400 group-hover:text-blue-500 transition-colors" />
                             {item.itemName}
@@ -718,11 +743,24 @@ export default function StockPage() {
                               Linked Names ({(item.aliases || []).length})
                             </button>
                           )}
+                          {canEditUnits && !item.hidden && (
+                            <button
+                              onClick={(e) => { e.stopPropagation(); setUnitItem(item); }}
+                              className={`mt-1 ${canMerge ? "ml-1" : "ml-6"} px-2 py-0.5 rounded-full bg-teal-50 border border-teal-100 text-[9px] font-black uppercase text-teal-700 hover:bg-teal-100`}
+                            >
+                              Units ({(item.unitConversions || []).length})
+                            </button>
+                          )}
+                          {(item.unitConversions || []).length > 0 && (
+                            <p className="mt-1 ml-6 text-[10px] font-semibold text-teal-600 normal-case">
+                              Units: {(item.unitConversions || []).map((c: UnitConversion) => `1 ${c.unit} = ${c.factor} ${item.unit}`).join(" · ")}
+                            </p>
+                          )}
                         </td>
                       )}
 
                       {visibleColumns.category && (
-                        <td className="py-4 px-6 border-r border-slate-50">
+                        <td className="py-3 px-6 border-r border-slate-50">
                           <span className="px-3 py-1 bg-slate-100 rounded-full text-slate-500 font-black text-[9px] uppercase">
                             {item.category}
                           </span>
@@ -730,7 +768,7 @@ export default function StockPage() {
                       )}
 
                       {visibleColumns.location && (
-                        <td className="py-4 px-6 border-r border-slate-50">
+                        <td className="py-3 px-6 border-r border-slate-50">
                           <span className="flex items-center gap-1.5 text-slate-500 font-bold text-xs uppercase">
                             <FiMapPin size={12} className={item.location !== "---" ? "text-red-400" : "text-slate-300"} />
                             {item.location}
@@ -739,7 +777,7 @@ export default function StockPage() {
                       )}
                       
                       {visibleColumns.latestRate && (
-                        <td className="py-4 px-6 border-r border-slate-50 w-28">
+                        <td className="py-3 px-6 border-r border-slate-50 w-28">
                           <input
                             type="number"
                             step="0.01"
@@ -768,7 +806,7 @@ export default function StockPage() {
                       )}
 
                       {visibleColumns.reQty && (
-                        <td className="py-4 px-6 text-center border-r border-slate-50 bg-slate-50/50">
+                        <td className="py-3 px-6 text-center border-r border-slate-50 bg-slate-50/50">
                           <div className="flex flex-col items-center">
                             <span className="text-sm font-black text-blue-800">
                               {item.reQty?.toLocaleString() || 0}
@@ -779,7 +817,7 @@ export default function StockPage() {
                       )}
 
                       {visibleColumns.totalQty && (
-                        <td className="py-4 px-6 text-center border-r border-slate-50">
+                        <td className="py-3 px-6 text-center border-r border-slate-50">
                           <div className="flex flex-col items-center">
                             <span className={`text-sm font-black leading-none ${item.totalQty < 10 ? 'text-red-600' : 'text-slate-900'}`}>
                               {item.totalQty.toLocaleString()}
@@ -794,14 +832,14 @@ export default function StockPage() {
                       {showRate && (
                         <>
                           {visibleColumns.lastRate && (
-                            <td className="py-4 px-6 text-right border-r border-slate-50">
+                            <td className="py-3 px-6 text-right border-r border-slate-50">
                               <span className="text-xs font-black text-slate-600 italic">
                                 {item.rateDisplay || item.rate || 0}
                               </span>
                             </td>
                           )}
                           {visibleColumns.total && (
-                            <td className="py-4 px-6 text-right bg-blue-50/10">
+                            <td className="py-3 px-6 text-right bg-blue-50/10">
                               <span className="text-xs font-black text-slate-900">
                                 ₹{rowTotalValue.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
                               </span>
@@ -811,7 +849,7 @@ export default function StockPage() {
                       )}
 
                       {showAddNewItem && (
-                        <td className="py-4 px-4 text-center">
+                        <td className="py-3 px-4 text-center">
                           <button
                             onClick={() => handleEdit(item)}
                             className="p-1.5 rounded-lg border bg-blue-50 text-blue-600 border-blue-200 hover:bg-blue-100 transition-all"
@@ -827,17 +865,17 @@ export default function StockPage() {
                 {filteredStock.length > 0 && (
                   <tr className="bg-slate-900 text-white font-black border-t-2 border-slate-700">
                     {leftSummaryColspan > 0 && (
-                      <td colSpan={leftSummaryColspan} className="py-5 px-6 text-xs uppercase tracking-wider text-left">
+                      <td colSpan={leftSummaryColspan} className="py-3.5 px-6 text-xs uppercase tracking-wider text-left">
                         Grand Total Live Summary
                       </td>
                     )}
                     {visibleColumns.reQty && (
-                      <td className="py-5 px-6 text-center text-blue-300 text-sm">
+                      <td className="py-3.5 px-6 text-center text-blue-300 text-sm">
                         {filteredStock.reduce((sum, item) => sum + (item.reQty || 0), 0).toLocaleString()}
                       </td>
                     )}
                     {visibleColumns.totalQty && (
-                      <td className="py-5 px-6 text-center text-emerald-400 text-sm">
+                      <td className="py-3.5 px-6 text-center text-emerald-400 text-sm">
                         {filteredStock.reduce((sum, item) => sum + (item.totalQty || 0), 0).toLocaleString()}
                       </td>
                     )}
@@ -847,7 +885,7 @@ export default function StockPage() {
                           <td className="border-r border-slate-800">{/* Empty padding column for Rate headers */}</td>
                         )}
                         {visibleColumns.total && (
-                          <td className="py-5 px-6 text-right text-yellow-400 text-sm tracking-wide">
+                          <td className="py-3.5 px-6 text-right text-yellow-400 text-sm tracking-wide">
                             ₹{filteredStock.reduce((sum, item) => {
                               const cleanRate = parseFloat(String(item.rateDisplay || item.rate || 0).replace(/[^0-9.-]+/g, "")) || 0;
                               return sum + ((item.totalQty || 0) * cleanRate);
@@ -909,6 +947,12 @@ export default function StockPage() {
         )}
         {historyOpen && (
           <MergeHistoryModal onClose={() => setHistoryOpen(false)} onChanged={fetchStock} />
+        )}
+        {fillUnitsOpen && (
+          <UnitsFromNamesModal onClose={() => setFillUnitsOpen(false)} onChanged={fetchStock} />
+        )}
+        {unitItem && (
+          <UnitConversionsModal item={unitItem} onClose={() => setUnitItem(null)} onChanged={fetchStock} />
         )}
         {selectedSku && (
           <ItemReportModal

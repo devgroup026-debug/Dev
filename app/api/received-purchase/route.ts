@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import clientPromise from "@/lib/mongodb";
 import { ObjectId } from "mongodb";
+import { round3 } from "@/lib/unitConversion";
 
 export async function POST(req: Request) {
   try {
@@ -29,6 +30,21 @@ export async function POST(req: Request) {
 
     const itemFilter = itemId ? { _id: new ObjectId(itemId) } : { sku: sku };
 
+    // Bought in another unit than the stock unit (Order Place row carries the
+    // conversion, see app/api/orders): stock goes up by qty x unitFactor and
+    // the stock's Last Rate is kept per stock unit. Older rows = factor 1.
+    const placed = originalOrderId && ObjectId.isValid(originalOrderId)
+      ? await db.collection("Order place Purchase").findOne({ _id: new ObjectId(originalOrderId) }, { projection: { unitFactor: 1, stockUnit: 1 } })
+      : null;
+    const factor = Number(placed?.unitFactor) || 1;
+    const stockUnit = placed?.stockUnit || "";
+    const stockQty = round3(Number(receivedQty) * factor);
+    const stockRate = rate ? Math.round((Number(rate) / factor) * 100) / 100 : rate;
+    const stockDoc = await db.collection("stock").findOne(itemFilter, { projection: { unitConversions: 1 } });
+    // The stock unit is never overwritten by a purchase in another unit, nor
+    // on an item whose unit conversions are counted in it.
+    const keepUnit = factor !== 1 || (stockDoc?.unitConversions || []).length > 0;
+
     // 1. SAVE TO STOCK (Only increment by received quantity)
     // Matched by itemId when available (same as the items-collection update
     // below) rather than sku alone - sku isn't guaranteed unique across
@@ -38,8 +54,8 @@ export async function POST(req: Request) {
     await db.collection("stock").updateOne(
       itemFilter,
       {
-        $inc: { quantity: Number(receivedQty) },
-        $set: { itemName, vendor, unit, rate, category, lastUpdated: new Date() }
+        $inc: { quantity: stockQty },
+        $set: { itemName, vendor, ...(keepUnit ? {} : { unit }), rate: stockRate, category, lastUpdated: new Date() }
       },
       { upsert: false } // CHANGE: Set to false so it doesn't create a second item
     );
@@ -48,15 +64,16 @@ export async function POST(req: Request) {
     await db.collection("items").updateOne(
       itemFilter, 
       {
-        $inc: { currentStock: Number(receivedQty) },
+        $inc: { currentStock: stockQty },
         $push: {
           history: {
             type: `PURCHASE Received by ${userName || "Admin"}`,
-            qty: Number(receivedQty),
+            qty: stockQty,
             date: new Date(),
             vendorName: vendor,
             orderNo: orderNumber,
-            rate: rate ? Number(rate) : undefined
+            rate: stockRate ? Number(stockRate) : undefined,
+            ...(factor !== 1 ? { otherDetails: `Received ${receivedQty} ${unit} @ ₹${rate}/${unit}` } : {})
           }
         }
       } as any,
@@ -91,6 +108,7 @@ export async function POST(req: Request) {
       receivedQty: Number(receivedQty),
       damageQty: Number(damageQty),
       unit,
+      ...(factor !== 1 ? { unitFactor: factor, stockUnit, stockQty } : {}),
       vendor,
       rate,
       receivedAt: new Date()
@@ -120,14 +138,17 @@ export async function POST(req: Request) {
         ? "purchase_requests"
         : "Order place Purchase";
 
+      // Back to a Purchase Request = stock unit; kept on Order Place = vendor unit.
+      const toRequest = moveRemainingTo === "Purchase Request";
       const remainingData: any = {
         itemName,
         itemId,
         sku,
         category,
-        prQty: remainingQty,
+        prQty: toRequest ? round3(remainingQty * factor) : remainingQty,
         orderQty: remainingQty,
-        unit,
+        unit: toRequest ? stockUnit || unit : unit,
+        ...(!toRequest && factor !== 1 ? { unitFactor: factor, stockUnit } : {}),
         vendor,
         rate,
         status: moveRemainingTo === "Purchase Request" ? "pending" : "Order Place",
@@ -172,6 +193,10 @@ export async function PATCH(req: NextRequest) {
     const oldQty = Number(existingRecord.receivedQty || 0);
     const newQty = Number(receivedQty);
     const qtyDifference = newQty - oldQty; // e.g., 55 - 50 = +5
+    // Stock side in the stock unit when this purchase was in another unit.
+    const editFactor = Number(existingRecord.unitFactor) || 1;
+    const stockDifference = round3(qtyDifference * editFactor);
+    const editStockRate = Math.round((Number(rate) / editFactor) * 100) / 100;
 
     // 2. Update the "Received purchase" log
     const updateResult = await db.collection("Received purchase").updateOne(
@@ -179,7 +204,8 @@ export async function PATCH(req: NextRequest) {
       {
         $set: {
           receivedQty: newQty,
-          rate: Number(rate)
+          rate: Number(rate),
+          ...(editFactor !== 1 ? { stockQty: round3(newQty * editFactor) } : {})
         }
       }
     );
@@ -196,8 +222,8 @@ export async function PATCH(req: NextRequest) {
       editItemFilter,
       {
 
-        $inc: { quantity: qtyDifference },
-        $set: { rate: Number(rate), lastUpdated: new Date() }
+        $inc: { quantity: stockDifference },
+        $set: { rate: editStockRate, lastUpdated: new Date() }
       }
     );
     // --- CHANGE: ITEM LEDGER UPDATE ---
@@ -206,13 +232,13 @@ export async function PATCH(req: NextRequest) {
         { sku: existingRecord.sku },
         {
           // 1. Still update the main stock balance
-          $inc: { currentStock: qtyDifference },
+          $inc: { currentStock: stockDifference },
 
           // 2. Add a BRAND NEW entry to show the edit history
           $push: {
             history: {
               type: `EDIT_PURCHASE by ${userName || "Admin"}`,
-              qty: qtyDifference,    // Just the change (e.g., +5 or -5)
+              qty: stockDifference,  // Just the change (e.g., +5 or -5), in the stock unit
               date: new Date(),
               orderNo: existingRecord.orderNumber,
               otherDetails: `Qty adjusted from ${oldQty} to ${newQty}`
@@ -225,7 +251,7 @@ export async function PATCH(req: NextRequest) {
     return NextResponse.json({
       success: true,
       newTotalReceived: newQty,
-      stockAdjustedBy: qtyDifference
+      stockAdjustedBy: stockDifference
     });
 
   } catch (error: any) {

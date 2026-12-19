@@ -165,7 +165,8 @@ export default function PurchaseLogisticsPage() {
       itemName: req.itemName,
       prQty: req.prQty,
       orderQty: updates.orderQty || req.prQty,
-      unit: req.unit,
+      // Unit bought in from the vendor (prQty itself is in the stock unit).
+      unit: updates.unit || req.unit,
       remark: req.remark,
       sku: req.sku || "N/A",
       category: req.category || "General",

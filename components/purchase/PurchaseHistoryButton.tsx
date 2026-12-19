@@ -8,6 +8,8 @@ interface HistoryRow {
   rate: number;
   qty: number;
   unit: string;
+  stockRate?: number;
+  stockUnit?: string;
   date: string;
   orderNumber: string;
 }
@@ -120,6 +122,9 @@ export default function PurchaseHistoryButton({ sku, itemName }: { sku?: string;
                       <td className="py-1.5 px-2 font-bold text-slate-700 uppercase">{r.vendor || "—"}</td>
                       <td className="py-1.5 px-2 text-right font-black text-teal-700 whitespace-nowrap">
                         {r.rate ? `₹${r.rate.toLocaleString("en-IN", { maximumFractionDigits: 2 })}` : "—"}
+                        {r.rate > 0 && r.stockRate !== undefined && (
+                          <div className="text-[9px] text-slate-400">₹{r.stockRate}/{r.stockUnit}</div>
+                        )}
                       </td>
                       <td className="py-1.5 px-2 text-right whitespace-nowrap">
                         {r.qty} <span className="text-[9px] text-slate-400">{r.unit}</span>

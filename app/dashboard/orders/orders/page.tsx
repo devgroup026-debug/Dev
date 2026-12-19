@@ -12,6 +12,11 @@ import { allocateAdvanceQty } from "@/lib/advanceMerge";
 import { DEFAULT_LABEL_SETTINGS, loadLabelSettings, saveLabelSettings, printLabels, type LabelSettings } from "@/lib/printLabels";
 import { enqueueWa, pingWaExtension, WA_EXTENSION_MISSING_MSG, type WaItem } from "@/lib/waExtension";
 import { formatDate, formatDateTime } from "@/lib/formatDate";
+import { round3, stockQtyOf } from "@/lib/unitConversion";
+
+// Stock is kept in the item's base unit; an order in another unit (unitFactor)
+// compares its qty against stock converted into its own unit.
+const availInOrderUnit = (o: { stockQty?: number; unitFactor?: unknown } | undefined) => round3((o?.stockQty ?? 0) / (Number(o?.unitFactor) || 1));
 // jspdf, jspdf-autotable and xlsx are all heavy (500KB+) and only ever needed
 // when the user actually clicks an Export/Download button - dynamically
 // imported inside those handlers below instead of bundled into every load
@@ -543,7 +548,7 @@ export default function OrdersListPage() {
     // picks/confirms the exact ship qty themselves - never silently falls
     // through to the generic window.confirm below, regardless of stock level.
     if (newStatus === "READY TO SHIP" && activeTab === "TO CHECK") {
-      const currentStock = orderToUpdate.stockQty ?? 0;
+      const currentStock = availInOrderUnit(orderToUpdate);
       setSelectedOrderId(orderId);
       setAvailableStock(currentStock);
       setShipQty(Math.min(currentStock, orderToUpdate.reQty)); // Pre-fill with what we have
@@ -621,7 +626,7 @@ const shippingLock = useRef(false);
       return;
     }
 
-    const avStock = orderToUpdate.stockQty ?? 0;
+    const avStock = availInOrderUnit(orderToUpdate);
 
     if (shipQty > orderToUpdate.reQty) {
       alert("Quantity exceeds order limit");
@@ -707,7 +712,7 @@ const shippingLock = useRef(false);
     const initialQtys: Record<string, number> = {};
     selectedOrderIds.forEach(id => {
       const o = orders.find(ord => ord._id === id);
-      if (o) initialQtys[id] = Math.min(o.stockQty ?? 0, o.reQty);
+      if (o) initialQtys[id] = Math.min(availInOrderUnit(o), o.reQty);
     });
     setBulkShipQtys(initialQtys);
     setBulkError("");
@@ -719,7 +724,7 @@ const shippingLock = useRef(false);
       const o = orders.find(ord => ord._id === id);
       if (!o) continue;
       const qty = Number(bulkShipQtys[id] ?? 0);
-      const avStock = o.stockQty ?? 0;
+      const avStock = availInOrderUnit(o);
       if (qty <= 0) {
         setBulkError(`${o.itemName}: Please add quantity to ship!`);
         return false;
@@ -923,7 +928,7 @@ const shippingLock = useRef(false);
       return;
     }
 
-    const avStock = orderToUpdate.stockQty ?? 0;
+    const avStock = availInOrderUnit(orderToUpdate);
 
     if (shipQty > orderToUpdate.reQty) {
       alert("Quantity exceeds order limit");
@@ -2334,12 +2339,20 @@ const shippingLock = useRef(false);
 
                 <td className="px-3 py-2 text-center leading-tight">
                   <div className="font-black text-[12px]">{order.reQty} <span className="lowercase">{order.unit}</span></div>
+                  {Number(order.unitFactor) > 0 && Number(order.unitFactor) !== 1 && order.stockUnit && (
+                    <div className="text-[9px] font-black text-teal-600" title="Stock used, in the item's stock unit">= {stockQtyOf(order)} {order.stockUnit}</div>
+                  )}
                   <div className="text-[9px] font-bold text-slate-400 uppercase">
                     <span className="text-orange-500">PR-{order.prQty}</span>
                     <span className="text-blue-600 ml-2">OP-{order.opQty}</span>
                   </div>
                 </td>
-                <td className="px-3 py-2 font-bold text-slate-500 text-right">₹{order.rate}</td>
+                <td className="px-3 py-2 font-bold text-slate-500 text-right">
+                  ₹{order.rate}
+                  {Number(order.unitFactor) > 0 && Number(order.unitFactor) !== 1 && order.stockUnit && Number(order.rate) > 0 && (
+                    <div className="text-[9px] font-black text-teal-600" title="Rate per stock unit, to compare with Last Rate">₹{Math.round((Number(order.rate) / Number(order.unitFactor)) * 100) / 100}/{order.stockUnit}</div>
+                  )}
+                </td>
                 <td className="px-3 py-2 font-black text-slate-900 text-right">₹{order.totalAmount?.toLocaleString()}</td>
                 <td className="px-3 py-2  text-[10px] text-gray-500 max-w-44">
                   {order.remark || "No Remark"}

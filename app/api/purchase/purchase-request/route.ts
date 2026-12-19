@@ -48,7 +48,15 @@ export async function GET() {
       {
         $group: {
           _id: { $toUpper: { $trim: { input: "$sku" } } },
-          totalOrderQty: { $sum: { $convert: { input: "$orderQty", to: "double", onError: 0 } } }
+          // In the stock unit: rows bought in another unit carry a unitFactor.
+          totalOrderQty: {
+            $sum: {
+              $multiply: [
+                { $convert: { input: "$orderQty", to: "double", onError: 0 } },
+                { $ifNull: ["$unitFactor", 1] },
+              ],
+            },
+          }
         }
       }
     ]).toArray();

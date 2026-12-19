@@ -29,6 +29,7 @@ const initialState = {
         printLabels: false,
         hideStockItem: false,
         stockMerge: false,
+        stockUnits: false,
         gemLinks: false,
         accountStatements: false,
         bankReconciliation: false,
@@ -73,7 +74,8 @@ const MODULE_GROUPS = [
             { key: "addNewItem", label: "Configure New Item" },
             { key: "stockLastRate", label: "Hide Last Rate on Stock Page" },
             { key: "hideStockItem", label: "View Hide/Show stock item toggle column" },
-            { key: "stockMerge", label: "Merge Items, Linked Names & Merge History (Undo)" }
+            { key: "stockMerge", label: "Merge Items, Linked Names & Merge History (Undo)" },
+            { key: "stockUnits", label: "Order Units: set item unit conversions (1 NOS = 3 MTR...)" }
         ]
     },
     {
@@ -249,6 +251,7 @@ export default function ManageUsers() {
                 printLabels: user.permissions?.printLabels || false,
                 hideStockItem: user.permissions?.hideStockItem || false,
                 stockMerge: user.permissions?.stockMerge || false,
+                stockUnits: user.permissions?.stockUnits || false,
                 gemLinks: user.permissions?.gemLinks || false,
                 accountStatements: user.permissions?.accountStatements || false,
                 bankReconciliation: user.permissions?.bankReconciliation || false,

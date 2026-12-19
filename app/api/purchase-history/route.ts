@@ -30,7 +30,7 @@ export async function GET(req: Request) {
     const rows = await client
       .db(DB_NAME)
       .collection("Received purchase")
-      .find(filter, { projection: { vendor: 1, rate: 1, receivedQty: 1, unit: 1, receivedAt: 1, orderNumber: 1 } })
+      .find(filter, { projection: { vendor: 1, rate: 1, receivedQty: 1, unit: 1, unitFactor: 1, stockUnit: 1, receivedAt: 1, orderNumber: 1 } })
       .sort({ receivedAt: -1 })
       .limit(15)
       .toArray();
@@ -41,6 +41,10 @@ export async function GET(req: Request) {
         rate: Number(r.rate) || 0,
         qty: Number(r.receivedQty) || 0,
         unit: r.unit || "",
+        // Bought in another unit: the same rate per stock unit, to compare.
+        ...(Number(r.unitFactor) > 0 && Number(r.unitFactor) !== 1 && r.stockUnit
+          ? { stockRate: Math.round(((Number(r.rate) || 0) / Number(r.unitFactor)) * 100) / 100, stockUnit: r.stockUnit }
+          : {}),
         date: r.receivedAt,
         orderNumber: r.orderNumber || "",
       })),

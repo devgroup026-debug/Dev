@@ -3,6 +3,7 @@ import clientPromise from "@/lib/mongodb";
 import SellerOrder from "@/models/SellerOrder";
 import mongoose from "mongoose";
 import { syncPurchaseRequest } from "@/lib/syncPurchaseRequest";
+import { normUnit, resolveOrderUnit, round3, stockQtyOf, UnitError } from "@/lib/unitConversion";
 
 /** Escapes special regex characters in user-controlled strings to prevent RegEx injection */
 function escapeRegex(str: string): string {
@@ -31,6 +32,9 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     if (updateData.sellerId === "") {
       delete updateData.sellerId;
     }
+    // The unit conversion snapshot is always worked out here, never sent by the page.
+    delete updateData.unitFactor;
+    delete updateData.stockUnit;
 
     // Label-printed marker only: a plain flag update that must not touch
     // stock/status logic (and doesn't need the order's SKU to be valid).
@@ -85,6 +89,13 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     // Define bulletproof stock query filter using the item SKU code
     const stockFilter = { sku: itemSku };
 
+    // Stock moves in the item's base unit: order qty x this order's unitFactor
+    // (lib/unitConversion.ts). Older orders have no factor = 1.
+    const factor = Number(originalOrder.unitFactor) || 1;
+    const toStock = (q: unknown) => round3(Number(q || 0) * factor);
+    const unitError = (e: unknown) =>
+      e instanceof UnitError ? NextResponse.json({ error: e.message }, { status: 400 }) : null;
+
     // ================================================================
     // LOGIC ITEM_CHANGE: PRODUCT NAME / SKU CHANGED DURING EDIT
     // When editing an order and switching to a different product,
@@ -105,14 +116,24 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       const oldReQty = Number(originalOrder.reQty || 0);
       const newReQty = Number(updateData.reQty ?? updateData.orderQty ?? oldReQty);
       const newStockFilter = { sku: newSku };
+      let conv;
+      try {
+        conv = await resolveOrderUnit(db, newSku, updateData.unit);
+      } catch (e) {
+        const res = unitError(e);
+        if (res) return res;
+        throw e;
+      }
+      const oldStock = toStock(oldReQty);
+      const newStock = round3(newReQty * conv.unitFactor);
 
       // 1. REMOVE old item's reQty contribution (decrement from old SKU)
       await db.collection("stock").updateOne(stockFilter, {
-        $inc: { reQty: -oldReQty }
+        $inc: { reQty: -oldStock }
       });
       await db.collection("items").updateOne(
         { sku: itemSku },
-        { $inc: { reQty: -oldReQty } }
+        { $inc: { reQty: -oldStock } }
       );
 
       console.log(
@@ -121,11 +142,11 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 
       // 2. ADD new item's reQty contribution (increment on new SKU)
       await db.collection("stock").updateOne(newStockFilter, {
-        $inc: { reQty: newReQty }
+        $inc: { reQty: newStock }
       });
       await db.collection("items").updateOne(
         { sku: newSku },
-        { $inc: { reQty: newReQty } }
+        { $inc: { reQty: newStock } }
       );
 
       console.log(
@@ -139,7 +160,9 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
           itemId: updateData.itemId,
           itemName: updateData.itemName,
           category: updateData.category,
-          unit: updateData.unit,
+          unit: conv.unit,
+          stockUnit: conv.stockUnit,
+          unitFactor: conv.unitFactor,
           sku: newSku,
           reQty: newReQty,
           rate: updateData.rate !== undefined ? Number(updateData.rate) : originalOrder.rate,
@@ -215,8 +238,8 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
         await SellerOrder.create(toCheckOrderData);
 
         // Increase reQty (Pending Stock) for the new TO CHECK order using SKU
-        await db.collection("stock").updateOne(stockFilter, { $inc: { reQty: returnQty } });
-        await db.collection("items").updateOne({ sku: itemSku }, { $inc: { reQty: returnQty } });
+        await db.collection("stock").updateOne(stockFilter, { $inc: { reQty: toStock(returnQty) } });
+        await db.collection("items").updateOne({ sku: itemSku }, { $inc: { reQty: toStock(returnQty) } });
       }
 
       // 3. Update or Delete the Original Order
@@ -277,6 +300,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       shipQty < originalOrder.reQty
     ) {
       const remainingQty = originalOrder.reQty - shipQty;
+      const shipStock = toStock(shipQty);
 
       // 1. GENERATE SEQUENTIAL ORDER NUMBER (P1, P2, etc.)
       const baseOrderNo = originalOrder.orderNo.split('-P')[0];
@@ -357,10 +381,10 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       if (isClosingSplit) {
         // Only the split-off qty stops being pending; physical stock stays.
         await db.collection("stock").updateOne(stockFilter, [
-          { $set: { reQty: { $max: [0, { $add: [{ $ifNull: ["$reQty", 0] }, -shipQty] }] } } },
+          { $set: { reQty: { $max: [0, { $add: [{ $ifNull: ["$reQty", 0] }, -shipStock] }] } } },
         ]);
         await db.collection("items").updateOne({ sku: itemSku }, [
-          { $set: { reQty: { $max: [0, { $add: [{ $ifNull: ["$reQty", 0] }, -shipQty] }] } } },
+          { $set: { reQty: { $max: [0, { $add: [{ $ifNull: ["$reQty", 0] }, -shipStock] }] } } },
         ]);
         return NextResponse.json({ updatedOriginal, newShippedOrder: shippedOrder }, { status: 200 });
       }
@@ -369,8 +393,8 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       await db.collection("stock").updateOne(stockFilter, [
         {
           $set: {
-            quantity: { $max: [0, { $add: [{ $ifNull: ["$quantity", 0] }, -shipQty] }] },
-            reQty:    { $max: [0, { $add: [{ $ifNull: ["$reQty",    0] }, -shipQty] }] }
+            quantity: { $max: [0, { $add: [{ $ifNull: ["$quantity", 0] }, -shipStock] }] },
+            reQty:    { $max: [0, { $add: [{ $ifNull: ["$reQty",    0] }, -shipStock] }] }
           }
         }
       ]);
@@ -380,14 +404,14 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
         [
           {
             $set: {
-              currentStock: { $max: [0, { $add: [{ $ifNull: ["$currentStock", 0] }, -shipQty] }] },
-              reQty:        { $max: [0, { $add: [{ $ifNull: ["$reQty",        0] }, -shipQty] }] },
+              currentStock: { $max: [0, { $add: [{ $ifNull: ["$currentStock", 0] }, -shipStock] }] },
+              reQty:        { $max: [0, { $add: [{ $ifNull: ["$reQty",        0] }, -shipStock] }] },
               history: {
                 $concatArrays: [
                   { $ifNull: ["$history", []] },
                   [{
                     type: `PARTIAL SHIP by ${updateData.userName || "Admin"}`,
-                    qty: -shipQty,
+                    qty: -shipStock,
                     date: new Date(),
                     orderNo: newOrderNo,
                     sellerName: originalOrder.sellerName || originalOrder.instituteName || "N/A",
@@ -412,15 +436,16 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
 
     // 1. STOCK CHECK: For full transitions to Ready to Ship or Direct Delivery
     if (updateData.activeTab === "TO CHECK" && (updateData.status === "READY TO SHIP" || updateData.status === "DELIVERY")) {
-      const orderQty = Number(updateData.shipQty || updateData.reQty || originalOrder.reQty || 0);
+      const orderQty = toStock(updateData.shipQty || updateData.reQty || originalOrder.reQty || 0);
 
       const stockItem = await db.collection("stock").findOne(stockFilter);
       const available = stockItem?.quantity || 0;
+      const inUnit = stockItem?.unit ? ` ${stockItem.unit}` : "";
 
       if (available < orderQty) {
         if (!updateData.shipQty) {
           return NextResponse.json(
-            { error: `Insufficient Stock! Available: ${available}, Required: ${orderQty}.` },
+            { error: `Insufficient Stock! Available: ${available}${inUnit}, Required: ${orderQty}${inUnit}.` },
             { status: 400 }
           );
         }
@@ -428,7 +453,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     }
 
     if (updateData.status === "RETURN RECEIVED" && updateData.activeTab === "RETURN ORDER") {
-      const returnQty = Number(updateData.reQty || originalOrder.reQty || 0);
+      const returnQty = toStock(updateData.reQty || originalOrder.reQty || 0);
 
       await db.collection("stock").updateOne(stockFilter, {
         $inc: { quantity: returnQty }
@@ -452,6 +477,26 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
       );
     }
 
+    // Order unit changed on the same item (edit form) - only while TO CHECK,
+    // since that is the only status where the qty is still just "pending".
+    let newFactor = factor;
+    if (updateData.unit !== undefined && normUnit(updateData.unit) !== normUnit(originalOrder.unit)) {
+      if (originalOrder.status !== "TO CHECK") {
+        return NextResponse.json({ error: "Unit can only be changed on TO CHECK orders." }, { status: 400 });
+      }
+      try {
+        const conv = await resolveOrderUnit(db, itemSku, updateData.unit);
+        updateData.unit = conv.unit;
+        updateData.stockUnit = conv.stockUnit;
+        updateData.unitFactor = conv.unitFactor;
+        newFactor = conv.unitFactor;
+      } catch (e) {
+        const res = unitError(e);
+        if (res) return res;
+        throw e;
+      }
+    }
+
     // Perform the update once safely, guarding against concurrent double-clicks by matching the expected previous status
     const query: any = { _id: id };
     if (updateData.activeTab && updateData.activeTab !== "ALL") {
@@ -467,7 +512,8 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     }
     const oldQty = Number(originalOrder.reQty || 0);
     const newQty = updateData.reQty !== undefined ? Number(updateData.reQty || 0) : oldQty;
-    const qtyDifference = newQty - oldQty;
+    // In stock (base) units - the unit itself may have changed in this edit.
+    const qtyDifference = round3(newQty * newFactor - oldQty * factor);
 
     if (qtyDifference !== 0) {
       if (originalOrder.status === "TO CHECK") {
@@ -490,7 +536,8 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     }
 
     // Correctly reference original quantity configuration so full orders are calculated safely
-    const adjustQty = Number(updated.reQty || originalOrder.reQty || 0);
+    // In stock (base) units: order qty x unitFactor.
+    const adjustQty = round3(Number(updated.reQty || originalOrder.reQty || 0) * (Number(updated.unitFactor) || 1));
 
     if (adjustQty > 0) {
       if (updateData.activeTab === "TO CHECK") {
@@ -652,7 +699,7 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
     }
 
     const itemSku = order.sku?.trim();
-    const orderQty = Number(order.reQty || 0);
+    const orderQty = stockQtyOf(order); // in stock (base) units
 
     // 3. Delete the order FIRST
     await SellerOrder.findByIdAndDelete(id);
@@ -662,9 +709,9 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
     if (itemSku) {
       const remainingOrders = await SellerOrder.aggregate([
         { $match: { sku: itemSku, status: "TO CHECK" } },
-        { $group: { _id: null, totalReQty: { $sum: "$reQty" } } }
+        { $group: { _id: null, totalReQty: { $sum: { $multiply: [{ $ifNull: ["$reQty", 0] }, { $ifNull: ["$unitFactor", 1] }] } } } }
       ]);
-      const correctReQty = remainingOrders[0]?.totalReQty || 0;
+      const correctReQty = round3(remainingOrders[0]?.totalReQty || 0);
 
       // Set reQty to the exact correct value (not $inc)
       await db.collection("stock").updateOne(

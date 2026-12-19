@@ -3,6 +3,7 @@ import { useState, useMemo, useEffect } from "react";
 import { FiSave, FiTrash2, FiChevronUp, FiChevronDown, FiFilter, FiX } from "react-icons/fi";
 import { formatDate } from "@/lib/formatDate";
 import PurchaseHistoryButton from "@/components/purchase/PurchaseHistoryButton";
+import { normUnit, round3, unitFactors } from "@/lib/unitConversion";
 
 interface Props {
   data: any[];
@@ -15,6 +16,9 @@ interface Props {
 
 export default function PurchaseRequestTable({ data, vendors, stockData, onInputChange, onSave, onDelete }: Props) {
   const [isSaving, setIsSaving] = useState(false);
+  // Vendor unit per request row: PR qty is in the item's stock unit, but the
+  // vendor may sell in another unit (Stock page -> Units), e.g. pipe by NOS.
+  const [rowPick, setRowPick] = useState<Record<string, { qty?: string; unit?: string }>>({});
   // "Pichhli kharidi" icon only for users with the purchaseHistory permission (or boss).
   const [canSeeHistory, setCanSeeHistory] = useState(false);
   useEffect(() => {
@@ -232,10 +236,42 @@ export default function PurchaseRequestTable({ data, vendors, stockData, onInput
 
                   <td className="py-2 px-2 border-r border-slate-100">
                     <input
-                      type="number" defaultValue={req.prQty}
-                      onChange={(e) => onInputChange(req._id, "orderQty", e.target.value)}
+                      type="number" step="any" defaultValue={req.prQty}
+                      onChange={(e) => {
+                        onInputChange(req._id, "orderQty", e.target.value);
+                        setRowPick((p) => ({ ...p, [req._id]: { ...p[req._id], qty: e.target.value } }));
+                      }}
                       className="w-full p-1 bg-slate-50 border border-slate-200 rounded text-[12px] font-bold text-center outline-none"
                     />
+                    {(() => {
+                      const item = stockData?.find((s) => s.sku && s.sku === req.sku);
+                      if (!item?.unit) return null;
+                      const factors = unitFactors(item.unit, item.unitConversions);
+                      if (factors.size < 2) return null;
+                      const base = normUnit(item.unit);
+                      const pick = rowPick[req._id] || {};
+                      const unit = normUnit(pick.unit) || base;
+                      const f = factors.get(unit) || 1;
+                      const qty = Number(pick.qty ?? req.prQty) || 0;
+                      return (
+                        <div className="mt-1">
+                          <select
+                            value={unit}
+                            onChange={(e) => {
+                              onInputChange(req._id, "unit", e.target.value);
+                              setRowPick((p) => ({ ...p, [req._id]: { ...p[req._id], unit: e.target.value } }));
+                            }}
+                            title="Unit you buy in from the vendor"
+                            className="w-full p-0.5 bg-white border border-slate-200 rounded text-[10px] font-bold text-center outline-none"
+                          >
+                            {Array.from(factors.keys()).map((u) => <option key={u} value={u}>{u}</option>)}
+                          </select>
+                          {unit !== base && (
+                            <p className="text-[9px] font-black text-teal-600 text-center">= {round3(qty * f)} {base}</p>
+                          )}
+                        </div>
+                      );
+                    })()}
                   </td>
 
                   <td className="py-2 px-2 border-r border-slate-100">

@@ -2,6 +2,7 @@ import { NextResponse, after } from "next/server";
 import clientPromise from "@/lib/mongodb";
 import { ObjectId } from "mongodb";
 import { syncPurchaseRequest } from "@/lib/syncPurchaseRequest";
+import { resolveOrderUnit, round3, UnitError } from "@/lib/unitConversion";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -70,10 +71,21 @@ export async function POST(
       canonicalInstituteName = sellerDoc?.instituteName || rawInstituteName;
     }
 
+    // Unit conversion for every item first, so a missing conversion stops the
+    // whole verify before any order is saved (lib/unitConversion.ts).
+    const convs: Awaited<ReturnType<typeof resolveOrderUnit>>[] = [];
+    try {
+      for (const item of items) convs.push(await resolveOrderUnit(db, (item.sku || "").trim(), item.unit || "nos"));
+    } catch (e) {
+      if (e instanceof UnitError) return NextResponse.json({ error: e.message }, { status: 400, headers: corsHeaders });
+      throw e;
+    }
+
     const newOrderNos: string[] = [];
     const stockBumps: { itemSku: string; orderQty: number; itemId: any; itemName: string; category: string; unit: string; orderNo: string }[] = [];
 
-    for (const item of items) {
+    for (const [itemIndex, item] of items.entries()) {
+      const conv = convs[itemIndex];
       // 2. Generate new OD Order Number - re-checked per item (not just
       // incremented locally) since each insertOne below makes the previous
       // orderNo actually exist before the next one is picked.
@@ -105,7 +117,9 @@ export async function POST(
         itemId: item.itemId ? new ObjectId(item.itemId) : null,
         itemName: item.itemName || rawOrder.itemName || "GeM Order Item",
         category: item.category || "General",
-        unit: item.unit || "nos",
+        unit: conv.unit || item.unit || "nos",
+        stockUnit: conv.stockUnit,
+        unitFactor: conv.unitFactor,
         sku: item.sku || "",
         contractDate: body.contractDate || rawOrder.contractDate || "",
         contractNo: rawOrder.contractNo,
@@ -132,7 +146,7 @@ export async function POST(
       if (itemSku && orderQty > 0) {
         stockBumps.push({
           itemSku,
-          orderQty,
+          orderQty: round3(orderQty * conv.unitFactor),
           itemId: item.itemId,
           itemName: verifiedOrder.itemName,
           category: verifiedOrder.category,

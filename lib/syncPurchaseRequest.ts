@@ -4,6 +4,8 @@
 // deficient, deletes it once resolved. Called from every place that changes
 // a SKU's available stock or reorder qty (seller order create/verify/delete,
 // manual stock add/remove) so Purchase Requests never go stale.
+import { round3, stockQtyOf } from "@/lib/unitConversion";
+
 export async function syncPurchaseRequest(
   db: any,
   sku: string,
@@ -17,7 +19,8 @@ export async function syncPurchaseRequest(
 
   // Calculate active purchase orders (ordered stock on the way)
   const opOrders = await db.collection("Order place Purchase").find({ sku: sku }).toArray();
-  const orderedStock = opOrders.reduce((sum: number, o: any) => sum + Number(o.orderQty || 0), 0);
+  // Order Place rows bought in another unit count as orderQty x unitFactor (stock unit).
+  const orderedStock = round3(opOrders.reduce((sum: number, o: any) => sum + Number(o.orderQty || 0) * (Number(o.unitFactor) || 1), 0));
 
   // Get all pending seller orders for this item SKU to aggregate remarks.
   // Every pending order gets a line - institute, item name and the rate it
@@ -34,7 +37,8 @@ export async function syncPurchaseRequest(
   // never raise a Purchase Request. Self-heals the stored counter back to
   // the correct value on every call - the same recalculation the DELETE
   // route below already does from scratch, just run proactively here too.
-  const totalReQty = pendingOrders.reduce((sum: number, o: any) => sum + Number(o.reQty || 0), 0);
+  // In the item's stock (base) unit - an order in another unit counts as qty x unitFactor.
+  const totalReQty = round3(pendingOrders.reduce((sum: number, o: any) => sum + stockQtyOf(o), 0));
   if (Number(stockDoc.reQty || 0) !== totalReQty) {
     await db.collection("stock").updateOne({ sku: sku }, { $set: { reQty: totalReQty } });
     await db.collection("items").updateOne({ sku: sku }, { $set: { reQty: totalReQty } });
@@ -74,7 +78,7 @@ export async function syncPurchaseRequest(
         itemName: itemDetails?.itemName || stockDoc.itemName || "",
         sku: sku,
         category: itemDetails?.category || stockDoc.category || "GENERAL",
-        unit: itemDetails?.unit || stockDoc.unit || "NOS",
+        unit: stockDoc.unit || itemDetails?.unit || "NOS", // prQty is in the stock unit
         prQty: deficit,
         remark: aggregatedRemark || (itemDetails?.orderNo ? `Auto-generated from Order ${itemDetails.orderNo}` : "Auto-generated deficit check"),
         status: "Purchase Request",

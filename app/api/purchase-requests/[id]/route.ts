@@ -28,7 +28,10 @@ export async function PATCH(
       status: "Purchase Request"
     });
 
-    const qtyToRevert = Number(itemToMove.orderQty || itemToMove.prQty || 0);
+    // Back to a Purchase Request in the stock unit (the order may be in the vendor's unit).
+    const qtyToRevert = itemToMove.orderQty
+      ? Math.round(Number(itemToMove.orderQty) * (Number(itemToMove.unitFactor) || 1) * 1000) / 1000
+      : Number(itemToMove.prQty || 0);
 
     if (existingPR) {
       // Merge by incrementing prQty of the existing PR
@@ -42,9 +45,11 @@ export async function PATCH(
       console.log(`[REVERT PR MERGE] SKU: ${itemToMove.sku} | Merged ${qtyToRevert} into existing PR`);
     } else {
       // Create a new PR document
-      const { _id, orderNumber, ...restOfData } = itemToMove;
+      const { _id, orderNumber, stockUnit, ...restOfData } = itemToMove;
+      delete restOfData.unitFactor; // a Purchase Request is always in the stock unit
       await targetCollection.insertOne({
         ...restOfData,
+        unit: stockUnit || restOfData.unit,
         prQty: qtyToRevert,
         status: "Purchase Request",
         updatedAt: new Date()
