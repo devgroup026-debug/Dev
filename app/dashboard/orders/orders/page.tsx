@@ -5,6 +5,7 @@ import AddItemModal from "@/components/AddItemModal";
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import BlockGuard from "@/components/BlockGuard";
 import LinkedTaskButton from "@/components/LinkedTaskButton";
+import ItemPhotoButton, { usePhotoSkus } from "@/components/ItemPhotoButton";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FiExternalLink, FiTruck, FiRotateCcw, FiEdit, FiRefreshCcw, FiCheckCircle, FiPlus, FiDownload, FiTrash2, FiX, FiArrowLeft, FiSend, FiChevronDown, FiSearch } from "react-icons/fi";
@@ -208,6 +209,9 @@ export default function OrdersListPage() {
     unit?: string;
     rate?: number;
   }
+
+  // SKUs with Item Catalogue photos (only the list - photos load on click).
+  const photoSkus = usePhotoSkus();
 
   // Closes the Quick Actions dropdown on an outside click.
   useEffect(() => {
@@ -2324,7 +2328,10 @@ const shippingLock = useRef(false);
                 </td>
                 <td className="px-3 py-2 max-w-24 font-black text-blue-800/60 uppercase">{order.category}</td>
                 <td className="px-3 py-2 max-w-72">
-                  <div className="font-bold text-slate-900 truncate">{order.itemName}</div>
+                  <div className="flex items-center min-w-0">
+                    <span className="font-bold text-slate-900 truncate">{order.itemName}</span>
+                    {order.sku && photoSkus.has(order.sku) && <ItemPhotoButton sku={order.sku} />}
+                  </div>
                   <div className="text-[9px] text-slate-800">SKU: {order.sku},
                     <b className="text-green-500">Stock: </b>
                     <span className="font-bold text-slate-700 mr-1">

@@ -29,6 +29,8 @@ const DDEntrySchema = new Schema(
     courierTrackingNumber: { type: String, trim: true, default: "" },
 
     tenderStatus: { type: String, enum: TENDER_STATUSES, default: "ongoing" },
+    // Same Result as Bid Summary ("Technical Evaluation" etc.); "" = none. tenderStatus follows it.
+    bidResult: { type: String, default: "" },
     status: { type: String, enum: DD_STATUSES, default: "issued" },
 
     returnedDate: { type: Date, default: null },

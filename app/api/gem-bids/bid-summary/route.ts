@@ -166,7 +166,7 @@ export async function PATCH(req: Request) {
     // Result change -> same tender status on this firm's DD(s) for this bid
     // in the DD Ledger (tenderReference = bid no, firm via its bank account).
     let ddUpdated = 0;
-    if (result) {
+    if (result !== undefined) {
       try {
         ddUpdated = await pushResultToDDs(db, bidId, partyId, result);
       } catch (e) {

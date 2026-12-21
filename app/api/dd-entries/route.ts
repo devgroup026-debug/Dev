@@ -4,7 +4,7 @@ import clientPromise from "@/lib/mongodb";
 import DDEntry, { DD_PURPOSES } from "@/models/DDEntry";
 import FirmBankAccount from "@/models/FirmBankAccount";
 import Seller from "@/models/Seller";
-import { tenderStatusFromBidSummary } from "@/lib/gemBids/ddTenderSync";
+import { liveBidResults, tenderStatusFromBidSummary } from "@/lib/gemBids/ddTenderSync";
 
 async function connectMongoose() {
   await clientPromise;
@@ -45,6 +45,17 @@ export async function GET(req: Request) {
       .populate("seller", "instituteName")
       .sort({ ddDate: -1, createdAt: -1 })
       .lean();
+
+    // Show the Result exactly as Bid Summary has it now (falls back to the DD's own copy).
+    try {
+      const live = await liveBidResults((await clientPromise).db("dev_oms_db"), entries as any[]);
+      for (const e of entries as any[]) {
+        const r = live[String(e._id)];
+        if (r !== undefined) e.bidResult = r;
+      }
+    } catch (e) {
+      console.error("DD live Bid Summary result failed:", e);
+    }
     return NextResponse.json(entries);
   } catch (error: any) {
     console.error("DD entries GET error:", error);
@@ -103,8 +114,9 @@ export async function POST(req: Request) {
     // Bid Summary already has a Result for this bid + firm -> start with the same Tender Status.
     try {
       const fromBid = await tenderStatusFromBidSummary((await clientPromise).db("dev_oms_db"), entry.tenderReference, entry.firmBankAccount);
-      if (fromBid && fromBid !== entry.tenderStatus) {
-        entry.tenderStatus = fromBid;
+      if (fromBid) {
+        entry.tenderStatus = fromBid.tenderStatus;
+        entry.bidResult = fromBid.bidResult;
         await entry.save();
       }
     } catch (e) {

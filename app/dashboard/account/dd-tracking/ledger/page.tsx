@@ -5,6 +5,7 @@ import { FiArrowLeft, FiTruck, FiCornerUpLeft, FiX, FiFilter, FiEdit3, FiUpload,
 import BlockGuard from "@/components/BlockGuard";
 import { formatDate } from "@/lib/formatDate";
 import * as XLSX from "xlsx";
+import { RESULT_OPTIONS } from "@/lib/gemBids/bidSummaryOptions";
 
 interface DDEntry {
   _id: string;
@@ -20,6 +21,7 @@ interface DDEntry {
   notes?: string;
   scannedDocumentUrl?: string;
   tenderStatus: string;
+  bidResult?: string; // same Result as Bid Summary ("" = none)
   status: string;
   courierSentDate?: string;
   courierTrackingNumber?: string;
@@ -51,6 +53,11 @@ const STATUS_COLOR: Record<string, string> = {
   returned_cancelled: "bg-purple-50 text-purple-700 border-purple-300",
   refund_credited: "bg-emerald-50 text-emerald-700 border-emerald-300",
 };
+
+// The Result to show: Bid Summary's own (bidResult), else read from the old Tender Status.
+const OLD_STATUS_RESULT: Record<string, string> = { won: "Bid Awarded", lost: "Bid Lost", cancelled: "Bid Cancelled", disqualified: "Disqualified" };
+const resultOf = (e: { bidResult?: string; tenderStatus: string }) => e.bidResult || OLD_STATUS_RESULT[e.tenderStatus] || "";
+const NO_RESULT = "__none";
 
 const fmtMoney = (n: number) => (n || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmtDate = (d?: string) => (d ? formatDate(d) : "—");
@@ -102,16 +109,22 @@ export default function DDLedgerPage() {
     const params = new URLSearchParams();
     if (firmFilter) params.set("firmCode", firmFilter);
     if (statusFilter) params.set("status", statusFilter);
-    if (tenderFilter) params.set("tenderStatus", tenderFilter);
     fetch(`/api/dd-entries?${params.toString()}`)
       .then((r) => r.json())
       .then((d) => setEntries(Array.isArray(d) ? d : []))
       .finally(() => setLoading(false));
-  }, [firmFilter, statusFilter, tenderFilter]);
+  }, [firmFilter, statusFilter]);
 
   const [tenderRefSearch, setTenderRefSearch] = useState("");
   const tenderQ = tenderRefSearch.trim().toLowerCase();
-  const visibleEntries = tenderQ ? entries.filter((e) => (e.tenderReference || "").toLowerCase().includes(tenderQ)) : entries;
+  const [placeFilter, setPlaceFilter] = useState("");
+  const places = [...new Set(entries.map((e) => e.seller?.instituteName || "").filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const visibleEntries = entries.filter(
+    (e) =>
+      (!tenderQ || (e.tenderReference || "").toLowerCase().includes(tenderQ)) &&
+      (!placeFilter || (e.seller?.instituteName || "") === placeFilter) &&
+      (!tenderFilter || (tenderFilter === NO_RESULT ? !resultOf(e) : resultOf(e) === tenderFilter))
+  );
 
   useEffect(() => {
     load();
@@ -135,7 +148,7 @@ export default function DDLedgerPage() {
       "Purpose": e.purpose || "",
       "Issuance Charge": Number(e.issuanceCharge) || 0,
       "Tender Ref": e.tenderReference || "",
-      "Tender Status": e.tenderStatus || "",
+      "Tender Status": resultOf(e) || "—",
       "DD Status": STATUS_LABEL[e.status] || e.status || "",
       "Courier Sent": e.courierSentDate ? formatDate(e.courierSentDate) : "",
       "Tracking No": e.courierTrackingNumber || "",
@@ -159,12 +172,14 @@ export default function DDLedgerPage() {
     fetch("/api/sellers").then((r) => r.json()).then((d) => setSellers(Array.isArray(d) ? d : [])).catch(() => {});
   }, []);
 
-  const updateTenderStatus = async (entry: DDEntry, tenderStatus: string) => {
-    await fetch(`/api/dd-entries/${entry._id}`, {
+  // Same Result list as Bid Summary; the API copies it to Bid Summary too.
+  const updateBidResult = async (entry: DDEntry, bidResult: string) => {
+    const r = await fetch(`/api/dd-entries/${entry._id}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ tenderStatus }),
+      body: JSON.stringify({ bidResult }),
     });
+    if (!r.ok) alert((await r.json().catch(() => ({}))).error || "Could not save the Tender Status");
     load(true);
   };
 
@@ -385,8 +400,15 @@ export default function DDLedgerPage() {
             </select>
             <select value={tenderFilter} onChange={(e) => setTenderFilter(e.target.value)} className={filterCls}>
               <option value="">All Tender Status</option>
-              {["ongoing", "won", "lost", "cancelled", "disqualified"].map((s) => (
+              <option value={NO_RESULT}>— (no result)</option>
+              {RESULT_OPTIONS.map((s) => (
                 <option key={s} value={s}>{s}</option>
+              ))}
+            </select>
+            <select value={placeFilter} onChange={(e) => setPlaceFilter(e.target.value)} className={`${filterCls} max-w-[220px]`}>
+              <option value="">All Places</option>
+              {places.map((p) => (
+                <option key={p} value={p}>{p}</option>
               ))}
             </select>
             <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl py-2 px-3 focus-within:border-blue-500 w-full sm:w-72 sm:ml-auto">
@@ -446,11 +468,13 @@ export default function DDLedgerPage() {
                         <td className="py-2.5 px-2 text-slate-600 whitespace-nowrap">{e.tenderReference}</td>
                         <td className="py-2.5 px-2">
                           <select
-                            value={e.tenderStatus}
-                            onChange={(ev) => updateTenderStatus(e, ev.target.value)}
+                            value={resultOf(e)}
+                            onChange={(ev) => updateBidResult(e, ev.target.value)}
+                            title="Same as Bid Summary Result"
                             className="bg-slate-50 border border-slate-200 rounded-lg py-1 px-2 text-[10px] font-bold text-slate-700"
                           >
-                            {["ongoing", "won", "lost", "cancelled", "disqualified"].map((s) => (
+                            <option value="">—</option>
+                            {RESULT_OPTIONS.map((s) => (
                               <option key={s} value={s}>{s}</option>
                             ))}
                           </select>

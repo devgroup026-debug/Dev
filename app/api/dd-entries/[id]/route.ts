@@ -4,7 +4,8 @@ import { ObjectId } from "mongodb";
 import clientPromise from "@/lib/mongodb";
 import DDEntry, { TENDER_STATUSES } from "@/models/DDEntry";
 import Seller from "@/models/Seller";
-import { pushTenderStatusToBidSummary, tenderStatusFromBidSummary } from "@/lib/gemBids/ddTenderSync";
+import { pushBidResultToBidSummary, pushTenderStatusToBidSummary, tenderStatusFromBidSummary } from "@/lib/gemBids/ddTenderSync";
+import { RESULT_OPTIONS, RESULT_TO_TENDER_STATUS } from "@/lib/gemBids/bidSummaryOptions";
 
 async function connectMongoose() {
   await clientPromise;
@@ -83,6 +84,18 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
         return NextResponse.json({ error: `tenderStatus must be one of: ${TENDER_STATUSES.join(", ")}` }, { status: 400 });
       }
       update.tenderStatus = body.tenderStatus;
+      // A plain Tender Status pick drops a Result that no longer matches it.
+      if (RESULT_TO_TENDER_STATUS[entry.bidResult || ""] !== body.tenderStatus) update.bidResult = "";
+    }
+
+    // Result picked from the same list as Bid Summary ("" = none) -> Tender Status follows.
+    if (body.bidResult !== undefined) {
+      const r = String(body.bidResult || "");
+      if (r && !RESULT_OPTIONS.includes(r)) {
+        return NextResponse.json({ error: `bidResult must be one of: ${RESULT_OPTIONS.join(", ")}` }, { status: 400 });
+      }
+      update.bidResult = r;
+      update.tenderStatus = r ? RESULT_TO_TENDER_STATUS[r] : "ongoing";
     }
 
     // DD lifecycle status - forward-only, one step at a time (see ALLOWED_TRANSITIONS).
@@ -117,7 +130,8 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
       }
     }
 
-    const statusPicked = update.tenderStatus !== undefined && update.tenderStatus !== entry.tenderStatus;
+    const resultPicked = update.bidResult !== undefined && body.bidResult !== undefined;
+    const statusPicked = !resultPicked && update.tenderStatus !== undefined && update.tenderStatus !== entry.tenderStatus;
     const linkChanged =
       (update.tenderReference !== undefined && update.tenderReference !== entry.tenderReference) ||
       (update.firmBankAccount !== undefined && String(update.firmBankAccount) !== String(entry.firmBankAccount));
@@ -128,14 +142,18 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
     // Keep Bid Summary and the DD Ledger in step (see lib/gemBids/ddTenderSync.ts).
     try {
       const db = (await clientPromise).db("dev_oms_db");
-      if (statusPicked) {
+      if (resultPicked) {
+        // Result chosen here -> the same Result in Bid Summary (and this firm's other DDs for the bid).
+        await pushBidResultToBidSummary(db, entry.tenderReference, entry.firmBankAccount, entry.bidResult || "");
+      } else if (statusPicked) {
         // Tender Status chosen here -> Bid Summary Result (and this firm's other DDs for the bid).
         await pushTenderStatusToBidSummary(db, entry.tenderReference, entry.firmBankAccount, entry.tenderStatus);
       } else if (linkChanged) {
         // Bid no / firm corrected -> take the Tender Status from Bid Summary.
         const fromBid = await tenderStatusFromBidSummary(db, entry.tenderReference, entry.firmBankAccount);
-        if (fromBid && fromBid !== entry.tenderStatus) {
-          entry.tenderStatus = fromBid;
+        if (fromBid) {
+          entry.tenderStatus = fromBid.tenderStatus;
+          entry.bidResult = fromBid.bidResult;
           await entry.save();
         }
       }
