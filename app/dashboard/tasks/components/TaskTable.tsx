@@ -1,6 +1,6 @@
 "use client";
 import type { TaskDTO } from "@/lib/tasks/types";
-import { CATEGORY_LABEL, PRIORITY_META, STATUS_META, TaskCtx, fmtDateTime, relativeDue } from "./taskUi";
+import { CATEGORY_LABEL, PRIORITY_META, STATUS_META, TaskCtx, fixedBadge, fmtDateTime, isNotSeen, relativeDue } from "./taskUi";
 
 interface Props {
   tasks: TaskDTO[];
@@ -51,7 +51,7 @@ export default function TaskTable({ tasks, ctx, loading, selectable, selected, o
               const canAct = mgr || own;
               const quick =
                 t.status === "OPEN" && canAct ? "start"
-                : (t.status === "IN_PROGRESS" || t.status === "WAITING") && canAct ? "done"
+                : (t.status === "IN_PROGRESS" || t.status === "PAUSED" || t.status === "WAITING") && canAct ? "done"
                 : t.status === "DONE" && mgr ? "verify"
                 : null;
               return (
@@ -69,6 +69,8 @@ export default function TaskTable({ tasks, ctx, loading, selectable, selected, o
                   <td className="px-3 py-3 min-w-0">
                     <p className="font-bold text-[#0a2540] truncate">{t.title}</p>
                     <div className="flex flex-wrap gap-1 mt-1">
+                      {isNotSeen(t) && <span className="text-[9px] font-black uppercase bg-rose-50 text-rose-600 border border-rose-200 rounded px-1.5 py-0.5">Not seen</span>}
+                      {fixedBadge(t) && <span className="text-[9px] font-black bg-indigo-50 text-indigo-700 border border-indigo-200 rounded px-1.5 py-0.5">{fixedBadge(t)}</span>}
                       {t.category !== "GENERAL" && (
                         <span className="hidden xl:inline text-[9px] font-black uppercase tracking-wider bg-slate-100 text-slate-500 rounded px-1.5 py-0.5">{CATEGORY_LABEL(t.category)}</span>
                       )}

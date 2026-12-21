@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import clientPromise from "@/lib/mongodb";
-import { RESULT_OPTIONS, RESULT_TO_TENDER_STATUS } from "@/lib/gemBids/bidSummaryOptions";
+import { RESULT_OPTIONS } from "@/lib/gemBids/bidSummaryOptions";
+import { pushResultToDDs } from "@/lib/gemBids/ddTenderSync";
 
 const DB_NAME = "dev_oms_db";
 
@@ -165,32 +166,9 @@ export async function PATCH(req: Request) {
     // Result change -> same tender status on this firm's DD(s) for this bid
     // in the DD Ledger (tenderReference = bid no, firm via its bank account).
     let ddUpdated = 0;
-    const tenderStatus = result ? RESULT_TO_TENDER_STATUS[result] : undefined;
-    if (tenderStatus) {
+    if (result) {
       try {
-        const bid = await db.collection("gem_bids").findOne({ _id: new ObjectId(bidId) }, { projection: { bidNo: 1 } });
-        const company = ObjectId.isValid(partyId)
-          ? await db.collection("companies").findOne({ _id: new ObjectId(partyId) }, { projection: { firmCode: 1 } })
-          : null;
-        const firmCode = String(company?.firmCode || "").trim().toUpperCase();
-        const bidNo = String(bid?.bidNo || "").trim();
-        if (bidNo && firmCode) {
-          const accountIds = (
-            await db.collection("firmbankaccounts").find({ firmCode }, { projection: { _id: 1 } }).toArray()
-          ).map((a) => a._id);
-          if (accountIds.length) {
-            const escaped = bidNo.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-            const upd = await db.collection("ddentries").updateMany(
-              {
-                tenderReference: { $regex: `^\\s*${escaped}\\s*$`, $options: "i" },
-                firmBankAccount: { $in: accountIds },
-                tenderStatus: { $ne: tenderStatus },
-              },
-              { $set: { tenderStatus, updatedAt: new Date() } }
-            );
-            ddUpdated = upd.modifiedCount;
-          }
-        }
+        ddUpdated = await pushResultToDDs(db, bidId, partyId, result);
       } catch (e) {
         console.error("DD tender status sync failed:", e);
       }

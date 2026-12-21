@@ -7,6 +7,7 @@ import {
   FiChevronRight, FiX, FiCalendar, FiRefreshCw, FiUpload, FiSearch,
 } from "react-icons/fi";
 import BlockGuard from "@/components/BlockGuard";
+import LinkedTaskButton from "@/components/LinkedTaskButton";
 import { submitBillToGem, retryGemDocumentFetch } from "@/lib/triggerGemSubmit";
 import { formatDate } from "@/lib/formatDate";
 
@@ -1542,7 +1543,16 @@ export default function GenerateBillPage() {
                   {visibleBills.map((b) => (
                     <tr key={b._id} className={`hover:bg-slate-50/50 ${b.cancelled ? "opacity-50" : ""}`}>
                       <td className="p-4">
-                        <div className="font-black text-slate-700">{b.invoiceNumber}</div>
+                        <div className="font-black text-slate-700 flex items-center gap-1">
+                          {b.invoiceNumber}
+                          <LinkedTaskButton
+                            prefill={{
+                              title: `Bill ${b.invoiceNumber}: `,
+                              category: "BILLING",
+                              links: { billId: b._id, billNo: b.invoiceNumber, buyerName: b.buyerSnapshot?.instituteName },
+                            }}
+                          />
+                        </div>
                         {b.cancelled && (
                           <span className="inline-block mt-1 text-[9px] font-black uppercase tracking-widest text-red-600 bg-red-50 border border-red-200 rounded px-1.5 py-0.5">
                             Cancelled

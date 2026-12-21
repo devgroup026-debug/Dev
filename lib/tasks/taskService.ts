@@ -1,13 +1,15 @@
 import mongoose from "mongoose";
 import Task from "@/models/Task";
 import TaskActivity from "@/models/TaskActivity";
+import TaskList from "@/models/TaskList";
 import { generateTaskNo } from "./taskNumber";
-import { istDayBounds } from "./ist";
+import { alertNote, notifyNewTask, notifyTaskEvent, notifyUrgent } from "@/lib/notify/taskAlerts";
+import { istDateKey, istDayBounds } from "./ist";
 import {
-  TaskActor, TaskError, canAssignTo, canViewTask, getTaskRole, isManagerOrAdmin, usersCollection, visibilityFilter,
+  TaskActor, TaskError, canAssignTo, canViewTask, canWorkOn, getTaskRole, isManagerOrAdmin, usersCollection, visibilityFilter,
 } from "./permissions";
 import {
-  ACTIVE_STATUSES, ALLOWED_TRANSITIONS, DONE_STATUSES, TASK_CATEGORIES, TASK_PRIORITIES, TASK_STATUSES, WAITING_ON,
+  ACTIVE_STATUSES, ALLOWED_TRANSITIONS, DONE_STATUSES, SEEN_TRACKING_SINCE, TASK_CATEGORIES, TASK_PRIORITIES, TASK_STATUSES, WAITING_ON,
   TaskStatKey, TaskStatus,
 } from "./types";
 
@@ -38,7 +40,7 @@ function cleanLinks(raw: any): Record<string, string> {
   return out;
 }
 
-async function existingUsernames(names: string[]): Promise<Set<string>> {
+export async function existingUsernames(names: string[]): Promise<Set<string>> {
   const unique = [...new Set(names.filter(Boolean))];
   if (!unique.length) return new Set();
   const found = await usersCollection().find({ username: { $in: unique } }, { projection: { username: 1 } }).toArray();
@@ -54,7 +56,7 @@ async function assertUserExists(username: string) {
   }
 }
 
-async function logActivity(taskId: any, by: string | null, type: string, text = "", from?: any, to?: any) {
+export async function logActivity(taskId: any, by: string | null, type: string, text = "", from?: any, to?: any) {
   await TaskActivity.create({ taskId: String(taskId), by, type, text, from, to });
 }
 
@@ -79,10 +81,102 @@ async function applyUpdate(task: any, set: Record<string, any>, unset: string[] 
   return updated;
 }
 
+/** A shared list the actor may put tasks in (member, or admin). null = no list ("Tasks"). */
+async function resolveList(actor: TaskActor, raw: any): Promise<any | null> {
+  const id = typeof raw === "string" ? raw.trim() : "";
+  if (!id) return null;
+  if (!mongoose.isValidObjectId(id)) throw new TaskError(400, "List not found");
+  const list: any = await TaskList.findOne({ _id: id, isDeleted: { $ne: true } }).lean();
+  if (!list) throw new TaskError(400, "List not found");
+  if (actor.role !== "admin" && !(list.members || []).includes(actor.username)) {
+    throw new TaskError(403, "You are not a member of this list");
+  }
+  return list;
+}
+
+/** "username|YYYY-MM-DD" key for My Day (IST). */
+export const myDayKey = (username: string, now: Date = new Date()) => `${username}|${istDateKey(now)}`;
+
 function requireReason(body: any, what: string): string {
   const reason = str(body?.reason, 1000);
   if (!reason) throw new TaskError(400, `A reason is required for ${what}`);
   return reason;
+}
+
+/* ------------------------------------------------- seen + work sessions */
+
+/** The assignee acting on a task has obviously seen it: fields to merge into the update. */
+function seenPatch(actor: TaskActor, task: any, now: Date): Record<string, any> {
+  return task.assignee === actor.username && !task.seenAt ? { seenAt: now } : {};
+}
+
+const hasOpenSession = (task: any) => {
+  const s = task.workSessions || [];
+  return s.length > 0 && !s[s.length - 1].end;
+};
+
+/** Start/Resume: begin a working period (no-op if one is already running). */
+function openSession(task: any, now: Date): Record<string, any> {
+  if (hasOpenSession(task)) return {};
+  return { workSessions: [...(task.workSessions || []), { start: now }] };
+}
+
+/** Pause/Waiting/Done/Cancel: end the running period and add it to totalWorkSeconds. */
+function closeSession(task: any, now: Date, reason = ""): Record<string, any> {
+  if (!hasOpenSession(task)) return {};
+  const sessions = [...task.workSessions];
+  const last = { ...sessions[sessions.length - 1], end: now, ...(reason ? { pauseReason: reason.slice(0, 300) } : {}) };
+  sessions[sessions.length - 1] = last;
+  const secs = Math.max(0, Math.round((now.getTime() - new Date(last.start).getTime()) / 1000));
+  return { workSessions: sessions, totalWorkSeconds: (task.totalWorkSeconds || 0) + secs };
+}
+
+/* --------------------------------------------------------------- urgent flow */
+
+export interface AutoPaused { taskId: string; taskNo: string; assignee: string }
+
+// An urgent task in one of these states interrupts the assignee's running work.
+const URGENT_TRIGGER_STATUSES = ["OPEN", "IN_PROGRESS", "PAUSED"];
+
+/**
+ * `urgent` just became URGENT for its assignee (created / priority raised /
+ * reassigned / reopened): auto-pause whatever non-urgent task that person has
+ * IN_PROGRESS, with reason "Urgent task came in: <taskNo>". Never throws - an
+ * auto-pause problem must not fail the create/update that triggered it.
+ */
+export async function pauseForUrgent(urgent: any, by: string | null = null): Promise<AutoPaused[]> {
+  const paused: AutoPaused[] = [];
+  if (urgent?.priority !== "URGENT" || urgent.isDeleted || !URGENT_TRIGGER_STATUSES.includes(urgent.status)) return paused;
+  try {
+    const running: any[] = await Task.find({
+      assignee: urgent.assignee,
+      status: "IN_PROGRESS",
+      priority: { $ne: "URGENT" }, // one urgent never pauses another urgent
+      isDeleted: { $ne: true },
+      _id: { $ne: urgent._id },
+    }).lean();
+    const reason = `Urgent task came in: ${urgent.taskNo}`;
+    const now = new Date();
+    for (const t of running) {
+      // Same optimistic lock as applyUpdate; if it changed meanwhile, leave it alone.
+      const ok = await Task.findOneAndUpdate(
+        { _id: t._id, updatedAt: t.updatedAt, status: "IN_PROGRESS", isDeleted: { $ne: true } },
+        { $set: { status: "PAUSED", ...closeSession(t, now, reason) } },
+        { new: true }
+      ).lean();
+      if (!ok) continue;
+      await logActivity(t._id, null, "PAUSED", `Auto-pause: ${reason}`, "IN_PROGRESS", "PAUSED");
+      paused.push({ taskId: String(t._id), taskNo: t.taskNo, assignee: t.assignee });
+    }
+    if (paused.length) {
+      await logActivity(urgent._id, null, "EDITED", `Urgent: paused ${urgent.assignee}'s running work (${paused.map((p) => p.taskNo).join(", ")})`);
+    }
+  } catch (e) {
+    console.error(`Urgent auto-pause failed (${urgent?.taskNo}):`, e);
+  }
+  // Instant alert (push) to the assignee (skipped if they made it urgent themselves).
+  await notifyUrgent(urgent, by, paused);
+  return paused;
 }
 
 /* ------------------------------------------------------------------- create */
@@ -93,8 +187,11 @@ export async function createTask(actor: TaskActor, body: any) {
   if (typeof body.title === "string" && body.title.trim().length > 200) throw new TaskError(400, "Title cannot be longer than 200 characters");
 
   const description = str(body.description, 5000);
+  const list = await resolveList(actor, body.listId);
   const assignee = str(body.assignee, 100) || actor.username;
-  if (!canAssignTo(actor, assignee)) {
+  // In a shared list anybody may hand a task to another member of that list.
+  const listMate = !!list && (list.members || []).includes(assignee);
+  if (!canAssignTo(actor, assignee) && !listMate) {
     throw new TaskError(
       403,
       actor.role === "staff" ? "Staff can only create tasks for themselves" : "You can only assign tasks to your own team"
@@ -102,9 +199,10 @@ export async function createTask(actor: TaskActor, body: any) {
   }
   await assertUserExists(assignee);
 
-  const dueAt = parseDate(body.dueAt, "Due date");
+  // Due date is optional (quick "Add a task" line).
+  const dueAt = body.dueAt ? parseDate(body.dueAt, "Due date") : null;
   let warning: string | undefined;
-  if (dueAt.getTime() < Date.now() - 60 * 1000) {
+  if (dueAt && dueAt.getTime() < Date.now() - 60 * 1000) {
     if (actor.role !== "admin") throw new TaskError(400, "Due date cannot be in the past");
     warning = "Due date is in the past - the task will show as overdue right away";
   }
@@ -138,7 +236,12 @@ export async function createTask(actor: TaskActor, body: any) {
     dueAt,
     requiresVerification: typeof body.requiresVerification === "boolean" ? body.requiresVerification : true,
     checklist,
+    listId: list ? String(list._id) : null,
+    starredBy: body.important === true ? [actor.username] : [],
+    myDay: body.myDay === true ? [myDayKey(actor.username)] : [],
     source: "WEB",
+    // A task you give yourself is seen by definition.
+    ...(assignee === actor.username ? { seenAt: new Date() } : {}),
   });
 
   await logActivity(
@@ -146,13 +249,47 @@ export async function createTask(actor: TaskActor, body: any) {
     assignee === actor.username ? "Task created" : `Task created, assigned to ${assignee}`,
     null, { assignee, dueAt, priority }
   );
-  return { task: task.toObject(), ...(warning ? { warning } : {}) };
+  const created = task.toObject();
+  const autoPaused = priority === "URGENT" ? await pauseForUrgent(created, actor.username) : [];
+  if (priority !== "URGENT") await notifyNewTask(created, actor.username);
+  const note = await alertNote([assignee], actor.username, priority);
+  return { task: created, autoPaused, alertNote: note, ...(warning ? { warning } : {}) };
 }
 
 /* --------------------------------------------------------------------- list */
 
-function viewFilter(actor: TaskActor, view: string): Record<string, any> {
+/** Tasks that concern the user: own, given by them, watched, or in their shared lists. */
+function relatedTo(actor: TaskActor): Record<string, any> {
+  return {
+    $or: [
+      { assignee: actor.username },
+      { assignedBy: actor.username },
+      { watchers: actor.username },
+      ...(actor.lists.length ? [{ listId: { $in: actor.lists } }] : []),
+    ],
+  };
+}
+
+function viewFilter(actor: TaskActor, view: string, listId?: string | null): Record<string, any> {
   switch (view) {
+    // Microsoft To Do style smart lists
+    case "myday":
+      return { myDay: myDayKey(actor.username) };
+    case "important":
+      return { starredBy: actor.username };
+    case "planned":
+      return { $and: [relatedTo(actor), { dueAt: { $ne: null } }] };
+    case "mine":
+    case "completed":
+      return relatedTo(actor);
+    case "assigned":
+      return { assignee: actor.username, assignedBy: { $ne: actor.username } };
+    case "inbox":
+      return { listId: null, $or: [{ assignee: actor.username }, { assignedBy: actor.username }] };
+    case "list":
+      if (!listId || !mongoose.isValidObjectId(listId)) throw new TaskError(400, "List not found");
+      if (actor.role !== "admin" && !actor.lists.includes(listId)) throw new TaskError(403, "You are not a member of this list");
+      return { listId };
     case "byme":
       return { assignedBy: actor.username };
     case "watching":
@@ -177,16 +314,20 @@ function statFilter(key: TaskStatKey, now: Date): Record<string, any> {
     case "waiting": return { status: "WAITING" };
     case "followUpsToday": return { status: { $nin: ["CLOSED", "CANCELLED"] }, nextFollowUpAt: { $lt: end } };
     case "toVerify": return { status: "DONE" };
+    case "paused": return { status: "PAUSED" };
+    // Only OPEN tasks given by someone else, since seen-tracking started (older tasks never had seenAt).
+    case "notSeen":
+      return { status: "OPEN", seenAt: null, createdAt: { $gte: new Date(SEEN_TRACKING_SINCE) }, $expr: { $ne: ["$assignee", "$assignedBy"] } };
   }
 }
 
 const escapeRegex = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-function baseFilter(actor: TaskActor, view: string): Record<string, any> {
+function baseFilter(actor: TaskActor, view: string, listId?: string | null): Record<string, any> {
   const parts: Record<string, any>[] = [{ isDeleted: { $ne: true } }];
   const vis = visibilityFilter(actor);
   if (Object.keys(vis).length) parts.push(vis);
-  const vf = viewFilter(actor, view);
+  const vf = viewFilter(actor, view, listId);
   if (Object.keys(vf).length) parts.push(vf);
   return { $and: parts };
 }
@@ -194,7 +335,12 @@ function baseFilter(actor: TaskActor, view: string): Record<string, any> {
 export async function listTasks(actor: TaskActor, sp: URLSearchParams) {
   const now = new Date();
   const view = sp.get("view") || "my";
-  const parts: Record<string, any>[] = [baseFilter(actor, view)];
+  const parts: Record<string, any>[] = [baseFilter(actor, view, sp.get("listId"))];
+
+  // To Do views: done=0 -> still open, done=1 -> completed (Done / Closed). "completed" is always done=1.
+  const done = view === "completed" ? "1" : sp.get("done");
+  if (done === "0") parts.push({ status: { $in: ACTIVE_STATUSES } });
+  else if (done === "1") parts.push({ status: { $in: ["DONE", "CLOSED"] } });
 
   const status = sp.get("status");
   if (status) {
@@ -222,18 +368,24 @@ export async function listTasks(actor: TaskActor, sp: URLSearchParams) {
   const limit = Math.min(200, Math.max(1, parseInt(sp.get("limit") || "50", 10) || 50));
   const match = { $and: parts };
 
+  const sortKey = sp.get("sort");
   const sortStage: Record<string, 1 | -1> =
-    sp.get("sort") === "newest" ? { createdAt: -1, _id: -1 } : { _rank: 1, dueAt: 1, _id: 1 };
+    sortKey === "newest" ? { _urg: 1, createdAt: -1, _id: -1 }
+    : sortKey === "completed" ? { completedAt: -1, closedAt: -1, _id: -1 }
+    : { _urg: 1, _rank: 1, dueAt: 1, _id: 1 }; // active URGENT tasks always come first
 
   const [tasks, total] = await Promise.all([
     Task.aggregate([
       { $match: match },
       {
         $addFields: {
+          _urg: {
+            $cond: [{ $and: [{ $eq: ["$priority", "URGENT"] }, { $in: ["$status", ACTIVE_STATUSES] }] }, 0, 1],
+          },
           _rank: {
             $switch: {
               branches: [
-                { case: { $and: [{ $in: ["$status", ACTIVE_STATUSES] }, { $lt: ["$dueAt", now] }] }, then: 0 },
+                { case: { $and: [{ $in: ["$status", ACTIVE_STATUSES] }, { $gt: ["$dueAt", null] }, { $lt: ["$dueAt", now] }] }, then: 0 },
                 { case: { $in: ["$status", ACTIVE_STATUSES] }, then: 1 },
                 { case: { $eq: ["$status", "DONE"] }, then: 2 },
               ],
@@ -245,7 +397,7 @@ export async function listTasks(actor: TaskActor, sp: URLSearchParams) {
       { $sort: sortStage },
       { $skip: (page - 1) * limit },
       { $limit: limit },
-      { $project: { _rank: 0 } },
+      { $project: { _rank: 0, _urg: 0 } },
     ]),
     Task.countDocuments(match),
   ]);
@@ -256,8 +408,17 @@ export async function listTasks(actor: TaskActor, sp: URLSearchParams) {
 export async function taskSummary(actor: TaskActor, view: string) {
   const now = new Date();
   const base = baseFilter(actor, view);
-  const keys: TaskStatKey[] = ["open", "dueToday", "overdue", "waiting", "followUpsToday", "toVerify"];
+  const keys: TaskStatKey[] = ["open", "dueToday", "overdue", "waiting", "followUpsToday", "toVerify", "paused", "notSeen"];
   const counts = await Promise.all(keys.map((k) => Task.countDocuments({ $and: [base, statFilter(k, now)] })));
+  return Object.fromEntries(keys.map((k, i) => [k, counts[i]]));
+}
+
+/** Open-task counts for the To Do smart lists in the left menu. */
+export async function taskCounts(actor: TaskActor) {
+  const keys = ["myday", "important", "planned", "mine", "assigned", "inbox"] as const;
+  const counts = await Promise.all(
+    keys.map((k) => Task.countDocuments({ $and: [baseFilter(actor, k), { status: { $in: ACTIVE_STATUSES } }] }))
+  );
   return Object.fromEntries(keys.map((k, i) => [k, counts[i]]));
 }
 
@@ -281,8 +442,48 @@ export async function getTaskDetail(actor: TaskActor, id: string) {
 
 /* -------------------------------------------------------------------- patch */
 
+/** Star (Important) and My Day are personal: they never lock or bump the task for others. */
+async function personalUpdate(actor: TaskActor, task: any, body: any) {
+  const add: Record<string, any> = {};
+  const pull: Record<string, any> = {};
+  if (typeof body.starred === "boolean") (body.starred ? add : pull).starredBy = actor.username;
+  if (typeof body.myDay === "boolean") (body.myDay ? add : pull).myDay = myDayKey(actor.username);
+  const update: any = {};
+  if (Object.keys(add).length) update.$addToSet = add;
+  if (Object.keys(pull).length) update.$pull = pull;
+  if (Object.keys(update).length) await Task.updateOne({ _id: task._id }, update, { timestamps: false });
+}
+
+/* --------------------------------------------------------------------- seen */
+
+/**
+ * POST /api/tasks/[id]/seen - assignee opened the drawer / tapped "Seen".
+ * Sets seenAt once (+ SEEN activity). Anyone else, or a second call, is a no-op.
+ * Does not bump updatedAt, so it never causes a 409 for someone editing.
+ */
+export async function markSeen(actor: TaskActor, id: string) {
+  const task = await loadTask(actor, id);
+  if (task.assignee !== actor.username || task.seenAt) return { task, seen: false };
+  const updated: any = await Task.findOneAndUpdate(
+    { _id: task._id, seenAt: null },
+    { $set: { seenAt: new Date() } },
+    { new: true, timestamps: false }
+  ).lean();
+  if (!updated) return { task: await Task.findById(task._id).lean(), seen: false }; // a parallel call won
+  await logActivity(task._id, actor.username, "SEEN", "Seen the task");
+  return { task: updated, seen: true };
+}
+
 export async function patchTask(actor: TaskActor, id: string, body: any) {
   const task = await loadTask(actor, id);
+
+  const personal = typeof body.starred === "boolean" || typeof body.myDay === "boolean";
+  if (personal) {
+    await personalUpdate(actor, task, body);
+    const rest = Object.keys(body).filter((k) => !["starred", "myDay", "expectedUpdatedAt"].includes(k));
+    if (!rest.length) return { task: await Task.findById(task._id).lean() };
+    Object.assign(task, (await Task.findById(task._id, { updatedAt: 1 }).lean()) || {});
+  }
 
   if (body.expectedUpdatedAt && new Date(body.expectedUpdatedAt).getTime() !== new Date(task.updatedAt).getTime()) {
     throw new TaskError(409, CONFLICT_MSG);
@@ -291,11 +492,13 @@ export async function patchTask(actor: TaskActor, id: string, body: any) {
     throw new TaskError(400, "A Closed/Cancelled task cannot be edited (Reopen it first)");
   }
 
-  const mgr = isManagerOrAdmin(actor);
-  const FIELDS = ["title", "description", "priority", "dueAt", "firm", "category", "links", "watchers", "checklist"];
+  // Managers and the person who created the task may edit everything; others who work on it
+  // (assignee, shared-list members) may tick the checklist.
+  const mgr = isManagerOrAdmin(actor) || task.assignedBy === actor.username;
+  const FIELDS = ["title", "description", "priority", "dueAt", "firm", "category", "links", "watchers", "checklist", "listId"];
   const touched = FIELDS.filter((f) => body[f] !== undefined);
   if (!mgr) {
-    if (task.assignee !== actor.username) throw new TaskError(403, "You can only update the checklist of your own task");
+    if (!canWorkOn(actor, task)) throw new TaskError(403, "You can only update the checklist of your own task");
     if (touched.some((f) => f !== "checklist")) throw new TaskError(403, "Staff can only tick the checklist");
   }
 
@@ -337,14 +540,27 @@ export async function patchTask(actor: TaskActor, id: string, body: any) {
       acts.push({ type: "PRIORITY_CHANGED", text: `Priority ${task.priority} → ${body.priority}`, from: task.priority, to: body.priority });
     }
   }
-  if (body.dueAt !== undefined) {
+  if (body.listId !== undefined) {
+    const list = await resolveList(actor, body.listId);
+    const next = list ? String(list._id) : null;
+    if (next !== (task.listId || null)) {
+      set.listId = next;
+      acts.push({ type: "EDITED", text: list ? `Moved to list "${list.name}"` : "Moved to Tasks (no list)" });
+    }
+  }
+  if (body.dueAt === null || body.dueAt === "") {
+    if (task.dueAt) {
+      set.dueAt = null;
+      acts.push({ type: "DUE_CHANGED", text: "Due date removed", from: task.dueAt, to: null });
+    }
+  } else if (body.dueAt !== undefined) {
     const dueAt = parseDate(body.dueAt, "Due date");
-    if (dueAt.getTime() !== new Date(task.dueAt).getTime()) {
+    if (!task.dueAt || dueAt.getTime() !== new Date(task.dueAt).getTime()) {
       if (dueAt.getTime() < Date.now() - 60 * 1000 && actor.role !== "admin") {
         throw new TaskError(400, "Due date cannot be in the past");
       }
       set.dueAt = dueAt;
-      acts.push({ type: "DUE_CHANGED", text: "Due date badli", from: task.dueAt, to: dueAt });
+      acts.push({ type: "DUE_CHANGED", text: "Due date changed", from: task.dueAt, to: dueAt });
     }
   }
   if (body.checklist !== undefined) {
@@ -387,9 +603,13 @@ export async function patchTask(actor: TaskActor, id: string, body: any) {
   if (editedFields.length) acts.unshift({ type: "EDITED", text: `Edited: ${editedFields.join(", ")}` });
   if (!Object.keys(set).length) return { task };
 
+  const seen = seenPatch(actor, task, new Date());
+  if (seen.seenAt) { Object.assign(set, seen); acts.unshift({ type: "SEEN", text: "Seen the task" }); }
+
   const updated = await applyUpdate(task, set);
   for (const a of acts) await logActivity(task._id, actor.username, a.type, a.text, a.from, a.to);
-  return { task: updated };
+  const autoPaused = set.priority === "URGENT" ? await pauseForUrgent(updated, actor.username) : [];
+  return { task: updated, autoPaused };
 }
 
 /* ------------------------------------------------------------------- status */
@@ -407,7 +627,7 @@ export async function changeStatus(actor: TaskActor, id: string, body: any) {
   if (!ALLOWED_TRANSITIONS[from].includes(to)) throw new TaskError(400, `${from} to ${to} is not allowed`);
 
   const mgr = isManagerOrAdmin(actor);
-  if (!mgr && task.assignee !== actor.username) throw new TaskError(403, "Staff can only change the status of their own task");
+  if (!mgr && !canWorkOn(actor, task)) throw new TaskError(403, "Staff can only change the status of their own task");
   if (to === "CANCELLED" && !mgr) throw new TaskError(403, "Only a manager/admin can cancel a task");
 
   const now = new Date();
@@ -416,23 +636,36 @@ export async function changeStatus(actor: TaskActor, id: string, body: any) {
   const acts: { type: string; text: string; from?: any; to?: any }[] = [];
   let reason = "";
 
+  // Assignee changing status = seen.
+  const seen = seenPatch(actor, task, now);
+  if (seen.seenAt) { Object.assign(set, seen); acts.push({ type: "SEEN", text: "Seen the task" }); }
+
   if (to === "CANCELLED") {
     reason = requireReason(body, "Cancel");
     acts.push({ type: "CANCELLED", text: `Cancelled: ${reason}`, from, to });
     set.waitingOn = null;
+    Object.assign(set, closeSession(task, now, "Cancelled"));
+  } else if (to === "PAUSED") {
+    reason = requireReason(body, "Pause");
+    Object.assign(set, closeSession(task, now, reason));
+    acts.push({ type: "PAUSED", text: `Paused: ${reason}`, from, to });
   } else if (to === "WAITING") {
     if (!WAITING_ON.includes(body.waitingOn)) throw new TaskError(400, "For Waiting, choose who you are waiting on (waitingOn)");
     if (!body.nextFollowUpAt) throw new TaskError(400, "A next follow-up date is required for Waiting");
     set.waitingOn = body.waitingOn;
     set.nextFollowUpAt = parseDate(body.nextFollowUpAt, "Next follow-up");
+    Object.assign(set, closeSession(task, now, `Waiting: ${body.waitingOn}`));
     acts.push({ type: "STATUS_CHANGED", text: `Waiting on ${body.waitingOn}`, from, to });
   } else if (to === "IN_PROGRESS") {
     set.waitingOn = null;
     if (!task.startedAt) set.startedAt = now;
-    acts.push({ type: "STATUS_CHANGED", text: from === "WAITING" ? "Work restarted" : "Work started", from, to });
+    Object.assign(set, openSession(task, now));
+    if (from === "PAUSED") acts.push({ type: "RESUMED", text: "Resumed (work restarted)", from, to });
+    else acts.push({ type: "STATUS_CHANGED", text: from === "WAITING" ? "Work restarted" : "Work started", from, to });
   } else if (to === "DONE") {
     set.waitingOn = null;
     set.completedAt = now;
+    Object.assign(set, closeSession(task, now));
     acts.push({ type: "STATUS_CHANGED", text: "Marked done", from, to });
     if (!task.requiresVerification) {
       set.status = "CLOSED";
@@ -444,6 +677,7 @@ export async function changeStatus(actor: TaskActor, id: string, body: any) {
 
   const updated = await applyUpdate(task, set, unset);
   for (const a of acts) await logActivity(task._id, actor.username, a.type, a.text, a.from, a.to);
+  if (to === "DONE") await notifyTaskEvent(updated, actor.username, "DONE");
   return { task: updated };
 }
 
@@ -465,7 +699,9 @@ export async function assignTask(actor: TaskActor, id: string, body: any) {
   const note = str(body.note, 500);
   const updated = await applyUpdate(task, { assignee, watchers });
   await logActivity(task._id, actor.username, "REASSIGNED", `${task.assignee} → ${assignee}${note ? `: ${note}` : ""}`, task.assignee, assignee);
-  return { task: updated };
+  if (updated.priority !== "URGENT") await notifyNewTask(updated, actor.username);
+  const autoPaused = await pauseForUrgent(updated, actor.username);
+  return { task: updated, autoPaused, alertNote: await alertNote([assignee], actor.username, updated.priority) };
 }
 
 /* ----------------------------------------------------- verify/reject/reopen */
@@ -485,19 +721,26 @@ export async function rejectTask(actor: TaskActor, id: string, body: any) {
   const task = await loadTask(actor, id);
   if (task.status !== "DONE") throw new TaskError(400, "Only a Done task can be rejected");
   const reason = requireReason(body, "Reject");
-  const updated = await applyUpdate(task, { status: "IN_PROGRESS" }, ["completedAt"]);
+  // Back to IN_PROGRESS = the rework clock starts again.
+  const updated = await applyUpdate(task, { status: "IN_PROGRESS", ...openSession(task, new Date()) }, ["completedAt"]);
   await logActivity(task._id, actor.username, "REJECTED", `Rejected: ${reason}`, "DONE", "IN_PROGRESS");
+  await notifyTaskEvent(updated, actor.username, "REJECTED", reason);
   return { task: updated };
 }
 
 export async function reopenTask(actor: TaskActor, id: string, body: any) {
-  if (!isManagerOrAdmin(actor)) throw new TaskError(403, "Only a manager/admin can reopen");
   const task = await loadTask(actor, id);
+  // Un-ticking a completed task (To Do circle): allowed for whoever works on it when no
+  // verification was needed. Verified work stays manager/admin only.
+  const selfUndo = !task.requiresVerification && canWorkOn(actor, task);
+  if (!isManagerOrAdmin(actor) && !selfUndo) throw new TaskError(403, "Only a manager/admin can reopen");
   if (task.status !== "CLOSED") throw new TaskError(400, "Only a Closed task can be reopened");
-  const reason = requireReason(body, "Reopen");
+  const reason = isManagerOrAdmin(actor) || str(body?.reason, 1000) ? requireReason(body, "Reopen") : "Marked as not completed";
   const updated = await applyUpdate(task, { status: "OPEN" }, ["completedAt", "closedAt", "closedBy"]);
   await logActivity(task._id, actor.username, "REOPENED", `Reopened: ${reason}`, "CLOSED", "OPEN");
-  return { task: updated };
+  const autoPaused = await pauseForUrgent(updated, actor.username);
+  await notifyTaskEvent(updated, actor.username, "REOPENED", reason);
+  return { task: updated, autoPaused };
 }
 
 /* ----------------------------------------------------------------- comments */
@@ -511,6 +754,7 @@ export async function addComment(actor: TaskActor, id: string, body: any) {
   const mentions = handles.length ? [...(await existingUsernames(handles))] : [];
 
   const activity = await TaskActivity.create({ taskId: String(task._id), by: actor.username, type: "COMMENT", text, to: mentions });
+  await notifyTaskEvent(task, actor.username, "COMMENT", text, mentions);
   return { activity: activity.toObject() };
 }
 

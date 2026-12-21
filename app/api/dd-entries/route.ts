@@ -4,6 +4,7 @@ import clientPromise from "@/lib/mongodb";
 import DDEntry, { DD_PURPOSES } from "@/models/DDEntry";
 import FirmBankAccount from "@/models/FirmBankAccount";
 import Seller from "@/models/Seller";
+import { tenderStatusFromBidSummary } from "@/lib/gemBids/ddTenderSync";
 
 async function connectMongoose() {
   await clientPromise;
@@ -98,6 +99,17 @@ export async function POST(req: Request) {
       status: "issued",
       tenderStatus: "ongoing",
     });
+
+    // Bid Summary already has a Result for this bid + firm -> start with the same Tender Status.
+    try {
+      const fromBid = await tenderStatusFromBidSummary((await clientPromise).db("dev_oms_db"), entry.tenderReference, entry.firmBankAccount);
+      if (fromBid && fromBid !== entry.tenderStatus) {
+        entry.tenderStatus = fromBid;
+        await entry.save();
+      }
+    } catch (e) {
+      console.error("DD tender status from Bid Summary failed:", e);
+    }
 
     return NextResponse.json(entry, { status: 201 });
   } catch (error: any) {

@@ -42,6 +42,8 @@ const EXACT_TITLES: Record<string, string> = {
   "/dashboard/summary": "Summary",
   "/dashboard/todo-chat": "Chat",
   "/dashboard/tasks": "Tasks",
+  "/dashboard/templates": "Fixed Tasks",
+  "/dashboard/notifications": "Alerts",
   "/dashboard/settings": "Settings",
   "/dashboard/admin/backup": "Backup",
 };

@@ -2,11 +2,14 @@
 import { useEffect, useRef, useState } from "react";
 import { FiX } from "react-icons/fi";
 import { TASK_CATEGORIES, TASK_PRIORITIES } from "@/lib/tasks/types";
-import { ApiError, CATEGORY_LABEL, DUE_CHIPS, TaskCtx, api, toLocalInput } from "./taskUi";
+import { ApiError, CATEGORY_LABEL, DUE_CHIPS, TaskCtx, api, autoPausedNote, toLocalInput } from "./taskUi";
+import type { NewTaskPrefill } from "@/components/GlobalTaskCreate";
 import SearchableSelect from "./SearchableSelect";
 
 interface Props {
   ctx: TaskCtx;
+  /** Opened from an order / bid / bill row: title, category and links come filled in. */
+  prefill?: NewTaskPrefill | null;
   onClose: () => void;
   onCreated: () => void;
 }
@@ -14,14 +17,17 @@ interface Props {
 const inputCls = "w-full p-2.5 border border-slate-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-[#ff9933]";
 const labelCls = "block text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1";
 
-export default function CreateTaskModal({ ctx, onClose, onCreated }: Props) {
+export default function CreateTaskModal({ ctx, prefill, onClose, onCreated }: Props) {
   const staff = ctx.role === "staff";
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
+  const [title, setTitle] = useState(prefill?.title ?? "");
+  const [description, setDescription] = useState(prefill?.description ?? "");
+  const links = Object.fromEntries(Object.entries(prefill?.links || {}).filter(([, v]) => v)) as Record<string, string>;
   const [assignee, setAssignee] = useState(ctx.me);
   const [priority, setPriority] = useState("NORMAL");
   const [dueAt, setDueAt] = useState("");
-  const [category, setCategory] = useState("GENERAL");
+  const [category, setCategory] = useState(
+    prefill?.category && (TASK_CATEGORIES as readonly string[]).includes(prefill.category) ? prefill.category : "GENERAL"
+  );
   const [watchers, setWatchers] = useState<string[]>([]);
   const [checklist, setChecklist] = useState("");
   const [requiresVerification, setRequiresVerification] = useState(false);
@@ -55,15 +61,16 @@ export default function CreateTaskModal({ ctx, onClose, onCreated }: Props) {
     if (!dueAt) return setError("Due date is required");
     setSaving(true);
     try {
-      const res = await api<{ warning?: string }>("/api/tasks", ctx.me, {
+      const res = await api<{ warning?: string; alertNote?: string; autoPaused?: { taskNo: string; assignee: string }[] }>("/api/tasks", ctx.me, {
         method: "POST",
         body: {
-          title, description, assignee, priority, category, watchers, requiresVerification,
+          title, description, assignee, priority, category, watchers, requiresVerification, links,
           dueAt: new Date(dueAt).toISOString(),
           checklist: checklist.split("\n").map((s) => s.trim()).filter(Boolean),
         },
       });
-      ctx.notify(res.warning ? `Task created. ${res.warning}` : "Task created");
+      const extra = [res.warning, res.alertNote].filter(Boolean).join(". ");
+      ctx.notify(`Task created${extra ? `. ${extra}` : ""}${autoPausedNote(res.autoPaused)}`);
       onCreated();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Task not created");
@@ -89,6 +96,17 @@ export default function CreateTaskModal({ ctx, onClose, onCreated }: Props) {
         <div className="px-6 py-4 space-y-4">
           {error && <p className="text-xs font-bold text-red-600 bg-red-50 border border-red-200 rounded-xl p-3">{error}</p>}
 
+          {Object.keys(links).length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-[10px] font-black uppercase tracking-widest text-slate-500">Linked:</span>
+              {Object.entries(links).filter(([k]) => !k.endsWith("Id")).map(([k, v]) => (
+                <span key={k} className="text-[10px] font-bold bg-sky-50 text-sky-700 border border-sky-100 rounded-full px-2.5 py-1">
+                  {k.replace(/([A-Z])/g, " $1").toLowerCase()}: {v}
+                </span>
+              ))}
+            </div>
+          )}
+
           <div>
             <label className={labelCls}>Title *</label>
             <input ref={titleRef} value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} className={inputCls} placeholder="What needs to be done?" />
@@ -101,7 +119,7 @@ export default function CreateTaskModal({ ctx, onClose, onCreated }: Props) {
               <textarea value={description} maxLength={5000} onChange={(e) => setDescription(e.target.value)} rows={4} className={inputCls} />
             </div>
             <div>
-              <label className={labelCls}>Checklist (ek line = ek item)</label>
+              <label className={labelCls}>Checklist (one line = one item)</label>
               <textarea value={checklist} onChange={(e) => setChecklist(e.target.value)} rows={4} className={inputCls} />
             </div>
           </div>

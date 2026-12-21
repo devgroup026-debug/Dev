@@ -6,7 +6,8 @@ import { isSessionActive } from "@/lib/sessionActive";
 // login/logout, the WhatsApp bridge (own secret), and captcha OCR, which the
 // GeM extension calls from inside a GeM page where the cookie is not sent,
 // and the single-parcel receipt behind a printed QR.
-const PUBLIC = new Set(["/api/login", "/api/logout"]);
+// /api/cron/tick checks its own CRON_SECRET (called by cron-job.org, no cookie).
+const PUBLIC = new Set(["/api/login", "/api/logout", "/api/cron/tick"]);
 const BRIDGE = new Set([
   "/api/courier/pending-whatsapp",
   "/api/courier/mark-whatsapp-sent",

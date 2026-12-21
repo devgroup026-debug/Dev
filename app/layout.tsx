@@ -6,6 +6,7 @@ import GlobalAddItem from "@/components/GlobalAddItem";
 import GlobalTaskCreate from "@/components/GlobalTaskCreate";
 import Footer from "@/components/Footer";
 import WaExtensionSync from "@/components/WaExtensionSync";
+import NotifyBanner from "@/components/NotifyBanner";
 // DISABLED (Urgent Tasks): import UrgentTaskPopup from "@/components/UrgentTaskPopup";
 import { getPageTitle } from "@/lib/pageTitles";
 import { installAuthFetch } from "@/lib/authFetch";
@@ -74,8 +75,22 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       // that doesn't have one, then auto-fetches its embedded Specification
       // link (server: every 5 min, see autoDocLinksJob.ts)
       runIfDue("/api/gem-bids/auto-doc-links", 5 * MIN, "GeM bid auto-doc-links");
+      // Backup for the cron: create today's fixed (repeat) tasks (server: once per 10 min)
+      runIfDue("/api/tasks/recurring", 10 * MIN, "Fixed tasks");
     }
   }, [isLoginPage, router]);
+
+  // Notification tap while the app tab is open but not controlled by the service worker: sw.js posts the URL.
+  useEffect(() => {
+    if (!("serviceWorker" in navigator)) return;
+    const onMsg = (e: MessageEvent) => {
+      if (e.data?.type === "OPEN_URL" && typeof e.data.url === "string" && e.data.url.startsWith(window.location.origin)) {
+        window.location.href = e.data.url;
+      }
+    };
+    navigator.serviceWorker.addEventListener("message", onMsg);
+    return () => navigator.serviceWorker.removeEventListener("message", onMsg);
+  }, []);
 
   // If not mounted, return an empty body to match the server's initial HTML
   if (!isMounted) {
@@ -109,6 +124,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         ) : !isLoginPage ? (
           <div className="flex flex-col h-full">
             <Header />
+            <NotifyBanner />
             <main className="flex-1 overflow-y-auto">
               {children}
             </main>

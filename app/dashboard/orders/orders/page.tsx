@@ -4,6 +4,7 @@ import SellerOrderForm from "@/components/SellerOrderForm";
 import AddItemModal from "@/components/AddItemModal";
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import BlockGuard from "@/components/BlockGuard";
+import LinkedTaskButton from "@/components/LinkedTaskButton";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { FiExternalLink, FiTruck, FiRotateCcw, FiEdit, FiRefreshCcw, FiCheckCircle, FiPlus, FiDownload, FiTrash2, FiX, FiArrowLeft, FiSend, FiChevronDown, FiSearch } from "react-icons/fi";
@@ -2277,6 +2278,14 @@ const shippingLock = useRef(false);
                 )}
 
                 <td className="px-3 py-2 font-black text-blue-600 max-w-20">{order.orderNo}
+                  <LinkedTaskButton
+                    className="ml-0.5 align-middle"
+                    prefill={{
+                      title: `Order ${order.orderNo}: ${order.itemName || ""}`.trim(),
+                      category: "ORDER",
+                      links: { sellerOrderId: order._id, gemOrderNo: order.orderNo, buyerName: order.instituteName },
+                    }}
+                  />
                   {order.labelPrinted && (
                     <span
                       className="ml-1 text-[10px]"

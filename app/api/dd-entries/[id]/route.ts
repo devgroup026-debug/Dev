@@ -4,6 +4,7 @@ import { ObjectId } from "mongodb";
 import clientPromise from "@/lib/mongodb";
 import DDEntry, { TENDER_STATUSES } from "@/models/DDEntry";
 import Seller from "@/models/Seller";
+import { pushTenderStatusToBidSummary, tenderStatusFromBidSummary } from "@/lib/gemBids/ddTenderSync";
 
 async function connectMongoose() {
   await clientPromise;
@@ -116,8 +117,31 @@ export async function PUT(req: Request, { params }: { params: Promise<{ id: stri
       }
     }
 
+    const statusPicked = update.tenderStatus !== undefined && update.tenderStatus !== entry.tenderStatus;
+    const linkChanged =
+      (update.tenderReference !== undefined && update.tenderReference !== entry.tenderReference) ||
+      (update.firmBankAccount !== undefined && String(update.firmBankAccount) !== String(entry.firmBankAccount));
+
     Object.assign(entry, update);
     await entry.save();
+
+    // Keep Bid Summary and the DD Ledger in step (see lib/gemBids/ddTenderSync.ts).
+    try {
+      const db = (await clientPromise).db("dev_oms_db");
+      if (statusPicked) {
+        // Tender Status chosen here -> Bid Summary Result (and this firm's other DDs for the bid).
+        await pushTenderStatusToBidSummary(db, entry.tenderReference, entry.firmBankAccount, entry.tenderStatus);
+      } else if (linkChanged) {
+        // Bid no / firm corrected -> take the Tender Status from Bid Summary.
+        const fromBid = await tenderStatusFromBidSummary(db, entry.tenderReference, entry.firmBankAccount);
+        if (fromBid && fromBid !== entry.tenderStatus) {
+          entry.tenderStatus = fromBid;
+          await entry.save();
+        }
+      }
+    } catch (e) {
+      console.error("Bid Summary / DD tender status sync failed:", e);
+    }
 
     return NextResponse.json(entry);
   } catch (error: any) {

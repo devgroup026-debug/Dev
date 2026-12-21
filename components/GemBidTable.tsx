@@ -19,6 +19,7 @@ import { BID_COLUMNS, EDITABLE_FIELD_KEYS, CELL_DISPLAY_FORMATTERS, SECTIONS, Se
 import { parseGemDate } from "@/lib/gemBids/expirySweep";
 import { guessInstituteForAddress } from "@/lib/gemBids/instituteMatch";
 import { formatDate } from "@/lib/formatDate";
+import LinkedTaskButton from "@/components/LinkedTaskButton";
 
 // Plain string sort (localeCompare) is wrong for the handful of columns
 // that aren't really text - a GeM date string ("16-10-2026 11:00:00") sorts
@@ -1550,6 +1551,7 @@ export default function GemBidTable({
                       >
                         {copiedBidNo === b.bidNo ? <FiCheck size={11} className="text-emerald-600" /> : <FiCopy size={11} />}
                       </button>
+                      <LinkedTaskButton prefill={{ title: `Bid ${b.bidNo}: `, category: "BID", links: { bidId: b._id, bidNo: b.bidNo } }} />
                       <a
                         href={`/dashboard/gem-bids/document-maker?bidId=${b._id}`}
                         target="_blank"

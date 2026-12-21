@@ -1,4 +1,4 @@
-import type { TaskPriority, TaskRole, TaskStatus, TaskUserDTO } from "@/lib/tasks/types";
+import type { TaskListDTO, TaskPriority, TaskRole, TaskStatus, TaskUserDTO } from "@/lib/tasks/types";
 import { formatDateTime } from "@/lib/formatDate";
 
 /* ---------------------------------------------------------------- session */
@@ -31,7 +31,25 @@ export interface TaskCtx {
   role: TaskRole;
   users: TaskUserDTO[];
   notify: (msg: string, kind?: "ok" | "err") => void;
+  /** Shared lists the user can see (Tasks page only). */
+  lists?: TaskListDTO[];
 }
+
+/** Background + accent per list colour (Microsoft To Do style themes). Full class names so Tailwind keeps them. */
+export const LIST_THEME: Record<string, { bg: string; dot: string; text: string }> = {
+  blue: { bg: "from-blue-600 to-sky-500", dot: "bg-blue-500", text: "text-blue-600" },
+  indigo: { bg: "from-indigo-600 to-violet-500", dot: "bg-indigo-500", text: "text-indigo-600" },
+  violet: { bg: "from-violet-600 to-fuchsia-500", dot: "bg-violet-500", text: "text-violet-600" },
+  rose: { bg: "from-rose-600 to-pink-500", dot: "bg-rose-500", text: "text-rose-600" },
+  orange: { bg: "from-orange-500 to-amber-400", dot: "bg-orange-500", text: "text-orange-600" },
+  emerald: { bg: "from-emerald-600 to-teal-500", dot: "bg-emerald-500", text: "text-emerald-600" },
+  teal: { bg: "from-teal-600 to-cyan-500", dot: "bg-teal-500", text: "text-teal-600" },
+  slate: { bg: "from-slate-700 to-slate-500", dot: "bg-slate-500", text: "text-slate-600" },
+};
+export const listTheme = (c?: string) => LIST_THEME[c || "blue"] || LIST_THEME.blue;
+
+/** Today's My Day key for this user (IST), same format as the server. */
+export const myDayKeyFor = (me: string) => `${me}|${new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date())}`;
 
 /* -------------------------------------------------------------------- api */
 
@@ -60,6 +78,7 @@ export async function api<T = any>(path: string, me: string, init: { method?: st
 export const STATUS_META: Record<TaskStatus, { label: string; cls: string }> = {
   OPEN: { label: "Open", cls: "bg-slate-100 text-slate-700 border-slate-200" },
   IN_PROGRESS: { label: "In Progress", cls: "bg-blue-50 text-blue-700 border-blue-200" },
+  PAUSED: { label: "Paused", cls: "bg-orange-50 text-orange-700 border-orange-200" },
   WAITING: { label: "Waiting", cls: "bg-amber-50 text-amber-700 border-amber-200" },
   DONE: { label: "Done (verify)", cls: "bg-violet-50 text-violet-700 border-violet-200" },
   CLOSED: { label: "Closed", cls: "bg-emerald-50 text-emerald-700 border-emerald-200" },
@@ -85,11 +104,65 @@ export function fmtDateTime(d?: string | Date | null): string {
 const istDayKey = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: IST }).format(d); // YYYY-MM-DD
 const istTime = (d: Date) => new Intl.DateTimeFormat("en-US", { timeZone: IST, hour: "numeric", minute: "2-digit", hour12: true }).format(d);
 
-export const ACTIVE = ["OPEN", "IN_PROGRESS", "WAITING"];
-export const isOverdue = (t: { status: string; dueAt: string }) => ACTIVE.includes(t.status) && new Date(t.dueAt).getTime() < Date.now();
+export const ACTIVE = ["OPEN", "IN_PROGRESS", "PAUSED", "WAITING"];
 
-/** "Today 5:00 PM", "Tomorrow 10:00 AM", "2 days overdue", "3h overdue". */
-export function relativeDue(t: { status: string; dueAt: string }): { text: string; overdue: boolean } {
+/** Urgent + still pending: sorted on top and highlighted red. */
+export const isUrgentActive = (t: { priority: string; status: string }) => t.priority === "URGENT" && ACTIVE.includes(t.status);
+
+/** Toast suffix when an urgent task auto-paused someone's running work. */
+export const autoPausedNote = (list?: { taskNo: string; assignee: string }[]) =>
+  list?.length ? ` ⏸ Auto-paused: ${list.map((p) => `${p.taskNo} (${p.assignee})`).join(", ")}` : "";
+
+/* ------------------------------------------------------- seen / work time */
+
+/** First day "seen" was tracked (same as the server); older tasks never count as "not seen". */
+const SEEN_SINCE_MS = new Date("2026-12-19T00:00:00+05:30").getTime();
+
+/** "Not seen" chip: OPEN, never opened by the assignee, not a self-task (same rule as the server's notSeen stat). */
+export const isNotSeen = (t: { status: string; seenAt?: string | null; assignee: string; assignedBy: string; createdAt?: string }) =>
+  t.status === "OPEN" && !t.seenAt && t.assignee !== t.assignedBy && (!t.createdAt || new Date(t.createdAt).getTime() >= SEEN_SINCE_MS);
+
+/** Closed sessions + the running one (if IN_PROGRESS), in seconds. */
+export function workSecondsNow(t: { totalWorkSeconds?: number; workSessions?: { start: string; end?: string }[] }, now = Date.now()): number {
+  const s = t.workSessions || [];
+  const last = s[s.length - 1];
+  const running = last && !last.end ? Math.max(0, Math.floor((now - new Date(last.start).getTime()) / 1000)) : 0;
+  return (t.totalWorkSeconds || 0) + running;
+}
+
+/** 1h 25m · 12m · 45s · 0m */
+export function fmtDuration(totalSeconds: number): string {
+  const s = Math.max(0, Math.floor(totalSeconds));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  if (h) return `${h}h ${m}m`;
+  if (m) return `${m}m`;
+  return s ? `${s}s` : "0m";
+}
+
+export const PAUSE_REASONS = ["Lunch / break", "Other work came up", "Meeting", "Waiting for info", "Will do tomorrow"];
+
+/** "Mon, 03-Nov-2026" for an IST date key "YYYY-MM-DD". */
+export function fmtDateKey(key: string): string {
+  const d = new Date(`${key}T00:00:00Z`);
+  if (isNaN(d.getTime())) return key;
+  const wd = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", weekday: "short" }).format(d);
+  const day = new Intl.DateTimeFormat("en-GB", { timeZone: "UTC", day: "2-digit", month: "short", year: "numeric" }).format(d).replace(/ /g, "-");
+  return `${wd}, ${day}`;
+}
+
+/** 🔁 Daily / 📅 Weekly / 🗓️ Monthly / 📆 Yearly for fixed (template) tasks, else null. */
+export function fixedBadge(t: { source?: string; recurrence?: { rule?: string | null } }): string | null {
+  if (t.source !== "RECURRING") return null;
+  const rule = t.recurrence?.rule;
+  return rule === "WEEKLY" ? "📅 Weekly" : rule === "MONTHLY" ? "🗓️ Monthly" : rule === "YEARLY" ? "📆 Yearly" : "🔁 Daily";
+}
+export const isOverdue = (t: { status: string; dueAt?: string | null }) =>
+  !!t.dueAt && ACTIVE.includes(t.status) && new Date(t.dueAt).getTime() < Date.now();
+
+/** "Today 5:00 PM", "Tomorrow 10:00 AM", "2 days overdue", "3h overdue", "No due date". */
+export function relativeDue(t: { status: string; dueAt?: string | null }): { text: string; overdue: boolean } {
+  if (!t.dueAt) return { text: "No due date", overdue: false };
   const due = new Date(t.dueAt);
   const now = new Date();
   if (isOverdue(t)) {

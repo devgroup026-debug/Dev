@@ -8,6 +8,7 @@ import GemCredentialsPanel from "@/components/GemCredentialsPanel";
 import MetalCalculatorPanel from "@/components/MetalCalculatorPanel";
 import PricelistLookupPanel from "@/components/purchase/pricelist/PricelistLookupPanel";
 import AttendanceReminder from "@/components/AttendanceReminder";
+import { disablePush } from "@/lib/notify/client";
 import { usePendingTaskCount } from "@/lib/tasks/usePendingTaskCount";
 
 export default function Header() {
@@ -265,6 +266,13 @@ export default function Header() {
       .finally(() => { window.location.href = "/login"; });
   };
 
+  // Logout button: this device also stops getting task alerts for this user.
+  // (The 2-hour idle logout keeps alerts on, so people still hear about new work.)
+  const handleLogoutClick = async () => {
+    await disablePush().catch(() => {});
+    handleLogout();
+  };
+
   // Alt+P opens / closes the Pricelist lookup popup from any page; Esc closes it. Same permission as the button.
   useEffect(() => {
     const p = (user as any)?.permissions || {};
@@ -503,7 +511,7 @@ export default function Header() {
         </div>
 
         <button
-          onClick={handleLogout}
+          onClick={handleLogoutClick}
           className="p-1.5 sm:p-2 text-slate-400 hover:text-red-500 hover:bg-red-500/10 transition-all rounded-full cursor-pointer flex items-center justify-center shrink-0"
           title="Logout"
         >

@@ -9,6 +9,14 @@ import { TaskCtx, api, readSessionUser, roleFromSession } from "@/app/dashboard/
 export const NEW_TASK_EVENT = "oms:new-task";
 export const TASK_CREATED_EVENT = "oms:task-created";
 
+/** Optional CustomEvent detail for NEW_TASK_EVENT: a task about an order / bid / bill. */
+export interface NewTaskPrefill {
+  title?: string;
+  description?: string;
+  category?: string;
+  links?: Partial<Record<"sellerOrderId" | "gemOrderNo" | "bidId" | "bidNo" | "billId" | "billNo" | "buyerName" | "buyerPhone", string>>;
+}
+
 let toastTimer: ReturnType<typeof setTimeout> | null = null;
 
 /**
@@ -23,10 +31,13 @@ export default function GlobalTaskCreate() {
   const [sessionRole, setSessionRole] = useState<"admin" | "manager" | "staff">("staff");
   const [users, setUsers] = useState<TaskUserDTO[]>([]);
   const [toast, setToast] = useState<{ msg: string; kind: "ok" | "err" } | null>(null);
+  const [prefill, setPrefill] = useState<NewTaskPrefill | null>(null);
 
-  const openModal = useCallback(() => {
+  const openModal = useCallback((e?: Event) => {
     const u = readSessionUser();
     if (!u) return;
+    const detail = e instanceof CustomEvent ? (e.detail as NewTaskPrefill | null) : null;
+    setPrefill(detail && typeof detail === "object" ? detail : null);
     setMe(u.username);
     setSessionRole(roleFromSession(u));
     setOpen(true);
@@ -62,6 +73,7 @@ export default function GlobalTaskCreate() {
       {open && ctx && (
         <CreateTaskModal
           ctx={ctx}
+          prefill={prefill}
           onClose={() => setOpen(false)}
           onCreated={() => { setOpen(false); window.dispatchEvent(new Event(TASK_CREATED_EVENT)); notifyTasksChanged(); }}
         />

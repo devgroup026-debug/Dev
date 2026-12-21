@@ -1,6 +1,7 @@
 import mongoose from "mongoose";
 import dbConnect from "@/lib/dbConnect";
 import { getSessionUser } from "@/lib/auth";
+import TaskList from "@/models/TaskList";
 import type { TaskRole } from "./types";
 
 export class TaskError extends Error {
@@ -24,6 +25,8 @@ export interface TaskActor {
   role: TaskRole;
   /** Manager only: usernames whose managerUsername is this manager. Empty = no team set. */
   team: string[];
+  /** _ids of the shared task lists this user is a member of. */
+  lists: string[];
 }
 
 export function usersCollection() {
@@ -50,7 +53,8 @@ export async function getActor(req: Request, _bodyUsername?: string | null): Pro
       .toArray();
     team = members.map((m: any) => m.username);
   }
-  return { username, role, team };
+  const myLists: any[] = await TaskList.find({ members: username, isDeleted: { $ne: true } }, { _id: 1 }).lean();
+  return { username, role, team, lists: myLists.map((l) => String(l._id)) };
 }
 
 export const isManagerOrAdmin = (a: TaskActor) => a.role === "admin" || a.role === "manager";
@@ -67,14 +71,26 @@ export function visibilityFilter(a: TaskActor): Record<string, any> {
       { assignee: { $in: people } },
       { assignedBy: { $in: people } },
       { watchers: a.username },
+      ...(a.lists.length ? [{ listId: { $in: a.lists } }] : []),
     ],
   };
 }
 
-export function canViewTask(a: TaskActor, t: { assignee: string; assignedBy: string; watchers?: string[] }): boolean {
+type TaskPeople = { assignee: string; assignedBy: string; watchers?: string[]; listId?: string | null };
+
+export function canViewTask(a: TaskActor, t: TaskPeople): boolean {
   if (a.role === "admin" || managerSeesAll(a)) return true;
   const people = a.role === "manager" ? [a.username, ...a.team] : [a.username];
-  return people.includes(t.assignee) || people.includes(t.assignedBy) || (t.watchers || []).includes(a.username);
+  return people.includes(t.assignee) || people.includes(t.assignedBy) || (t.watchers || []).includes(a.username) || inMyList(a, t);
+}
+
+/** The task sits in a shared list this user is a member of. */
+export const inMyList = (a: TaskActor, t: { listId?: string | null }) => !!t.listId && a.lists.includes(t.listId);
+
+/** May the actor work on the task (start / complete / tick steps)? Managers always; others for their own,
+ *  self-created or shared-list tasks. */
+export function canWorkOn(a: TaskActor, t: TaskPeople): boolean {
+  return isManagerOrAdmin(a) || t.assignee === a.username || t.assignedBy === a.username || inMyList(a, t);
 }
 
 /** May the actor assign (or reassign) work to `target`? */
