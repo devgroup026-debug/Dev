@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import mongoose from "mongoose";
+import { MONGOOSE_OPTS } from "@/lib/mongoOptions";
 import CourierRunLog from "@/models/CourierRunLog";
 import Seller from "@/models/Seller";
 
@@ -11,7 +12,7 @@ import Seller from "@/models/Seller";
 export async function POST(req: Request) {
   try {
     if (mongoose.connection.readyState !== 1 && process.env.MONGODB_URI) {
-      await mongoose.connect(process.env.MONGODB_URI);
+      await mongoose.connect(process.env.MONGODB_URI, MONGOOSE_OPTS);
     }
 
     const { date, docketNo, sellerId } = await req.json();

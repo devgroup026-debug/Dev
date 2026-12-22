@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import clientPromise from "@/lib/mongodb";
 import { ObjectId } from "mongodb";
 import mongoose from "mongoose";
+import { MONGOOSE_OPTS } from "@/lib/mongoOptions";
 import Seller from "@/models/Seller";
 import SellerOrder from "@/models/SellerOrder";
 import MatchFeedbackLog from "@/models/MatchFeedbackLog";
@@ -20,7 +21,7 @@ export const TAG_VALUES = ["LAST_FY", "TDS", "DIVIDEND_INTEREST", "DD_CANCELLED"
 async function connectMongoose() {
   await clientPromise;
   if (mongoose.connection.readyState !== 1) {
-    await mongoose.connect(process.env.MONGODB_URI as string);
+    await mongoose.connect(process.env.MONGODB_URI as string, MONGOOSE_OPTS);
   }
 }
 

@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import clientPromise from "@/lib/mongodb";
 import { ObjectId } from "mongodb";
 import mongoose from "mongoose";
+import { MONGOOSE_OPTS } from "@/lib/mongoOptions";
 import { cancelSellerOrder } from "@/lib/cancelSellerOrder";
 
 // POST /api/bills/[id]/cancel - cancels every seller order this bill was
@@ -20,7 +21,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     const db = client.db();
 
     if (mongoose.connection.readyState !== 1) {
-      await mongoose.connect(process.env.MONGODB_URI as string);
+      await mongoose.connect(process.env.MONGODB_URI as string, MONGOOSE_OPTS);
     }
 
     const bill = await db.collection("bills").findOne({ _id: new ObjectId(id) });

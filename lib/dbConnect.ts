@@ -1,4 +1,5 @@
 import mongoose from "mongoose";
+import { MONGOOSE_OPTS } from "@/lib/mongoOptions";
 
 const MONGODB_URI = process.env.MONGODB_URI;
 
@@ -34,7 +35,7 @@ async function dbConnect(): Promise<typeof mongoose> {
   if (!cached.promise) {
     const opts = {
       bufferCommands: false,
-      maxPoolSize: 10, // Maintain up to 10 socket connections (Atlas M0 limit is 50 total)
+      ...MONGOOSE_OPTS, // small pool + idle sockets closed (see lib/mongoOptions.ts)
       serverSelectionTimeoutMS: 5000,
       socketTimeoutMS: 45000,
     };

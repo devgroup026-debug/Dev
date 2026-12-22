@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import mongoose from "mongoose";
+import { MONGOOSE_OPTS } from "@/lib/mongoOptions";
 import CourierRunLog from "@/models/CourierRunLog";
 
 // POST /api/courier/mark-whatsapp-sent - called by the local whatsapp-bridge/
@@ -14,7 +15,7 @@ export async function POST(req: Request) {
     }
 
     if (mongoose.connection.readyState !== 1 && process.env.MONGODB_URI) {
-      await mongoose.connect(process.env.MONGODB_URI);
+      await mongoose.connect(process.env.MONGODB_URI, MONGOOSE_OPTS);
     }
 
     const body = await req.json();

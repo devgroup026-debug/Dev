@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import mongoose from "mongoose";
+import { MONGOOSE_OPTS } from "@/lib/mongoOptions";
 import { ObjectId } from "mongodb";
 import clientPromise from "@/lib/mongodb";
 import FirmBankAccount from "@/models/FirmBankAccount";
@@ -8,7 +9,7 @@ import DDEntry from "@/models/DDEntry";
 async function connectMongoose() {
   await clientPromise;
   if (mongoose.connection.readyState !== 1) {
-    await mongoose.connect(process.env.MONGODB_URI as string);
+    await mongoose.connect(process.env.MONGODB_URI as string, MONGOOSE_OPTS);
   }
 }
 

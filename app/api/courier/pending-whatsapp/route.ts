@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import mongoose from "mongoose";
+import { MONGOOSE_OPTS } from "@/lib/mongoOptions";
 import CourierRunLog from "@/models/CourierRunLog";
 
 // GET /api/courier/pending-whatsapp - polled by the local whatsapp-bridge/
@@ -17,7 +18,7 @@ export async function GET(req: Request) {
     }
 
     if (mongoose.connection.readyState !== 1 && process.env.MONGODB_URI) {
-      await mongoose.connect(process.env.MONGODB_URI);
+      await mongoose.connect(process.env.MONGODB_URI, MONGOOSE_OPTS);
     }
 
     // Recent window only (30 days) - anything older is stale enough that a

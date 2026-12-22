@@ -1,5 +1,6 @@
 ﻿import { NextResponse } from "next/server";
 import mongoose from "mongoose";
+import { MONGOOSE_OPTS } from "@/lib/mongoOptions";
 import Employee from "@/models/Employee";
 
 // Vercel runs in UTC but the business day is IST, so a plain toISOString()
@@ -12,7 +13,7 @@ function todayIST(): string {
 
 async function connectMongoose() {
   if (mongoose.connection.readyState !== 1 && process.env.MONGODB_URI) {
-    await mongoose.connect(process.env.MONGODB_URI);
+    await mongoose.connect(process.env.MONGODB_URI, MONGOOSE_OPTS);
   }
 }
 

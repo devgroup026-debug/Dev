@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import mongoose from "mongoose";
+import { MONGOOSE_OPTS } from "@/lib/mongoOptions";
 import clientPromise from "@/lib/mongodb";
 import FirmDocumentVault from "@/models/FirmDocumentVault";
 import { getFileFromR2, uploadFileToR2, getSignedDownloadUrl } from "@/lib/cloudflareR2";
@@ -9,7 +10,7 @@ import { mergePdfs, overlaySignStamp, splitBySizeAndPages, finalizeOutputNames }
 async function connectMongoose() {
   await clientPromise;
   if (mongoose.connection.readyState !== 1) {
-    await mongoose.connect(process.env.MONGODB_URI as string);
+    await mongoose.connect(process.env.MONGODB_URI as string, MONGOOSE_OPTS);
   }
 }
 

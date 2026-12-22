@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import mongoose from "mongoose";
+import { MONGOOSE_OPTS } from "@/lib/mongoOptions";
 import { denyUnlessBoss } from "@/lib/auth";
 import { formatDate } from "@/lib/formatDate";
 import JSZip from "jszip";
@@ -27,7 +28,7 @@ export async function GET(req: Request) {
     if (denied) return denied;
 
     if (mongoose.connection.readyState !== 1 && process.env.MONGODB_URI) {
-      await mongoose.connect(process.env.MONGODB_URI);
+      await mongoose.connect(process.env.MONGODB_URI, MONGOOSE_OPTS);
     }
 
     const todayDate = new Date().toISOString().split("T")[0];
@@ -56,7 +57,7 @@ export async function POST(req: Request) {
   try {
     if (mongoose.connection.readyState !== 1) {
       if (process.env.MONGODB_URI) {
-        await mongoose.connect(process.env.MONGODB_URI);
+        await mongoose.connect(process.env.MONGODB_URI, MONGOOSE_OPTS);
       } else {
         return NextResponse.json({ error: "MONGODB_URI missing" }, { status: 500 });
       }

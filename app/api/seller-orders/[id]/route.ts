@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import clientPromise from "@/lib/mongodb";
 import SellerOrder from "@/models/SellerOrder";
 import mongoose from "mongoose";
+import { MONGOOSE_OPTS } from "@/lib/mongoOptions";
 import { syncPurchaseRequest } from "@/lib/syncPurchaseRequest";
 import { normUnit, resolveOrderUnit, round3, stockQtyOf, UnitError } from "@/lib/unitConversion";
 
@@ -17,7 +18,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     const db = client.db("dev_oms_db");
 
     if (mongoose.connection.readyState !== 1) {
-      await mongoose.connect(process.env.MONGODB_URI as string);
+      await mongoose.connect(process.env.MONGODB_URI as string, MONGOOSE_OPTS);
     }
 
     const updateData = await req.json();
@@ -681,7 +682,7 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
     const db = client.db("dev_oms_db");
 
     if (mongoose.connection.readyState !== 1) {
-      await mongoose.connect(process.env.MONGODB_URI as string);
+      await mongoose.connect(process.env.MONGODB_URI as string, MONGOOSE_OPTS);
     }
 
     // 1. Find the order first

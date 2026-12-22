@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import mongoose from "mongoose";
+import { MONGOOSE_OPTS } from "@/lib/mongoOptions";
 import CourierRunLog from "@/models/CourierRunLog";
 import { mergeCourierResults, processNewCourierParcels } from "@/lib/courier/parseAndMatch";
 
@@ -10,7 +11,7 @@ export const maxDuration = 60;
 export async function GET() {
   try {
     if (mongoose.connection.readyState !== 1 && process.env.MONGODB_URI) {
-      await mongoose.connect(process.env.MONGODB_URI);
+      await mongoose.connect(process.env.MONGODB_URI, MONGOOSE_OPTS);
     }
 
     const todayDate = new Date().toISOString().split("T")[0];
@@ -38,7 +39,7 @@ export async function POST(req: Request) {
   try {
     if (mongoose.connection.readyState !== 1) {
       if (process.env.MONGODB_URI) {
-        await mongoose.connect(process.env.MONGODB_URI);
+        await mongoose.connect(process.env.MONGODB_URI, MONGOOSE_OPTS);
       } else {
         return NextResponse.json({ error: "MONGODB_URI missing" }, { status: 500 });
       }

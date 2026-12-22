@@ -16,7 +16,8 @@ const g = globalThis as typeof globalThis & {
 function connect(): Promise<MongoClient> {
   if (!g._omsSessionClient) {
     g._omsSessionClient = new MongoClient(process.env.MONGODB_URI as string, {
-      maxPoolSize: 5,
+      maxPoolSize: 3,
+      maxIdleTimeMS: 60_000, // idle sockets closed - see lib/mongoOptions.ts
       serverSelectionTimeoutMS: 8000,
     })
       .connect()

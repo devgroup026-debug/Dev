@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import mongoose from "mongoose";
+import { MONGOOSE_OPTS } from "@/lib/mongoOptions";
 import CourierRunLog from "@/models/CourierRunLog";
 
 // POST /api/courier/whatsapp-result - called from the browser
@@ -11,7 +12,7 @@ import CourierRunLog from "@/models/CourierRunLog";
 export async function POST(req: Request) {
   try {
     if (mongoose.connection.readyState !== 1 && process.env.MONGODB_URI) {
-      await mongoose.connect(process.env.MONGODB_URI);
+      await mongoose.connect(process.env.MONGODB_URI, MONGOOSE_OPTS);
     }
 
     const body = await req.json();

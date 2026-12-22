@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import mongoose from "mongoose";
+import { MONGOOSE_OPTS } from "@/lib/mongoOptions";
 import { denyUnlessBoss } from "@/lib/auth";
 
 // Same collection-fetch + zip work as /api/backup/auto — same timeout risk.
@@ -13,7 +14,7 @@ export async function GET(req: Request) {
     // 1. Force establish connection pool using your system environment variable
     if (mongoose.connection.readyState !== 1) {
       if (process.env.MONGODB_URI) {
-        await mongoose.connect(process.env.MONGODB_URI);
+        await mongoose.connect(process.env.MONGODB_URI, MONGOOSE_OPTS);
       } else {
         return NextResponse.json(
           { error: "Database disconnected and MONGODB_URI missing from .env file." },

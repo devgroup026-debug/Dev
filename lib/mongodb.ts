@@ -1,12 +1,11 @@
 import { MongoClient } from "mongodb";
+import { MONGO_CLIENT_OPTS } from "@/lib/mongoOptions";
 
 const uri = process.env.MONGODB_URI as string;
-const options = {
-  // Several route modules can share one warm serverless instance - one pool
-  // of up to 20 sockets is enough for the parallel chunked reads in
-  // app/api/seller-orders while staying well under Atlas' connection cap.
-  maxPoolSize: 20,
-};
+// Several route modules share one warm serverless instance - a pool of up to 10
+// sockets (idle ones closed after a minute) keeps all instances together under
+// Atlas' connection cap. See lib/mongoOptions.ts.
+const options = MONGO_CLIENT_OPTS;
 
 if (!process.env.MONGODB_URI) {
   throw new Error("Please add your Mongo URI to .env.local");

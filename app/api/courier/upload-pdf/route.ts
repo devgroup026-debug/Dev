@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import mongoose from "mongoose";
+import { MONGOOSE_OPTS } from "@/lib/mongoOptions";
 import CourierRunLog from "@/models/CourierRunLog";
 import {
   extractCourierPdfText,
@@ -26,7 +27,7 @@ export async function POST(req: Request) {
       if (!process.env.MONGODB_URI) {
         return NextResponse.json({ error: "MONGODB_URI missing" }, { status: 500 });
       }
-      await mongoose.connect(process.env.MONGODB_URI);
+      await mongoose.connect(process.env.MONGODB_URI, MONGOOSE_OPTS);
     }
     const db = mongoose.connection.db;
     if (!db) throw new Error("Database instance unavailable");
