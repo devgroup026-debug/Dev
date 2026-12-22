@@ -38,6 +38,7 @@ import {
   FiMoreVertical
 } from "react-icons/fi";
 import BlockGuard from "@/components/BlockGuard";
+import LinkedTaskButton from "@/components/LinkedTaskButton";
 import AddItemModal from "@/components/AddItemModal";
 import BuildSheetModal from "@/components/gemSync/BuildSheetModal";
 import { triggerGemCatalogueUpdate, triggerGemCataloguePublish, triggerGemBulkCatalogueUpdate } from "@/lib/triggerGemSubmit";
@@ -4026,8 +4027,22 @@ export default function GeMSyncPage() {
                   )}
 
                   {fileName && (
-                    <span className="text-[10px] text-emerald-700 font-bold bg-emerald-50 py-1 px-2.5 rounded-lg border border-emerald-200 truncate max-w-xs">
-                      ✓ {fileName} ({uploadedRows.length} rows)
+                    <span className="inline-flex items-center gap-1">
+                      <span className="text-[10px] text-emerald-700 font-bold bg-emerald-50 py-1 px-2.5 rounded-lg border border-emerald-200 truncate max-w-xs">
+                        ✓ {fileName} ({uploadedRows.length} rows)
+                      </span>
+                      <LinkedTaskButton
+                        className="border border-slate-200 bg-white"
+                        prefill={{
+                          title: `Sheet: ${fileName}`,
+                          category: "GEM_CATALOGUE",
+                          links: {
+                            sheetId: activeSheetId || "",
+                            sheetName: fileName,
+                            buyerName: allBuyerOptions.find((b) => b.id === selectedBuyerId || b.name === selectedBuyerId)?.name || "",
+                          },
+                        }}
+                      />
                     </span>
                   )}
 
@@ -5648,6 +5663,13 @@ export default function GeMSyncPage() {
                                 <span className={sheet.isCompleted ? "line-through text-[var(--gem-text-secondary)]" : "text-[var(--gem-text-primary)]"}>
                                   {sheet.fileName}
                                 </span>
+                                <LinkedTaskButton
+                                  prefill={{
+                                    title: `Sheet: ${sheet.fileName}`,
+                                    category: "GEM_CATALOGUE",
+                                    links: { sheetId: sheet.id, sheetName: sheet.fileName, buyerName: matchedOpt?.name || "" },
+                                  }}
+                                />
 
                                 {sheet.isCompleted && (
                                   <span className="text-[9px] font-black uppercase tracking-wider text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">

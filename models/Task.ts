@@ -39,6 +39,8 @@ const TaskSchema = new Schema(
       billNo: String,
       buyerName: String,
       buyerPhone: String,
+      sheetId: String, // GeM Sync requirement sheet
+      sheetName: String,
     },
 
     assignedBy: { type: String, required: true },
@@ -71,6 +73,8 @@ const TaskSchema = new Schema(
       default: [],
     },
     totalWorkSeconds: { type: Number, default: 0 }, // sum of closed sessions
+    // URGENT: alert the assignee again every N min (work hours) until done.
+    urgentRepeatMins: { type: Number, default: 30 },
 
     // Kept now, used in later phases (no migration later).
     attachments: [{ name: String, r2Key: String, size: Number, mime: String, uploadedBy: String, uploadedAt: Date }],

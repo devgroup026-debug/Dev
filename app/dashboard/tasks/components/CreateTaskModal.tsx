@@ -1,8 +1,8 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { FiX } from "react-icons/fi";
-import { TASK_CATEGORIES, TASK_PRIORITIES } from "@/lib/tasks/types";
-import { ApiError, CATEGORY_LABEL, DUE_CHIPS, TaskCtx, api, autoPausedNote, toLocalInput } from "./taskUi";
+import { TASK_CATEGORIES, TASK_PRIORITIES, URGENT_REPEAT_DEFAULT, URGENT_REPEAT_OPTIONS } from "@/lib/tasks/types";
+import { ApiError, DUE_CHIPS, TaskCtx, api, autoPausedNote, toLocalInput } from "./taskUi";
 import type { NewTaskPrefill } from "@/components/GlobalTaskCreate";
 import SearchableSelect from "./SearchableSelect";
 
@@ -18,18 +18,16 @@ const inputCls = "w-full p-2.5 border border-slate-200 rounded-xl text-sm outlin
 const labelCls = "block text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1";
 
 export default function CreateTaskModal({ ctx, prefill, onClose, onCreated }: Props) {
-  const staff = ctx.role === "staff";
   const [title, setTitle] = useState(prefill?.title ?? "");
   const [description, setDescription] = useState(prefill?.description ?? "");
   const links = Object.fromEntries(Object.entries(prefill?.links || {}).filter(([, v]) => v)) as Record<string, string>;
   const [assignee, setAssignee] = useState(ctx.me);
   const [priority, setPriority] = useState("NORMAL");
   const [dueAt, setDueAt] = useState("");
-  const [category, setCategory] = useState(
-    prefill?.category && (TASK_CATEGORIES as readonly string[]).includes(prefill.category) ? prefill.category : "GENERAL"
-  );
+  // No category box: a task from an order / bid / bill row keeps that category, others are General.
+  const category = prefill?.category && (TASK_CATEGORIES as readonly string[]).includes(prefill.category) ? prefill.category : "GENERAL";
+  const [urgentRepeatMins, setUrgentRepeatMins] = useState<number>(URGENT_REPEAT_DEFAULT);
   const [watchers, setWatchers] = useState<string[]>([]);
-  const [checklist, setChecklist] = useState("");
   const [requiresVerification, setRequiresVerification] = useState(false);
   const [verTouched, setVerTouched] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -45,7 +43,6 @@ export default function CreateTaskModal({ ctx, prefill, onClose, onCreated }: Pr
 
   const assignable = ctx.users.filter((u) => u.assignable);
   const assigneeOptions = assignable.map((u) => ({ value: u.username, label: `${u.username} (${u.openCount} open)`, searchText: u.username }));
-  const categoryOptions = TASK_CATEGORIES.map((c) => ({ value: c, label: CATEGORY_LABEL(c) }));
   // The assignee is already on the task, so they are not offered as a watcher.
   const watcherOptions = ctx.users.filter((u) => u.username !== assignee).map((u) => ({ value: u.username, label: u.username }));
 
@@ -54,7 +51,8 @@ export default function CreateTaskModal({ ctx, prefill, onClose, onCreated }: Pr
     setWatchers((w) => w.filter((x) => x !== next));
   }
 
-  async function submit() {
+  // urgent = the red "Urgent Task" button; the normal button keeps the chosen (non-urgent) priority.
+  async function submit(urgent = false) {
     if (saving) return;
     setError("");
     if (!title.trim()) return setError("Title is required");
@@ -64,13 +62,14 @@ export default function CreateTaskModal({ ctx, prefill, onClose, onCreated }: Pr
       const res = await api<{ warning?: string; alertNote?: string; autoPaused?: { taskNo: string; assignee: string }[] }>("/api/tasks", ctx.me, {
         method: "POST",
         body: {
-          title, description, assignee, priority, category, watchers, requiresVerification, links,
+          title, description, assignee, category, watchers, requiresVerification, links,
+          priority: urgent ? "URGENT" : priority,
+          urgentRepeatMins,
           dueAt: new Date(dueAt).toISOString(),
-          checklist: checklist.split("\n").map((s) => s.trim()).filter(Boolean),
         },
       });
       const extra = [res.warning, res.alertNote].filter(Boolean).join(". ");
-      ctx.notify(`Task created${extra ? `. ${extra}` : ""}${autoPausedNote(res.autoPaused)}`);
+      ctx.notify(`${urgent ? "Urgent task" : "Task"} created${extra ? `. ${extra}` : ""}${autoPausedNote(res.autoPaused)}`);
       onCreated();
     } catch (e) {
       setError(e instanceof ApiError ? e.message : "Task not created");
@@ -116,11 +115,7 @@ export default function CreateTaskModal({ ctx, prefill, onClose, onCreated }: Pr
           <div className="space-y-4">
             <div>
               <label className={labelCls}>Description</label>
-              <textarea value={description} maxLength={5000} onChange={(e) => setDescription(e.target.value)} rows={4} className={inputCls} />
-            </div>
-            <div>
-              <label className={labelCls}>Checklist (one line = one item)</label>
-              <textarea value={checklist} onChange={(e) => setChecklist(e.target.value)} rows={4} className={inputCls} />
+              <textarea value={description} maxLength={5000} onChange={(e) => setDescription(e.target.value)} rows={8} className={inputCls} />
             </div>
           </div>
 
@@ -128,16 +123,12 @@ export default function CreateTaskModal({ ctx, prefill, onClose, onCreated }: Pr
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className={labelCls}>Assignee *</label>
-              {staff ? (
-                <input value={ctx.me} disabled className={`${inputCls} bg-slate-50 text-slate-500`} />
-              ) : (
-                <SearchableSelect value={assignee} onChange={changeAssignee} options={assigneeOptions} placeholder="Select assignee" />
-              )}
+              <SearchableSelect value={assignee} onChange={changeAssignee} options={assigneeOptions} placeholder="Select assignee" />
             </div>
             <div>
               <label className={labelCls}>Priority</label>
               <select value={priority} onChange={(e) => setPriority(e.target.value)} className={inputCls}>
-                {TASK_PRIORITIES.map((p) => <option key={p} value={p}>{p}</option>)}
+                {TASK_PRIORITIES.filter((p) => p !== "URGENT").map((p) => <option key={p} value={p}>{p}</option>)}
               </select>
             </div>
           </div>
@@ -153,15 +144,9 @@ export default function CreateTaskModal({ ctx, prefill, onClose, onCreated }: Pr
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className={labelCls}>Category</label>
-              <SearchableSelect value={category} onChange={setCategory} options={categoryOptions} placeholder="Select category" />
-            </div>
-            <div>
-              <label className={labelCls}>Watchers (CC)</label>
-              <SearchableSelect multiple value={watchers} onChange={setWatchers} options={watcherOptions} placeholder="+ Add watcher" />
-            </div>
+          <div>
+            <label className={labelCls}>Watchers (CC)</label>
+            <SearchableSelect multiple value={watchers} onChange={setWatchers} options={watcherOptions} placeholder="+ Add watcher" />
           </div>
           </div>
           </div>
@@ -174,9 +159,22 @@ export default function CreateTaskModal({ ctx, prefill, onClose, onCreated }: Pr
 
         <div className="flex items-center justify-between gap-3 px-5 py-3 border-t border-slate-100">
           <p className="text-[10px] text-slate-400 font-bold">Ctrl+Enter save · Esc close</p>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap items-center justify-end gap-2">
             <button type="button" onClick={onClose} className="px-5 py-2.5 rounded-xl bg-slate-100 text-xs font-black uppercase cursor-pointer">Cancel</button>
-            <button type="button" onClick={submit} disabled={saving} className="px-6 py-2.5 rounded-xl bg-[#0a2540] text-white text-xs font-black uppercase tracking-wider disabled:opacity-50 cursor-pointer">
+            <div className="flex items-center rounded-xl border border-red-200 bg-red-50 overflow-hidden">
+              <label className="pl-3 pr-1 text-[10px] font-black uppercase tracking-wider text-red-700" title="Urgent task: alert again until it is done (work hours)">
+                Remind every
+              </label>
+              <select value={urgentRepeatMins} onChange={(e) => setUrgentRepeatMins(Number(e.target.value))}
+                className="bg-transparent text-xs font-black text-red-700 py-2.5 pr-2 outline-none cursor-pointer">
+                {URGENT_REPEAT_OPTIONS.map((o) => <option key={o.mins} value={o.mins}>{o.label}</option>)}
+              </select>
+              <button type="button" onClick={() => submit(true)} disabled={saving}
+                className="px-5 py-2.5 bg-red-600 hover:bg-red-700 text-white text-xs font-black uppercase tracking-wider disabled:opacity-50 cursor-pointer">
+                🚨 Urgent Task
+              </button>
+            </div>
+            <button type="button" onClick={() => submit()} disabled={saving} className="px-6 py-2.5 rounded-xl bg-[#0a2540] text-white text-xs font-black uppercase tracking-wider disabled:opacity-50 cursor-pointer">
               {saving ? "Saving..." : "Create Task"}
             </button>
           </div>

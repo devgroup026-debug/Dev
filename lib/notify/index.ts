@@ -1,5 +1,6 @@
 import dbConnect from "@/lib/dbConnect";
 import { PushPayload, sendPush } from "./push";
+import { alertsOffUsers } from "./workHours";
 
 // One entry point for every alert: notify(username, {title, body, url}).
 // Alerts are Web Push notifications only (phone / computer pop-ups). Never throws.
@@ -13,6 +14,8 @@ export async function notify(username: string, payload: PushPayload): Promise<No
   if (!username) return result;
   try {
     await dbConnect();
+    // An admin turned this person's alerts off.
+    if ((await alertsOffUsers()).includes(username)) return result;
     result.push = await sendPush(username, payload);
   } catch (e) {
     console.error(`notify(${username}) failed:`, e);

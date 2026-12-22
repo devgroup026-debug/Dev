@@ -14,7 +14,7 @@ export interface NewTaskPrefill {
   title?: string;
   description?: string;
   category?: string;
-  links?: Partial<Record<"sellerOrderId" | "gemOrderNo" | "bidId" | "bidNo" | "billId" | "billNo" | "buyerName" | "buyerPhone", string>>;
+  links?: Partial<Record<"sellerOrderId" | "gemOrderNo" | "bidId" | "bidNo" | "billId" | "billNo" | "buyerName" | "buyerPhone" | "sheetId" | "sheetName", string>>;
 }
 
 let toastTimer: ReturnType<typeof setTimeout> | null = null;

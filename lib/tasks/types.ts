@@ -5,6 +5,16 @@ export type TaskStatus = (typeof TASK_STATUSES)[number];
 
 export const TASK_PRIORITIES = ["LOW", "NORMAL", "HIGH", "URGENT"] as const;
 export type TaskPriority = (typeof TASK_PRIORITIES)[number];
+// URGENT task: alert again every N minutes (work hours) until it is done.
+export const URGENT_REPEAT_OPTIONS = [
+  { mins: 10, label: "10 min" },
+  { mins: 30, label: "30 min" },
+  { mins: 60, label: "1 hr" },
+  { mins: 120, label: "2 hr" },
+  { mins: 300, label: "5 hr" },
+] as const;
+export const URGENT_REPEAT_DEFAULT = 30;
+export const isUrgentRepeatMins = (n: unknown): n is number => URGENT_REPEAT_OPTIONS.some((o) => o.mins === n);
 
 export const TASK_CATEGORIES = [
   "ORDER", "DELIVERY", "BILLING", "PAYMENT_FOLLOWUP", "BID",
@@ -62,6 +72,7 @@ export interface TaskDTO {
   links: {
     sellerOrderId?: string; gemOrderNo?: string; bidId?: string; bidNo?: string;
     billId?: string; billNo?: string; buyerName?: string; buyerPhone?: string;
+    sheetId?: string; sheetName?: string;
   };
   assignedBy: string;
   assignee: string;
@@ -89,6 +100,7 @@ export interface TaskDTO {
   workSessions?: WorkSessionDTO[];
   /** Sum of closed sessions (pauses + waiting excluded). */
   totalWorkSeconds?: number;
+  urgentRepeatMins?: number;
   /** "RECURRING" = generated from a fixed-task template; anything else = assigned. */
   source?: string;
   recurrence?: { enabled?: boolean; rule?: "DAILY" | "WEEKLY" | "MONTHLY" | "YEARLY" | null; templateId?: string; occurrenceDate?: string };

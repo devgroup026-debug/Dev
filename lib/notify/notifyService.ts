@@ -1,8 +1,8 @@
 import TaskSettings from "@/models/TaskSettings";
 import PushSubscription from "@/models/PushSubscription";
-import { TaskActor, TaskError } from "@/lib/tasks/permissions";
+import { TaskActor, TaskError, usersCollection } from "@/lib/tasks/permissions";
 import { pushConfigured, sendPush, vapidPublicKey } from "./push";
-import { getTaskSettings } from "./workHours";
+import { alertsOffUsers, getTaskSettings } from "./workHours";
 import { ensureNotifyIndexes, sendMissedAlerts } from "./taskAlerts";
 
 // Alerts page logic (routes stay thin: getActor() -> one function here).
@@ -22,14 +22,39 @@ function checkEndpoint(raw: any): string {
 
 /** GET /api/notifications/settings */
 export async function getNotifySettings(actor: TaskActor) {
-  const [work, devices] = await Promise.all([getTaskSettings(), PushSubscription.countDocuments({ username: actor.username })]);
+  const [work, devices, off] = await Promise.all([
+    getTaskSettings(),
+    PushSubscription.countDocuments({ username: actor.username }),
+    alertsOffUsers(),
+  ]);
+  const isAdmin = actor.role === "admin";
   return {
     pushConfigured: pushConfigured(),
     vapidPublicKey: vapidPublicKey(),
     devices,
-    isAdmin: actor.role === "admin",
+    isAdmin,
+    offByAdmin: off.includes(actor.username),
     work,
+    team: isAdmin ? await teamAlerts(off) : undefined,
   };
+}
+
+/** Admin: every user, how many devices get alerts, last delivered, and whether an admin turned them off. */
+async function teamAlerts(off: string[]) {
+  const [users, subs] = await Promise.all([
+    usersCollection().find({}, { projection: { username: 1 } }).toArray(),
+    PushSubscription.aggregate([{ $group: { _id: "$username", devices: { $sum: 1 }, lastOkAt: { $max: "$lastOkAt" } } }]),
+  ]);
+  const byUser = new Map<string, any>(subs.map((s: any) => [s._id, s]));
+  const names = [...new Set([...users.map((u: any) => String(u.username || "")), ...byUser.keys()].filter(Boolean))];
+  return names
+    .sort((a, b) => a.localeCompare(b))
+    .map((username) => ({
+      username,
+      devices: byUser.get(username)?.devices || 0,
+      lastOkAt: byUser.get(username)?.lastOkAt || null,
+      off: off.includes(username),
+    }));
 }
 
 const HOUR = (v: any, label: string) => {
@@ -57,6 +82,18 @@ export async function updateNotifySettings(actor: TaskActor, body: any) {
     }
     if (Object.keys(set).length) await TaskSettings.updateOne({ _id: "default" }, { $set: set }, { upsert: true });
   }
+  // Admin: turn one person's alerts off / on - { userAlerts: { username, off } }.
+  if (body?.userAlerts !== undefined) {
+    if (actor.role !== "admin") throw new TaskError(403, "Only an admin can turn alerts off or on");
+    const username = typeof body.userAlerts?.username === "string" ? body.userAlerts.username.trim() : "";
+    if (!username) throw new TaskError(400, "Choose a user");
+    const off = body.userAlerts.off === true;
+    await TaskSettings.updateOne(
+      { _id: "default" },
+      off ? { $addToSet: { alertsOffUsers: username } } : { $pull: { alertsOffUsers: username } },
+      { upsert: true }
+    );
+  }
   return getNotifySettings(actor);
 }
 
@@ -82,6 +119,8 @@ export async function subscribePush(actor: TaskActor, body: any, userAgent: stri
 
 /** DELETE /api/push/subscribe - on logout / "notifications off". */
 export async function unsubscribePush(actor: TaskActor, body: any) {
+  // Team members cannot stop their own alerts - only an admin decides (Alerts page → Team alerts).
+  if (actor.role !== "admin") throw new TaskError(403, "Only an admin can turn alerts off");
   const endpoint = typeof body?.endpoint === "string" ? body.endpoint : "";
   if (endpoint) await PushSubscription.deleteOne({ endpoint, username: actor.username });
   return { ok: true };
@@ -90,6 +129,7 @@ export async function unsubscribePush(actor: TaskActor, body: any) {
 /** POST /api/notifications/test - send a test alert to my own devices. */
 export async function testNotify(actor: TaskActor) {
   if (!pushConfigured()) throw new TaskError(400, "Push is not set up on the server yet (VAPID keys missing)");
+  if ((await alertsOffUsers()).includes(actor.username)) throw new TaskError(400, "An admin has turned your alerts off");
   const r = await sendPush(actor.username, {
     title: "🔔 Test notification",
     body: `Hello ${actor.username}, alerts are working ✅`,

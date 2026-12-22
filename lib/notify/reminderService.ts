@@ -34,6 +34,7 @@ export interface TickResult {
   overdue: number;
   escalated: number;
   followUp: number;
+  urgentRepeat: number;
   summary: number | null;
   errors: string[];
 }
@@ -45,7 +46,7 @@ export async function runTick(now: Date = new Date()): Promise<TickResult> {
   const today = istDateKey(now);
   const mins = istMinutes(now);
   const r: TickResult = {
-    at: now.toISOString(), workTime: work, recurring: null, newTask: 0, notSeen: 0, dueSoon: 0, overdue: 0, escalated: 0, followUp: 0, summary: null, errors: [],
+    at: now.toISOString(), workTime: work, recurring: null, newTask: 0, notSeen: 0, dueSoon: 0, overdue: 0, escalated: 0, followUp: 0, urgentRepeat: 0, summary: null, errors: [],
   };
   // A sender may send only when inside work hours, or for URGENT tasks.
   const allowed = (t: any) => work || t.priority === "URGENT";
@@ -158,6 +159,30 @@ export async function runTick(now: Date = new Date()): Promise<TickResult> {
       await markReminded(t._id, { $inc: { escalationLevel: 1 } });
       await logActivity(t._id, null, "ESCALATED", `Overdue alert sent to ${boss.join(", ")} (level ${(t.escalationLevel || 0) + 1})`, t.escalationLevel || 0, (t.escalationLevel || 0) + 1);
       r.escalated++;
+    }
+  });
+
+  // 5b) URGENT and still not done -> assignee again every urgentRepeatMins (work hours only).
+  await step("urgentRepeat", async () => {
+    if (!work) return;
+    const list: any[] = await Task.find({
+      isDeleted: { $ne: true }, priority: "URGENT", status: { $in: PENDING },
+      createdAt: { $gte: new Date(now.getTime() - 30 * 24 * 60 * MIN) },
+    }).limit(BATCH).lean();
+    for (const t of list) {
+      const every = (Number(t.urgentRepeatMins) || 30) * MIN;
+      // Round n = how many intervals since the task was made; round 0 is the "new task" alert.
+      const round = Math.floor((now.getTime() - new Date(t.createdAt).getTime()) / every);
+      if (round < 1) continue;
+      const key = `urgentrep:${t._id}:${every / MIN}:${round}`;
+      if (!(await claimReminder(key, { kind: "URGENT_REPEAT", taskId: t._id, to: [t.assignee] }))) continue;
+      await notify(t.assignee, {
+        title: `🚨 Urgent task still pending: ${t.title}`,
+        body: `${t.taskNo} · from ${t.assignedBy} · Status ${t.status}${dueBit(t)}`,
+        url: taskUrl(t), tag: `task-${t._id}`, urgent: true,
+      });
+      await markReminded(t._id);
+      r.urgentRepeat++;
     }
   });
 

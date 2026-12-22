@@ -1,16 +1,20 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
-import { FiBell, FiClock, FiSmartphone } from "react-icons/fi";
+import { FiBell, FiClock, FiSmartphone, FiUsers } from "react-icons/fi";
+import { formatDateTime } from "@/lib/formatDate";
 import { PushState, disablePush, enablePush, getPushState, isIOS } from "@/lib/notify/client";
 
 // Every user: alert notifications on this device + test button.
-// Admin: work hours (reminders only inside them, except urgent).
+// Admin: work hours (reminders only inside them, except urgent), and Team alerts -
+// only an admin can turn a person's alerts off / on (team members cannot turn them off).
 
 interface Settings {
   pushConfigured: boolean;
   vapidPublicKey: string;
   devices: number;
   isAdmin: boolean;
+  offByAdmin?: boolean;
+  team?: { username: string; devices: number; lastOkAt: string | null; off: boolean }[];
   work: { workStartHour: number; workEndHour: number; workingDays: number[] };
 }
 
@@ -32,6 +36,7 @@ const PUSH_TEXT: Record<PushState, string> = {
 const ALERTS = [
   "🆕 You got a new task",
   "🚨 Urgent task (always, even outside work hours)",
+  "🔁 Urgent task still pending (again every 10 min - 5 hr, work hours only)",
   "✅ Task done (to the person who gave it, and the manager when it needs verifying)",
   "❌ Task rejected / 🔁 reopened (to the person doing it)",
   "💬 New comment (to the giver and the doer)",
@@ -109,6 +114,11 @@ export default function NotificationsPage() {
           ) : (
             <>
               <p className="text-sm font-bold text-slate-700">{push ? PUSH_TEXT[push] : "..."}</p>
+              {s.offByAdmin && (
+                <p className="text-xs font-bold text-red-700 bg-red-50 border border-red-200 rounded-xl p-3">
+                  ⛔ An admin has turned your alerts off. Ask the admin to turn them on again.
+                </p>
+              )}
               <p className="text-[11px] text-slate-500">Alerts are ON on {s.devices} of your device(s). Turn them on separately on each phone / computer.</p>
               <div className="flex flex-wrap gap-2">
                 {push === "off" && (
@@ -116,7 +126,7 @@ export default function NotificationsPage() {
                     {busy === "push" ? "..." : "Turn on notifications"}
                   </button>
                 )}
-                {push === "on" && (
+                {push === "on" && s.isAdmin && (
                   <button type="button" disabled={!!busy} onClick={() => run("push", disablePush, "Alerts turned off on this device")} className={`${btn} bg-slate-100 text-slate-700`}>
                     Turn off
                   </button>
@@ -125,6 +135,7 @@ export default function NotificationsPage() {
                   {busy === "tpush" ? "..." : "Send test alert"}
                 </button>
               </div>
+              {!s.isAdmin && <p className="text-[11px] text-slate-500">Only an admin can turn alerts off.</p>}
               {isIOS() && <p className="text-[11px] text-slate-500">iPhone: needs iOS 16.4+, and the app must be opened from the Home Screen.</p>}
             </>
           )}
@@ -133,6 +144,53 @@ export default function NotificationsPage() {
             <ul className="text-xs text-slate-600 space-y-0.5">{ALERTS.map((a) => <li key={a}>{a}</li>)}</ul>
           </div>
         </section>
+
+        {/* Team alerts (admin) */}
+        {s.isAdmin && s.team && (
+          <section className={card}>
+            <h2 className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-[#0a2540]"><FiUsers /> Team alerts</h2>
+            <p className="text-[11px] text-slate-500">
+              Only you (admin) can turn a person&apos;s alerts off or on. &quot;No device&quot; = that person has not turned alerts on on any phone / computer yet.
+            </p>
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs">
+                <thead>
+                  <tr className="text-left text-[10px] font-black uppercase tracking-wider text-slate-400 border-b border-slate-100">
+                    <th className="py-2 pr-2">User</th>
+                    <th className="py-2 pr-2">Devices</th>
+                    <th className="py-2 pr-2">Last alert delivered</th>
+                    <th className="py-2 text-right">Alerts</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {s.team.map((u) => (
+                    <tr key={u.username}>
+                      <td className="py-2 pr-2 font-bold text-slate-800">{u.username}</td>
+                      <td className="py-2 pr-2">
+                        {u.devices ? <span className="font-bold text-emerald-700">{u.devices}</span> : <span className="text-amber-600 font-bold">No device</span>}
+                      </td>
+                      <td className="py-2 pr-2 text-slate-500">{u.lastOkAt ? formatDateTime(u.lastOkAt) : "—"}</td>
+                      <td className="py-2 text-right">
+                        <button
+                          type="button"
+                          disabled={!!busy}
+                          onClick={() =>
+                            run(`user-${u.username}`, () => call("/api/notifications/settings", "PATCH", { userAlerts: { username: u.username, off: !u.off } }),
+                              `Alerts ${u.off ? "turned on" : "turned off"} for ${u.username}`)
+                          }
+                          className={`${btn} ${u.off ? "bg-red-50 text-red-700 border border-red-200" : "bg-emerald-50 text-emerald-700 border border-emerald-200"}`}
+                          title={u.off ? "Alerts are OFF - click to turn on" : "Alerts are ON - click to turn off"}
+                        >
+                          {busy === `user-${u.username}` ? "..." : u.off ? "OFF" : "ON"}
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        )}
 
         {/* Work hours */}
         <section className={card}>

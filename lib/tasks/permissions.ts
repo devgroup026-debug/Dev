@@ -94,8 +94,7 @@ export function canWorkOn(a: TaskActor, t: TaskPeople): boolean {
 }
 
 /** May the actor assign (or reassign) work to `target`? */
+// Anyone may give an internal task to any team member (the user must exist - checked by the caller).
 export function canAssignTo(a: TaskActor, target: string): boolean {
-  if (a.role === "admin") return true;
-  if (a.role === "manager") return target === a.username || managerSeesAll(a) || a.team.includes(target);
-  return target === a.username;
+  return !!a.username && !!target;
 }

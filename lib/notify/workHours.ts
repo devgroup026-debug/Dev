@@ -13,6 +13,12 @@ export interface WorkSettings {
 
 const DEFAULTS: WorkSettings = { workStartHour: 10, workEndHour: 19, workingDays: [1, 2, 3, 4, 5, 6] };
 
+/** Users whose alerts an admin turned off. */
+export async function alertsOffUsers(): Promise<string[]> {
+  const s: any = await TaskSettings.findById("default", { alertsOffUsers: 1 }).lean();
+  return Array.isArray(s?.alertsOffUsers) ? s.alertsOffUsers : [];
+}
+
 export async function getTaskSettings(): Promise<WorkSettings> {
   const s: any = await TaskSettings.findById("default").lean();
   return {

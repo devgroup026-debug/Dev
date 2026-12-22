@@ -92,13 +92,15 @@ export async function syncPush(vapidPublicKey: string): Promise<void> {
   }
 }
 
+/** Admin only: the server refuses for team members, and then this device keeps its alerts. */
 export async function disablePush(): Promise<void> {
   const sub = await currentSubscription();
   if (!sub) return;
-  await fetch("/api/push/subscribe", {
+  const res = await fetch("/api/push/subscribe", {
     method: "DELETE",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({ endpoint: sub.endpoint }),
-  }).catch(() => {});
+  });
+  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || "Could not turn alerts off");
   await sub.unsubscribe().catch(() => {});
 }

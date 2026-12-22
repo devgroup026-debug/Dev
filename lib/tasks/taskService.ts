@@ -10,14 +10,14 @@ import {
 } from "./permissions";
 import {
   ACTIVE_STATUSES, ALLOWED_TRANSITIONS, DONE_STATUSES, SEEN_TRACKING_SINCE, TASK_CATEGORIES, TASK_PRIORITIES, TASK_STATUSES, WAITING_ON,
-  TaskStatKey, TaskStatus,
+  TaskStatKey, TaskStatus, URGENT_REPEAT_DEFAULT, isUrgentRepeatMins,
 } from "./types";
 
 // All lifecycle rules, permission checks and activity logging live here so the
 // route files stay thin (spec section 3 / 5).
 
 const CONFLICT_MSG = "Someone else updated this task - please refresh";
-const LINK_KEYS = ["sellerOrderId", "gemOrderNo", "bidId", "bidNo", "billId", "billNo", "buyerName", "buyerPhone"] as const;
+const LINK_KEYS = ["sellerOrderId", "gemOrderNo", "bidId", "bidNo", "billId", "billNo", "buyerName", "buyerPhone", "sheetId", "sheetName"] as const;
 
 /* ------------------------------------------------------------------ helpers */
 
@@ -191,12 +191,7 @@ export async function createTask(actor: TaskActor, body: any) {
   const assignee = str(body.assignee, 100) || actor.username;
   // In a shared list anybody may hand a task to another member of that list.
   const listMate = !!list && (list.members || []).includes(assignee);
-  if (!canAssignTo(actor, assignee) && !listMate) {
-    throw new TaskError(
-      403,
-      actor.role === "staff" ? "Staff can only create tasks for themselves" : "You can only assign tasks to your own team"
-    );
-  }
+  if (!canAssignTo(actor, assignee) && !listMate) throw new TaskError(403, "Choose an assignee");
   await assertUserExists(assignee);
 
   // Due date is optional (quick "Add a task" line).
@@ -209,6 +204,8 @@ export async function createTask(actor: TaskActor, body: any) {
 
   const priority = body.priority ?? "NORMAL";
   if (!TASK_PRIORITIES.includes(priority)) throw new TaskError(400, "Invalid priority");
+  const urgentRepeatMins = body.urgentRepeatMins === undefined ? URGENT_REPEAT_DEFAULT : Number(body.urgentRepeatMins);
+  if (!isUrgentRepeatMins(urgentRepeatMins)) throw new TaskError(400, "Invalid urgent reminder interval");
   const category = body.category ?? "GENERAL";
   if (!TASK_CATEGORIES.includes(category)) throw new TaskError(400, "Invalid category");
 
@@ -228,6 +225,7 @@ export async function createTask(actor: TaskActor, body: any) {
     description,
     category,
     priority,
+    urgentRepeatMins,
     firm: str(body.firm, 100),
     links: cleanLinks(body.links),
     assignedBy: actor.username,
@@ -495,7 +493,7 @@ export async function patchTask(actor: TaskActor, id: string, body: any) {
   // Managers and the person who created the task may edit everything; others who work on it
   // (assignee, shared-list members) may tick the checklist.
   const mgr = isManagerOrAdmin(actor) || task.assignedBy === actor.username;
-  const FIELDS = ["title", "description", "priority", "dueAt", "firm", "category", "links", "watchers", "checklist", "listId"];
+  const FIELDS = ["title", "description", "priority", "urgentRepeatMins", "dueAt", "firm", "category", "links", "watchers", "checklist", "listId"];
   const touched = FIELDS.filter((f) => body[f] !== undefined);
   if (!mgr) {
     if (!canWorkOn(actor, task)) throw new TaskError(403, "You can only update the checklist of your own task");
@@ -538,6 +536,14 @@ export async function patchTask(actor: TaskActor, id: string, body: any) {
     if (body.priority !== task.priority) {
       set.priority = body.priority;
       acts.push({ type: "PRIORITY_CHANGED", text: `Priority ${task.priority} → ${body.priority}`, from: task.priority, to: body.priority });
+    }
+  }
+  if (body.urgentRepeatMins !== undefined) {
+    const n = Number(body.urgentRepeatMins);
+    if (!isUrgentRepeatMins(n)) throw new TaskError(400, "Invalid urgent reminder interval");
+    if (n !== (task.urgentRepeatMins || URGENT_REPEAT_DEFAULT)) {
+      set.urgentRepeatMins = n;
+      editedFields.push("urgent reminder");
     }
   }
   if (body.listId !== undefined) {
@@ -684,14 +690,16 @@ export async function changeStatus(actor: TaskActor, id: string, body: any) {
 /* ------------------------------------------------------------------- assign */
 
 export async function assignTask(actor: TaskActor, id: string, body: any) {
-  if (!isManagerOrAdmin(actor)) throw new TaskError(403, "Only a manager/admin can reassign");
   const task = await loadTask(actor, id);
+  // Manager/admin, or the person who gave the task, may hand it to someone else.
+  if (!isManagerOrAdmin(actor) && task.assignedBy !== actor.username) {
+    throw new TaskError(403, "Only a manager/admin or the task's creator can reassign");
+  }
   if (task.status === "CLOSED" || task.status === "CANCELLED") throw new TaskError(400, "A Closed/Cancelled task cannot be reassigned");
 
   const assignee = str(body.assignee, 100);
   if (!assignee) throw new TaskError(400, "Choose an assignee");
   if (assignee === task.assignee) throw new TaskError(400, "Task is already assigned to this person");
-  if (!canAssignTo(actor, assignee)) throw new TaskError(403, "You can only assign tasks to your own team");
   await assertUserExists(assignee);
 
   // Old assignee stays in the loop as a watcher; new one is removed from watchers.

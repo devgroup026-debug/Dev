@@ -17,6 +17,8 @@ const TaskSettingsSchema = new Schema(
     whatsappEnabled: { type: Boolean, default: true },
     whatsappMaxPerMinute: { type: Number, default: 8 },
     holidays: { type: [Date], default: [] },
+    // Users whose alerts an admin has turned off (only an admin can turn alerts off / on).
+    alertsOffUsers: { type: [String], default: [] },
   },
   { collection: "task_settings" }
 );

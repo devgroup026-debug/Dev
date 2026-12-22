@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FiStar, FiSun, FiX } from "react-icons/fi";
 import { formatDate } from "@/lib/formatDate";
-import { TASK_PRIORITIES, WAITING_ON, ChecklistItemDTO, TaskActivityDTO, TaskDTO } from "@/lib/tasks/types";
+import { TASK_PRIORITIES, WAITING_ON, ChecklistItemDTO, TaskActivityDTO, TaskDTO, URGENT_REPEAT_DEFAULT, URGENT_REPEAT_OPTIONS } from "@/lib/tasks/types";
 import {
   ApiError, FOLLOWUP_CHIPS, PAUSE_REASONS, PRIORITY_META, STATUS_META, TaskCtx, api, autoPausedNote, fixedBadge, fmtDateKey, fmtDateTime,
   fmtDuration, isNotSeen, isUrgentActive, myDayKeyFor, relativeDue, toLocalInput, workSecondsNow,
@@ -266,7 +266,7 @@ export default function TaskDrawer({ taskId, ctx, onClose, onChanged }: Props) {
       <div className="p-5 space-y-4 border-b border-slate-100">
         <div className="grid grid-cols-2 gap-3 text-xs">
           <Info label="Assignee">
-            {mgr && live ? (
+            {edit && live ? (
               <select
                 value={task.assignee}
                 disabled={busy}
@@ -310,6 +310,19 @@ export default function TaskDrawer({ taskId, ctx, onClose, onChanged }: Props) {
                 {TASK_PRIORITIES.map((p) => <option key={p} value={p}>{p}</option>)}
               </select>
             ) : <b>{task.priority}</b>}
+            {task.priority === "URGENT" && (
+              <div className="mt-1.5 flex items-center gap-1.5">
+                <span className="text-[10px] font-black uppercase text-red-600 whitespace-nowrap">Remind every</span>
+                {edit && live ? (
+                  <select value={task.urgentRepeatMins || URGENT_REPEAT_DEFAULT} disabled={busy}
+                    onChange={(e) => run(() => patch({ urgentRepeatMins: Number(e.target.value) }))} className={field}>
+                    {URGENT_REPEAT_OPTIONS.map((o) => <option key={o.mins} value={o.mins}>{o.label}</option>)}
+                  </select>
+                ) : (
+                  <b className="text-red-700">{URGENT_REPEAT_OPTIONS.find((o) => o.mins === (task.urgentRepeatMins || URGENT_REPEAT_DEFAULT))?.label}</b>
+                )}
+              </div>
+            )}
           </Info>
           <Info label="List">
             {edit && live ? (
@@ -368,7 +381,7 @@ export default function TaskDrawer({ taskId, ctx, onClose, onChanged }: Props) {
           <div className="flex flex-wrap gap-1.5">
             {Object.entries(task.links).filter(([k, v]) => v && !k.endsWith("Id")).map(([k, v]) => {
               // Order / bid / bill open their page in a new tab (search there for the number).
-              const page = k === "gemOrderNo" ? "/dashboard/orders/orders" : k === "bidNo" ? "/dashboard/gem-bids" : k === "billNo" ? "/dashboard/account/bills" : "";
+              const page = k === "gemOrderNo" ? "/dashboard/orders/orders" : k === "bidNo" ? "/dashboard/gem-bids" : k === "billNo" ? "/dashboard/account/bills" : k === "sheetName" ? "/dashboard/gem-sync" : "";
               const label = `${k.replace(/([A-Z])/g, " $1").toLowerCase()}: ${v}`;
               const cls = "text-[10px] font-bold bg-sky-50 text-sky-700 border border-sky-100 rounded-full px-2.5 py-1";
               return page ? (
