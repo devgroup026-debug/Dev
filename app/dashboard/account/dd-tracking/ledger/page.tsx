@@ -1,7 +1,7 @@
 "use client";
 import { useState, useEffect, useCallback, useRef } from "react";
 import Link from "next/link";
-import { FiArrowLeft, FiTruck, FiCornerUpLeft, FiX, FiFilter, FiEdit3, FiUpload, FiSave, FiLoader, FiCheckCircle, FiDownload, FiSearch, FiFileText } from "react-icons/fi";
+import { FiArrowLeft, FiTruck, FiCornerUpLeft, FiX, FiFilter, FiEdit3, FiUpload, FiSave, FiLoader, FiCheckCircle, FiDownload, FiFileText } from "react-icons/fi";
 import BlockGuard from "@/components/BlockGuard";
 import { formatDate } from "@/lib/formatDate";
 import * as XLSX from "xlsx";
@@ -107,24 +107,37 @@ export default function DDLedgerPage() {
   const load = useCallback((quiet?: boolean) => {
     if (quiet !== true) setLoading(true);
     const params = new URLSearchParams();
-    if (firmFilter) params.set("firmCode", firmFilter);
     if (statusFilter) params.set("status", statusFilter);
     fetch(`/api/dd-entries?${params.toString()}`)
       .then((r) => r.json())
       .then((d) => setEntries(Array.isArray(d) ? d : []))
       .finally(() => setLoading(false));
-  }, [firmFilter, statusFilter]);
+  }, [statusFilter]);
 
+  // Same filters as Bid Summary: Bid No, Place, Firm (typed search) + Result.
   const [tenderRefSearch, setTenderRefSearch] = useState("");
+  const [placeSearch, setPlaceSearch] = useState("");
   const tenderQ = tenderRefSearch.trim().toLowerCase();
-  const [placeFilter, setPlaceFilter] = useState("");
-  const places = [...new Set(entries.map((e) => e.seller?.instituteName || "").filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  const placeQ = placeSearch.trim().toLowerCase();
+  const firmQ = firmFilter.trim().toLowerCase();
+  const firmNameOf = (code?: string) => companies.find((c) => c.firmCode === code)?.firmName || "";
   const visibleEntries = entries.filter(
     (e) =>
       (!tenderQ || (e.tenderReference || "").toLowerCase().includes(tenderQ)) &&
-      (!placeFilter || (e.seller?.instituteName || "") === placeFilter) &&
+      (!placeQ || (e.seller?.instituteName || "").toLowerCase().includes(placeQ)) &&
+      (!firmQ ||
+        (e.firmBankAccount?.firmCode || "").toLowerCase().includes(firmQ) ||
+        firmNameOf(e.firmBankAccount?.firmCode).toLowerCase().includes(firmQ)) &&
       (!tenderFilter || (tenderFilter === NO_RESULT ? !resultOf(e) : resultOf(e) === tenderFilter))
   );
+  const anyFilter = !!(tenderQ || placeQ || firmQ || tenderFilter || statusFilter);
+  const clearFilters = () => {
+    setTenderRefSearch("");
+    setPlaceSearch("");
+    setFirmFilter("");
+    setTenderFilter("");
+    setStatusFilter("");
+  };
 
   useEffect(() => {
     load();
@@ -384,44 +397,47 @@ export default function DDLedgerPage() {
             </div>
           </div>
 
-          <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-4 flex flex-wrap items-center gap-2">
-            <FiFilter className="text-slate-400" size={14} />
-            <select value={firmFilter} onChange={(e) => setFirmFilter(e.target.value)} className={filterCls}>
-              <option value="">All Firms</option>
-              {companies.map((c) => (
-                <option key={c._id} value={c.firmCode}>{c.firmName} ({c.firmCode})</option>
-              ))}
-            </select>
-            <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className={filterCls}>
-              <option value="">All DD Status</option>
-              {Object.entries(STATUS_LABEL).map(([k, v]) => (
-                <option key={k} value={k}>{v}</option>
-              ))}
-            </select>
-            <select value={tenderFilter} onChange={(e) => setTenderFilter(e.target.value)} className={filterCls}>
-              <option value="">All Tender Status</option>
-              <option value={NO_RESULT}>— (no result)</option>
-              {RESULT_OPTIONS.map((s) => (
-                <option key={s} value={s}>{s}</option>
-              ))}
-            </select>
-            <select value={placeFilter} onChange={(e) => setPlaceFilter(e.target.value)} className={`${filterCls} max-w-[220px]`}>
-              <option value="">All Places</option>
-              {places.map((p) => (
-                <option key={p} value={p}>{p}</option>
-              ))}
-            </select>
-            <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl py-2 px-3 focus-within:border-blue-500 w-full sm:w-72 sm:ml-auto">
-              <FiSearch className="text-slate-400 shrink-0" size={13} />
-              <input
-                value={tenderRefSearch}
-                onChange={(e) => setTenderRefSearch(e.target.value)}
-                placeholder="Search Tender Ref..."
-                className="w-full bg-transparent text-[11px] font-bold text-slate-700 outline-none"
-              />
-              {tenderRefSearch && (
-                <button onClick={() => setTenderRefSearch("")} className="text-slate-400 hover:text-slate-700"><FiX size={12} /></button>
+          <div className="bg-white border border-slate-200 rounded-2xl shadow-sm p-3 grid grid-cols-1 sm:grid-cols-5 gap-2.5">
+            <div>
+              <label className="text-[8px] font-black uppercase text-slate-400 tracking-wider block mb-1">Bid No</label>
+              <input value={tenderRefSearch} onChange={(e) => setTenderRefSearch(e.target.value)} placeholder="Search Bid No..." className="w-full bg-slate-50 border border-slate-200 rounded px-2.5 py-1.5 text-[11px] focus:outline-none focus:border-blue-500" />
+            </div>
+            <div>
+              <label className="text-[8px] font-black uppercase text-slate-400 tracking-wider block mb-1">Place</label>
+              <input value={placeSearch} onChange={(e) => setPlaceSearch(e.target.value)} placeholder="Search Place..." className="w-full bg-slate-50 border border-slate-200 rounded px-2.5 py-1.5 text-[11px] focus:outline-none focus:border-blue-500" />
+            </div>
+            <div>
+              <label className="text-[8px] font-black uppercase text-slate-400 tracking-wider block mb-1">Firm</label>
+              <input value={firmFilter} onChange={(e) => setFirmFilter(e.target.value)} placeholder="Search Firm..." className="w-full bg-slate-50 border border-slate-200 rounded px-2.5 py-1.5 text-[11px] focus:outline-none focus:border-blue-500" />
+            </div>
+            <div>
+              <label className="text-[8px] font-black uppercase text-slate-400 tracking-wider block mb-1">Result</label>
+              <select value={tenderFilter} onChange={(e) => setTenderFilter(e.target.value)} className="w-full bg-slate-50 border border-slate-200 rounded px-2.5 py-1.5 text-[11px] focus:outline-none focus:border-blue-500">
+                <option value="">All</option>
+                <option value={NO_RESULT}>— (no result)</option>
+                {RESULT_OPTIONS.map((s) => (
+                  <option key={s} value={s}>{s}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="text-[8px] font-black uppercase text-slate-400 tracking-wider block mb-1">DD Status</label>
+              <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="w-full bg-slate-50 border border-slate-200 rounded px-2.5 py-1.5 text-[11px] focus:outline-none focus:border-blue-500">
+                <option value="">All</option>
+                {Object.entries(STATUS_LABEL).map(([k, v]) => (
+                  <option key={k} value={k}>{v}</option>
+                ))}
+              </select>
+            </div>
+            <div className="sm:col-span-5 flex items-center gap-3 text-[10px] font-black uppercase text-slate-500">
+              <FiFilter className="text-slate-400" size={12} />
+              Showing {visibleEntries.length} of {entries.length} DDs
+              {anyFilter && (
+                <button onClick={clearFilters} className="flex items-center gap-1 text-blue-600 hover:text-blue-800">
+                  <FiX size={11} /> Clear filters
+                </button>
               )}
+              <span className="normal-case font-bold text-slate-400">Export Excel downloads only these rows.</span>
             </div>
           </div>
 
@@ -714,7 +730,6 @@ export default function DDLedgerPage() {
   );
 }
 
-const filterCls = "bg-slate-50 border border-slate-200 rounded-xl py-2 px-3 text-[11px] font-bold text-slate-700 focus:outline-none focus:border-blue-500";
 const inputCls = "w-full bg-slate-50 border border-slate-200 rounded-xl py-2 px-3 text-xs font-bold text-slate-700 focus:outline-none focus:border-blue-500";
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
