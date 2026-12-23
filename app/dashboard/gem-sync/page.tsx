@@ -1643,6 +1643,43 @@ export default function GeMSyncPage() {
     setShowBuildSheetModal(false);
   };
 
+  // Add one requirement row by hand to the open sheet (item the client asked for
+  // later / missed in their Excel). It is appended to originalExcelData under the
+  // sheet's own item-name / quantity columns, so Download Filled Excel and the
+  // auto-save treat it exactly like an uploaded row.
+  const [newRowName, setNewRowName] = useState("");
+  const [newRowQty, setNewRowQty] = useState("");
+  const [showAddRow, setShowAddRow] = useState(false);
+  const handleAddManualRow = () => {
+    const name = newRowName.trim();
+    const qty = Number(newRowQty) || 0;
+    if (!name) { alert("Type the item name"); return; }
+    if (qty <= 0) { alert("Type the quantity"); return; }
+    const first = originalExcelData[0] || {};
+    const keys = Object.keys(first);
+    const pick = (cands: string[], fallback: string) => cands.find(k => k in first) || fallback;
+    const nameKey = pick(["Item Name", "item name", "Item", "item", "Name", "name", "Particulars", "particulars"], keys[0] || "Item Name");
+    const qtyKey = pick(["Item count", "Quantity", "quantity", "Qty", "qty", "Qty Required", "Req Qty"], "Quantity");
+    const index = Math.max(originalExcelData.length, ...uploadedRows.map(r => r.index + 1));
+    const orig: Record<string, any> = {};
+    keys.forEach(k => { orig[k] = ""; });
+    orig[nameKey] = name;
+    orig[qtyKey] = qty;
+    setOriginalExcelData(prev => {
+      const next = [...prev];
+      next[index] = orig;
+      for (let i = 0; i < index; i++) if (!next[i]) next[i] = {};
+      return next;
+    });
+    const suggestedItemId = findSmartMatch(name);
+    setUploadedRows(prev => [
+      ...prev,
+      { index, originalName: name, qty, rate: 0, mappedItemId: "", firmCode: "", gemLink: "", availGemStock: 0, minQty: 1, suggestedItemId: suggestedItemId || undefined },
+    ]);
+    setNewRowName("");
+    setNewRowQty("");
+  };
+
   const handleClearSheet = () => {
     setActiveSheetId("");
     setUploadedRows([]);
@@ -5112,6 +5149,62 @@ export default function GeMSyncPage() {
                       )}
                     </div>
                   )}
+
+                  {/* Add a requirement row by hand */}
+                  <div className="px-4 pb-4 pt-1 border-t border-[var(--gem-border)]">
+                    {!showAddRow ? (
+                      <button
+                        type="button"
+                        onClick={() => setShowAddRow(true)}
+                        className="mt-3 flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider py-2 px-4 rounded-xl border border-dashed border-blue-300 text-blue-700 bg-blue-50 hover:bg-blue-100 transition-colors cursor-pointer"
+                      >
+                        <FiPlus size={13} /> Add New Item Row
+                      </button>
+                    ) : (
+                      <div className="mt-3 flex flex-wrap items-end gap-2">
+                        <div className="flex-1 min-w-[240px]">
+                          <label className="block text-[10px] font-black uppercase tracking-wider text-[var(--gem-text-secondary)] mb-1">Item name (requirement)</label>
+                          <input
+                            autoFocus
+                            value={newRowName}
+                            onChange={(e) => setNewRowName(e.target.value)}
+                            onKeyDown={(e) => { if (e.key === "Enter") handleAddManualRow(); if (e.key === "Escape") setShowAddRow(false); }}
+                            placeholder="e.g. BRONZE MEDAL"
+                            className="w-full text-xs font-bold py-2 px-3 rounded-xl border border-[var(--gem-border)] bg-white outline-none focus:border-blue-500"
+                          />
+                        </div>
+                        <div className="w-28">
+                          <label className="block text-[10px] font-black uppercase tracking-wider text-[var(--gem-text-secondary)] mb-1">Qty</label>
+                          <input
+                            type="number"
+                            min={1}
+                            value={newRowQty}
+                            onChange={(e) => setNewRowQty(e.target.value)}
+                            onKeyDown={(e) => { if (e.key === "Enter") handleAddManualRow(); if (e.key === "Escape") setShowAddRow(false); }}
+                            placeholder="0"
+                            className="w-full text-xs font-bold py-2 px-3 rounded-xl border border-[var(--gem-border)] bg-white outline-none focus:border-blue-500"
+                          />
+                        </div>
+                        <button
+                          type="button"
+                          onClick={handleAddManualRow}
+                          className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider py-2 px-4 rounded-xl bg-blue-600 text-white hover:bg-blue-700 transition-colors cursor-pointer"
+                        >
+                          <FiPlus size={13} /> Add Row
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => { setShowAddRow(false); setNewRowName(""); setNewRowQty(""); }}
+                          className="text-[11px] font-black uppercase tracking-wider py-2 px-4 rounded-xl border border-[var(--gem-border)] bg-white text-slate-600 hover:bg-slate-50 cursor-pointer"
+                        >
+                          Close
+                        </button>
+                        <p className="basis-full text-[10px] text-[var(--gem-text-secondary)]">
+                          The row is added at the end of this sheet. Then map the stock item, firm and rate as usual. Enter = add, Esc = close.
+                        </p>
+                      </div>
+                    )}
+                  </div>
 
                 </div>
               )}
