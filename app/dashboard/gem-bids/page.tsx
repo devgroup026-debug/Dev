@@ -1,7 +1,7 @@
 "use client";
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import Link from "next/link";
-import { FiArrowLeft, FiX, FiLayers, FiFileText, FiPercent, FiList, FiClipboard } from "react-icons/fi";
+import { FiArrowLeft, FiX, FiLayers, FiFileText, FiPercent, FiList, FiClipboard, FiAlertTriangle } from "react-icons/fi";
 import BlockGuard from "@/components/BlockGuard";
 import GemBidTable, { GemBid } from "@/components/GemBidTable";
 import { SECTIONS, SectionKey, SUBMITTED_STATUSES } from "@/lib/gemBids/columns";
@@ -648,6 +648,12 @@ export default function GemBidsPage() {
                 </button>
                 )
               )}
+              <Link
+                href="/dashboard/gem-bids/clarifications"
+                className="flex items-center gap-1.5 px-4 py-2 rounded-lg text-[11px] font-black uppercase tracking-wide transition-colors text-red-600 hover:text-red-800"
+              >
+                <FiAlertTriangle size={12} /> Clarifications →
+              </Link>
               <button
                 onClick={() => setActiveSection("expired_bids")}
                 className={`px-4 py-2 rounded-lg text-[11px] font-black uppercase tracking-wide transition-colors ${

@@ -8,6 +8,7 @@ import { SEEN_TRACKING_SINCE } from "@/lib/tasks/types";
 import { notify, notifyMany } from "./index";
 import { claimReminder, dueText, managerOf, markReminded, releaseReminder, taskUrl } from "./taskAlerts";
 import { getTaskSettings, isWorkTime, isWorkingDayNow, istMinutes } from "./workHours";
+import { deadlineAlerts } from "@/lib/gemClar/service";
 
 // The 5-minute cron tick (POST /api/cron/tick). Every step is idempotent via
 // reminder_log keys, so running it twice (or two servers at once) sends nothing twice.
@@ -35,6 +36,7 @@ export interface TickResult {
   escalated: number;
   followUp: number;
   urgentRepeat: number;
+  gemClarDeadline: number;
   summary: number | null;
   errors: string[];
 }
@@ -46,7 +48,7 @@ export async function runTick(now: Date = new Date()): Promise<TickResult> {
   const today = istDateKey(now);
   const mins = istMinutes(now);
   const r: TickResult = {
-    at: now.toISOString(), workTime: work, recurring: null, newTask: 0, notSeen: 0, dueSoon: 0, overdue: 0, escalated: 0, followUp: 0, urgentRepeat: 0, summary: null, errors: [],
+    at: now.toISOString(), workTime: work, recurring: null, newTask: 0, notSeen: 0, dueSoon: 0, overdue: 0, escalated: 0, followUp: 0, urgentRepeat: 0, gemClarDeadline: 0, summary: null, errors: [],
   };
   // A sender may send only when inside work hours, or for URGENT tasks.
   const allowed = (t: any) => work || t.priority === "URGENT";
@@ -175,8 +177,10 @@ export async function runTick(now: Date = new Date()): Promise<TickResult> {
       const round = Math.floor((now.getTime() - new Date(t.createdAt).getTime()) / every);
       if (round < 1) continue;
       const key = `urgentrep:${t._id}:${every / MIN}:${round}`;
-      if (!(await claimReminder(key, { kind: "URGENT_REPEAT", taskId: t._id, to: [t.assignee] }))) continue;
-      await notify(t.assignee, {
+      // GeM clarification / rejection tasks: the whole People list (watchers) is reminded too.
+      const to: string[] = t.links?.gemClarId ? [t.assignee, ...(t.watchers || [])] : [t.assignee];
+      if (!(await claimReminder(key, { kind: "URGENT_REPEAT", taskId: t._id, to }))) continue;
+      await notifyMany(to, {
         title: `🚨 Urgent task still pending: ${t.title}`,
         body: `${t.taskNo} · from ${t.assignedBy} · Status ${t.status}${dueBit(t)}`,
         url: taskUrl(t), tag: `task-${t._id}`, urgent: true,
@@ -184,6 +188,11 @@ export async function runTick(now: Date = new Date()): Promise<TickResult> {
       await markReminded(t._id);
       r.urgentRepeat++;
     }
+  });
+
+  // 5c) GeM clarification / rejection: 24 h and 6 h before the reply deadline (any time - GeM does not wait).
+  await step("gemClarDeadline", async () => {
+    r.gemClarDeadline = await deadlineAlerts((key) => claimReminder(key, { kind: "GEM_CLAR_DEADLINE" }));
   });
 
   // 6) WAITING and the follow-up time has come -> assignee.

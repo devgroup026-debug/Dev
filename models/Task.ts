@@ -41,6 +41,7 @@ const TaskSchema = new Schema(
       buyerPhone: String,
       sheetId: String, // GeM Sync requirement sheet
       sheetName: String,
+      gemClarId: String, // GeM clarification / rejection check (gem_clar_bids._id)
     },
 
     assignedBy: { type: String, required: true },

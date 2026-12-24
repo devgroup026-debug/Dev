@@ -73,6 +73,7 @@ export interface TaskDTO {
     sellerOrderId?: string; gemOrderNo?: string; bidId?: string; bidNo?: string;
     billId?: string; billNo?: string; buyerName?: string; buyerPhone?: string;
     sheetId?: string; sheetName?: string;
+    gemClarId?: string;
   };
   assignedBy: string;
   assignee: string;

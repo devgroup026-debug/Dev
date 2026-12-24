@@ -17,7 +17,7 @@ import {
 // route files stay thin (spec section 3 / 5).
 
 const CONFLICT_MSG = "Someone else updated this task - please refresh";
-const LINK_KEYS = ["sellerOrderId", "gemOrderNo", "bidId", "bidNo", "billId", "billNo", "buyerName", "buyerPhone", "sheetId", "sheetName"] as const;
+const LINK_KEYS = ["sellerOrderId", "gemOrderNo", "bidId", "bidNo", "billId", "billNo", "buyerName", "buyerPhone", "sheetId", "sheetName", "gemClarId"] as const;
 
 /* ------------------------------------------------------------------ helpers */
 

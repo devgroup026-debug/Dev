@@ -72,6 +72,14 @@ export default function BidSummaryPage() {
   const [resultFilter, setResultFilter] = useState("");
   const [onlySaved, setOnlySaved] = useState(false);
   const [notice, setNotice] = useState("");
+  // GeM Clarification & Rejection check: bidNo -> per-firm badges.
+  const [clarBadges, setClarBadges] = useState<Record<string, { firmCode: string; kind: string; rejected: boolean; done: boolean }[]>>({});
+  useEffect(() => {
+    fetch("/api/gem-bids/clarifications?badges=1")
+      .then((r) => (r.ok ? r.json() : {}))
+      .then((d) => setClarBadges(d && typeof d === "object" ? (d as typeof clarBadges) : {}))
+      .catch(() => {});
+  }, []);
 
   const loadBids = () => {
     setLoading(true);
@@ -297,6 +305,22 @@ export default function BidSummaryPage() {
                               )}
                             </div>
                             <div className="text-[10px] font-normal text-slate-400">{r.bid.bidEndDateTime || "—"}</div>
+                            {(clarBadges[r.bid.bidNo] || [])
+                              .filter((x) => !r.partyId || x.firmCode === companyById.get(r.partyId)?.firmCode)
+                              .map((x) => (
+                                <Link
+                                  key={x.firmCode}
+                                  href="/dashboard/gem-bids/clarifications"
+                                  title={`${x.firmCode}: ${x.kind || "Rejected"}${x.done ? " (marked done)" : ""}`}
+                                  className={`inline-block mt-0.5 mr-1 px-1.5 py-0.5 rounded-full border text-[8px] font-black uppercase ${
+                                    x.kind && !x.done
+                                      ? x.kind === "Rejection" ? "bg-red-50 text-red-700 border-red-200" : "bg-amber-50 text-amber-700 border-amber-200"
+                                      : "bg-slate-50 text-slate-500 border-slate-200"
+                                  }`}
+                                >
+                                  {x.kind === "Clarification" ? "🟠 Clarification" : x.kind === "Rejection" ? "🔴 Rejection" : "Rejected"}
+                                </Link>
+                              ))}
                             {r.bid.currentSection === "submitted_bids" && (
                               <span className="inline-block mt-0.5 text-[8px] font-black uppercase bg-emerald-100 text-emerald-700 rounded px-1">Submitted</span>
                             )}

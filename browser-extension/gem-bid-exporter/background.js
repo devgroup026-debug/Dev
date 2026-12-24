@@ -245,6 +245,8 @@ async function pollAll() {
 
   if (!hint || hint.docFetchPending) pollAndMaybeFetchBidDocuments();
 
+  if (!hint || hint.clarCheckPending) pollAndMaybeRunClarCheck();
+
   if (!hint || hint.statusRefreshPending) {
     pollAndMaybeRefreshBidStatuses();
   } else {
@@ -749,3 +751,131 @@ async function pollAndMaybeRefreshBidStatuses() {
     statusRefreshInFlight = false;
   }
 }
+
+// ===== Clarification & Rejection check (OMS: GeM Bids > Clarifications) =====
+//
+// The OMS "Check Clarifications" button queues a job for ONE firm. This worker
+// claims it, runs lib/bid-status-core.js inside a bidplus.gem.gov.in tab
+// (read-only GeM calls, using the GeM login of that tab) and relays progress /
+// the firm check / the result to the OMS. Every message carries its jobId, so
+// this keeps working even if Chrome restarts this service worker mid-run.
+const CLAR_TAB_KEY = "clarCheckTabs"; // jobId -> tabId we opened ourselves (closed when done)
+let clarClaiming = false;
+
+async function clarApi(op, data = {}) {
+  const apiBase = await getApiBase();
+  const res = await fetch(`${apiBase}/api/gem-bids/clarifications/ext`, {
+    credentials: "include",
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ op, ...data }),
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(body.error || `HTTP ${res.status}`);
+  return body;
+}
+
+async function waitTabComplete(tabId, maxMs = 45000) {
+  const end = Date.now() + maxMs;
+  while (Date.now() < end) {
+    const t = await chrome.tabs.get(tabId).catch(() => null);
+    if (!t) return null;
+    if (t.status === "complete") return t;
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  return chrome.tabs.get(tabId).catch(() => null);
+}
+
+async function pollAndMaybeRunClarCheck() {
+  if (clarClaiming) return;
+  clarClaiming = true;
+  let job = null;
+  try {
+    job = (await clarApi("claim")).job;
+  } catch (e) {
+    console.error("[GeM Bid Exporter] clarification claim failed:", e);
+  } finally {
+    clarClaiming = false;
+  }
+  if (!job) return;
+
+  try {
+    // Use an open GeM tab (its login decides the firm), else open a hidden one.
+    let [tab] = await chrome.tabs.query({ url: "https://bidplus.gem.gov.in/*", status: "complete" });
+    let opened = false;
+    if (!tab) {
+      tab = await chrome.tabs.create({ url: "https://bidplus.gem.gov.in/seller-bids", active: false });
+      opened = true;
+      tab = await waitTabComplete(tab.id);
+    }
+    if (!tab || !tab.url || !tab.url.startsWith("https://bidplus.gem.gov.in/")) {
+      if (opened && tab) chrome.tabs.remove(tab.id).catch(() => {});
+      throw new Error("GeM is not logged in in this Chrome. Log in to GeM with " + job.firmCode + " and press Check again.");
+    }
+    if (opened) {
+      const m = (await chrome.storage.local.get(CLAR_TAB_KEY))[CLAR_TAB_KEY] || {};
+      m[job.id] = tab.id;
+      await chrome.storage.local.set({ [CLAR_TAB_KEY]: m });
+    }
+    await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["lib/bid-status-core.js"] });
+    await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      args: [{ id: job.id, firmCode: job.firmCode, days: job.days || 0 }],
+      func: (j) => { globalThis.BidStatusCore.start(j); },
+    });
+  } catch (e) {
+    await clarApi("fail", { jobId: job.id, message: e.message }).catch(() => {});
+    clarNotify("Clarification check failed", e.message);
+  }
+}
+
+function clarNotify(title, message) {
+  chrome.notifications.create({ type: "basic", iconUrl: "icons/icon128.png", title, message: message || "", priority: 2 });
+}
+
+async function clarCloseTab(jobId) {
+  const m = (await chrome.storage.local.get(CLAR_TAB_KEY))[CLAR_TAB_KEY] || {};
+  if (m[jobId]) {
+    chrome.tabs.remove(m[jobId]).catch(() => {});
+    delete m[jobId];
+    await chrome.storage.local.set({ [CLAR_TAB_KEY]: m });
+  }
+}
+
+chrome.runtime.onMessage.addListener((m, sender, sendResponse) => {
+  if (!m || typeof m.type !== "string" || !m.type.startsWith("CLAR_")) return;
+  // Only our own injected script in a GeM tab may drive this.
+  if (sender.id !== chrome.runtime.id || !(sender.url || "").startsWith("https://bidplus.gem.gov.in/")) return;
+
+  if (m.type === "CLAR_SLEEP") {
+    // Timers in a hidden tab get slowed to once a minute by Chrome; this worker's are not.
+    setTimeout(() => sendResponse({ ok: true }), Math.min(Number(m.ms) || 0, 30000));
+    return true;
+  }
+  (async () => {
+    try {
+      if (m.type === "CLAR_PROGRESS") {
+        sendResponse(await clarApi("progress", { jobId: m.jobId, message: m.message, progress: m.progress }));
+      } else if (m.type === "CLAR_VERIFY") {
+        sendResponse(await clarApi("verify", { jobId: m.jobId, comp: m.comp }));
+      } else if (m.type === "CLAR_DONE") {
+        if (m.ok) {
+          try {
+            const r = await clarApi("result", { jobId: m.jobId, ...m.result });
+            clarNotify("Clarification check done", r.message || "");
+          } catch (e) {
+            clarNotify("Clarification check failed", e.message);
+          }
+        } else {
+          await clarApi("fail", { jobId: m.jobId, message: m.message }).catch(() => {});
+          if (!m.silent) clarNotify("Clarification check failed", m.message);
+        }
+        await clarCloseTab(m.jobId);
+        sendResponse({ ok: true });
+      } else sendResponse({ ok: false });
+    } catch (e) {
+      sendResponse({ ok: false, error: e.message, stop: m.type === "CLAR_PROGRESS" ? false : undefined, message: e.message });
+    }
+  })();
+  return true;
+});

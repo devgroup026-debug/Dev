@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import clientPromise from "@/lib/mongodb";
+import { hasPendingJob } from "@/lib/gemClar/service";
 
 const DB_NAME = "dev_oms_db";
 
@@ -31,7 +32,7 @@ export async function GET() {
     const db = client.db(DB_NAME);
     const bids = db.collection("gem_bids");
 
-    const [latestRun, docFetch, statusRefresh] = await Promise.all([
+    const [latestRun, docFetch, statusRefresh, clarCheck] = await Promise.all([
       db
         .collection("gem_bid_sync_runs")
         .findOne({}, { sort: { startedAt: -1 }, projection: { status: 1 } }),
@@ -48,6 +49,7 @@ export async function GET() {
         },
         { projection: { _id: 1 } }
       ),
+      hasPendingJob().catch(() => false),
     ]);
 
     return NextResponse.json(
@@ -55,6 +57,7 @@ export async function GET() {
         syncScraping: latestRun?.status === "scraping",
         docFetchPending: !!docFetch,
         statusRefreshPending: !!statusRefresh,
+        clarCheckPending: clarCheck,
       },
       { headers: corsHeaders }
     );
