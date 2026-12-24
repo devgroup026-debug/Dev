@@ -19,7 +19,7 @@ const path = require("path");
 const ROOT = __dirname;
 const OUT = path.join(ROOT, "dev-oms-helper");
 const SRC = path.join(ROOT, "dev-oms-helper-src");
-const VERSION = "2.1.0";
+const VERSION = "2.2.0";
 
 const TOOLS = {
   exporter: "gem-bid-exporter",
@@ -74,7 +74,7 @@ function wrapContent(file, tool) {
 fs.rmSync(OUT, { recursive: true, force: true });
 fs.mkdirSync(OUT, { recursive: true });
 for (const [tool, dir] of Object.entries(TOOLS)) copyDir(path.join(ROOT, dir), path.join(OUT, "modules", tool));
-copyDir(path.join(ROOT, TOOLS.bill, "icons"), path.join(OUT, "icons"));
+copyDir(path.join(SRC, "icons"), path.join(OUT, "icons")); // Dev OMS logo
 for (const f of ["shim.js", "popup.html", "popup.js"]) fs.copyFileSync(path.join(SRC, f), path.join(OUT, f));
 
 const M = (tool, rel) => path.join(OUT, "modules", tool, rel);
@@ -87,6 +87,8 @@ patch(
   'files: ["lib/pdf-extract.js", "lib/xlsx-writer.js", "content.js"]',
   'files: ["modules/exporter/lib/pdf-extract.js", "modules/exporter/lib/xlsx-writer.js", "modules/exporter/content.js"]'
 );
+// --- Bill Submit popup fills the wider Helper popup instead of a fixed 360px.
+patch(M("bill", "popup/popup.html"), "width: 360px;", "width: auto;\n      min-width: 360px;");
 // --- Orders and Catalogue both had GEM_GET_FIRMS: give Orders its own name.
 replaceAll(M("orders", "background.js"), '"GEM_GET_FIRMS"', '"GEM_ORDERS_GET_FIRMS"');
 replaceAll(M("orders", "content.js"), '"GEM_GET_FIRMS"', '"GEM_ORDERS_GET_FIRMS"');
@@ -152,7 +154,8 @@ write(
   path.join(OUT, "README.txt"),
   `DEV OMS Helper ${VERSION} - generated, do not edit here.\n` +
     "Edit the tool folders (gem-bid-exporter, gem-bill-submit, gem-catalogue-sync, gem-orders-sync),\n" +
-    "then run: node browser-extension/build-dev-oms-helper.cjs\n\n" +
+    "then run: node browser-extension/build-dev-oms-helper.cjs\n" +
+    "Helper screens (popup, icons, shim) live in browser-extension/dev-oms-helper-src.\n\n" +
     "Install: chrome://extensions > Developer mode ON > remove the 4 old GeM extensions\n" +
     "(GeM Bid Exporter, GeM Bill Auto-Submit, GEM-LINK-FETCH, GeM Orders -> OMS Sync) > Load unpacked > this folder.\n"
 );

@@ -2,42 +2,60 @@
 <html>
 <head>
   <meta charset="utf-8" />
-  <title>DEV OMS Helper</title>
+  <title>Dev OMS Helper</title>
   <style>
     * { box-sizing: border-box; }
-    body { margin: 0; width: 460px; font: 12px/1.4 system-ui, Arial, sans-serif; background: #0f172a; color: #e2e8f0; }
-    header { display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: #020617; border-bottom: 1px solid #1e293b; }
-    header img { width: 22px; height: 22px; }
-    header b { font-size: 13px; letter-spacing: .04em; }
-    header span { margin-left: auto; color: #64748b; font-size: 10px; }
-    nav { display: flex; gap: 4px; padding: 8px 8px 0; flex-wrap: wrap; }
-    nav button { flex: 1; border: 1px solid #1e293b; background: #1e293b; color: #cbd5e1; border-radius: 8px 8px 0 0; padding: 7px 4px; font-size: 11px; font-weight: 700; cursor: pointer; white-space: nowrap; }
-    nav button.on { background: #f8fafc; color: #0f172a; }
-    nav button .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 4px; background: #22c55e; }
-    nav button .dot.off { background: #64748b; }
-    nav button .dot.err { background: #ef4444; }
-    main { background: #f8fafc; color: #0f172a; min-height: 200px; }
-    iframe { display: block; width: 100%; height: 540px; border: 0; background: #fff; }
-    .pad { padding: 14px; }
-    .tool { display: flex; align-items: flex-start; gap: 10px; padding: 10px 0; border-bottom: 1px solid #e2e8f0; }
-    .tool .name { font-weight: 800; font-size: 12.5px; }
-    .tool .where { color: #64748b; font-size: 11px; }
-    .tool .err { color: #b91c1c; font-size: 11px; margin-top: 4px; word-break: break-word; }
-    .tool .err button { margin-left: 6px; font-size: 10px; border: 1px solid #fca5a5; background: #fff; color: #b91c1c; border-radius: 4px; cursor: pointer; }
-    .switch { margin-left: auto; min-width: 54px; border: 0; border-radius: 999px; padding: 5px 0; font-weight: 800; font-size: 10px; cursor: pointer; }
+    body { margin: 0; width: 560px; font: 12px/1.45 system-ui, "Segoe UI", Arial, sans-serif; background: #f1f5f9; color: #0f172a; }
+    header { display: flex; align-items: center; gap: 9px; padding: 11px 14px; background: #0b1224; color: #fff; }
+    header img { width: 28px; height: 28px; border-radius: 7px; }
+    header .t { font-weight: 900; font-size: 16px; letter-spacing: -.01em; }
+    header .t span { color: #60a5fa; font-size: 12px; margin-left: 2px; }
+    header .v { margin-left: auto; font-size: 10px; color: #94a3b8; font-weight: 700; }
+    nav { display: flex; gap: 2px; padding: 6px; background: #fff; border-bottom: 1px solid #e2e8f0; }
+    nav button { flex: 1; border: 0; background: transparent; color: #64748b; border-radius: 8px; padding: 7px 2px; font-size: 10px; font-weight: 800; text-transform: uppercase; letter-spacing: .03em; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 4px; white-space: nowrap; }
+    nav button:hover { color: #0f172a; background: #f8fafc; }
+    nav button.on { background: #2563eb; color: #fff; }
+    .dot { width: 6px; height: 6px; border-radius: 50%; background: #22c55e; flex: none; }
+    .dot.off { background: #cbd5e1; }
+    .dot.err { background: #ef4444; }
+    main { padding: 12px; }
+    .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 12px; margin-bottom: 10px; }
+    .label { font-size: 9px; font-weight: 900; text-transform: uppercase; letter-spacing: .08em; color: #94a3b8; margin-bottom: 4px; }
+    .row { display: flex; align-items: center; gap: 8px; }
+    .stat { flex: 1; }
+    .stat b { display: block; font-size: 20px; font-weight: 900; }
+    .ok { color: #16a34a; } .warn { color: #d97706; } .bad { color: #dc2626; }
+    p { margin: 0 0 8px; color: #475569; }
+    .muted { color: #94a3b8; font-size: 11px; }
+    .btn { display: inline-flex; align-items: center; justify-content: center; gap: 5px; border: 0; border-radius: 10px; padding: 8px 10px; font-size: 10px; font-weight: 900; text-transform: uppercase; letter-spacing: .04em; cursor: pointer; background: #2563eb; color: #fff; text-decoration: none; }
+    .btn:hover { background: #1d4ed8; }
+    .btn.light { background: #fff; color: #334155; border: 1px solid #e2e8f0; }
+    .btn.light:hover { border-color: #93c5fd; }
+    .btn.full { width: 100%; }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+    input, select { width: 100%; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 7px 9px; font-size: 12px; color: #0f172a; outline: none; }
+    input:focus, select:focus { border-color: #3b82f6; }
+    iframe { display: block; width: 100%; border: 1px solid #e2e8f0; border-radius: 14px; background: #fff; }
+    .tool { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-top: 1px solid #f1f5f9; }
+    .tool:first-of-type { border-top: 0; }
+    .tool .name { font-weight: 800; font-size: 12px; display: flex; align-items: center; gap: 6px; }
+    .tool .err { color: #b91c1c; font-size: 10.5px; margin-top: 3px; word-break: break-word; }
+    .tool .err button { margin-left: 4px; font-size: 9px; border: 1px solid #fca5a5; background: #fff; color: #b91c1c; border-radius: 4px; cursor: pointer; }
+    .switch { margin-left: auto; min-width: 48px; border: 0; border-radius: 999px; padding: 5px 0; font-weight: 900; font-size: 9px; cursor: pointer; }
     .switch.on { background: #16a34a; color: #fff; }
     .switch.off { background: #e2e8f0; color: #64748b; }
-    .note { color: #64748b; font-size: 11px; margin-top: 10px; }
-    .info h3 { margin: 0 0 6px; font-size: 13px; }
-    .info p { margin: 0 0 8px; color: #334155; }
-    .warn { background: #fef3c7; border: 1px solid #fcd34d; color: #92400e; padding: 8px 10px; border-radius: 8px; margin-bottom: 10px; }
+    .warnbox { background: #fffbeb; border: 1px solid #fcd34d; color: #92400e; padding: 10px; border-radius: 12px; font-weight: 700; }
+    details summary { cursor: pointer; font-weight: 800; font-size: 11px; color: #334155; list-style: none; display: flex; align-items: center; gap: 6px; }
+    details summary::before { content: "▸"; color: #94a3b8; }
+    details[open] summary::before { content: "▾"; }
+    details[open] summary { margin-bottom: 8px; }
   </style>
 </head>
 <body>
   <header>
     <img src="icons/icon48.png" alt="" />
-    <b>DEV OMS HELPER</b>
-    <span id="ver"></span>
+    <div class="t">Dev<span>OMS</span> Helper</div>
+    <div class="v" id="ver"></div>
   </header>
   <nav id="tabs"></nav>
   <main id="body"></main>
