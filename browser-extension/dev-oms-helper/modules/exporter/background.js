@@ -19,7 +19,7 @@ const OMS_URL_KEY = "gemOmsUrl";
 // runtime permission prompt) means Start Sync works out of the box; a
 // local-dev OMS still works by typing http://localhost:3000 into the
 // popup's OMS Server URL field, which is stored and always takes priority.
-const DEFAULT_API_BASE = "https://dev-two-gilt.vercel.app";
+const DEFAULT_API_BASE = "https://oms.deventerprisegroup.com";
 // The OMS moved off this deployment - a URL saved in the popup before the
 // move would otherwise keep winning over the new default forever.
 const OLD_API_BASES = ["https://dev-oms-blush.vercel.app"];

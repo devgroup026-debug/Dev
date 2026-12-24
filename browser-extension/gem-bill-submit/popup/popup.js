@@ -9,7 +9,16 @@
 //
 // Testing localhost pe kar rahe ho to neeche wali line "http://localhost:3000"
 // pe badal do.
-const OMS_ORIGIN = "https://dev-two-gilt.vercel.app";
+const DEFAULT_OMS_ORIGIN = "https://oms.deventerprisegroup.com";
+// The saved "OMS Server URL" (gemOmsUrl, shared with the Bid Exporter in DEV OMS Helper), else the default.
+let OMS_ORIGIN = DEFAULT_OMS_ORIGIN;
+async function loadOmsOrigin() {
+  try {
+    const r = await chrome.storage.local.get("gemOmsUrl");
+    const v = String(r.gemOmsUrl || "").trim().replace(/\/+$/, "");
+    if (/^https?:\/\//.test(v)) OMS_ORIGIN = v;
+  } catch (e) { /* default */ }
+}
 
 let credsCache = [];
 let firmNameByCode = {};
@@ -18,6 +27,7 @@ init();
 
 async function init() {
   const listEl = document.getElementById("firmList");
+  await loadOmsOrigin();
 
   try {
     const { currentOmsUsername } = await chrome.storage.local.get("currentOmsUsername");

@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "DEV WA Bulk Sender",
-  "version": "2.2.0",
+  "version": "2.2.1",
   "description": "WhatsApp Web se personalised message + images/PDF bhejne ke liye (DEV GROUP). DEV OMS se bhi seedha queue hota hai. Quick Docs: firm-wise PDFs 1 click me.",
   "permissions": [
     "storage",
@@ -64,6 +64,7 @@
       "matches": [
         "http://localhost:3000/*",
         "http://127.0.0.1:3000/*",
+        "https://oms.deventerprisegroup.com/*",
         "https://dev-two-gilt.vercel.app/*"
       ],
       "js": [

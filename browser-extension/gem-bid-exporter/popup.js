@@ -10,7 +10,7 @@
   // Kept in sync with background.js's DEFAULT_API_BASE - the deployed OMS,
   // not localhost, so a fresh install of this extension points at the real
   // server everyone actually uses without needing to know to change it.
-  const DEFAULT_OMS_URL = "https://dev-two-gilt.vercel.app";
+  const DEFAULT_OMS_URL = "https://oms.deventerprisegroup.com";
   const STATE_KEY = "gemConsigneeState";
   // Item-keyword filters - applied to every row before it's saved anywhere
   // (manual scan, city batch, AND the automated Start-Sync flow triggered

@@ -1,11 +1,16 @@
 {
   "manifest_version": 3,
   "name": "GEM-LINK-FETCH",
-  "version": "4.1",
+  "version": "4.2",
   "description": "GeM Invoice ke fixed fields ko automate karta hai, aur ek hi button se Catalogue listing + har product ka Stock/Min Qty ek saath scan karke Dev OMS GeM Sync Console me bhejta hai (firm dropdown, page-range, live progress box).",
-  "permissions": ["storage", "tabs", "scripting"],
+  "permissions": [
+    "storage",
+    "tabs",
+    "scripting"
+  ],
   "host_permissions": [
     "http://localhost:3000/*",
+    "https://oms.deventerprisegroup.com/*",
     "https://dev-two-gilt.vercel.app/*",
     "https://admin-mkp.gem.gov.in/*"
   ],
@@ -14,9 +19,16 @@
   },
   "content_scripts": [
     {
-      "matches": ["https://fulfilment.gem.gov.in/*", "https://admin-mkp.gem.gov.in/*"],
-      "js": ["content.js"],
-      "css": ["style.css"],
+      "matches": [
+        "https://fulfilment.gem.gov.in/*",
+        "https://admin-mkp.gem.gov.in/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "css": [
+        "style.css"
+      ],
       "run_at": "document_idle"
     }
   ]

@@ -5,7 +5,17 @@
 //
 // Change this if Dev OMS is deployed somewhere other than here (and add the
 // new URL to host_permissions in manifest.json too):
-const API_BASE = "https://dev-two-gilt.vercel.app";
+// Dev OMS address: the "OMS Server URL" saved in the extension (same key the
+// Bid Exporter popup uses), else the default below.
+const DEFAULT_API_BASE = "https://oms.deventerprisegroup.com";
+async function omsBase() {
+  try {
+    const r = await chrome.storage.local.get("gemOmsUrl");
+    const v = String(r.gemOmsUrl || "").trim().replace(/\/+$/, "");
+    if (/^https?:\/\//.test(v)) return v;
+  } catch (e) { /* default */ }
+  return DEFAULT_API_BASE;
+}
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (!message) return;
@@ -13,7 +23,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   // Fetches the firm list for the "select your firm" dropdown, sourced from
   // Dev OMS's own companies collection instead of a free-text prompt.
   if (message.type === "GEM_GET_FIRMS") {
-    fetch(`${API_BASE}/api/companies`, { credentials: "include" })
+    omsBase().then((base) => fetch(`${base}/api/companies`, { credentials: "include" }))
       .then(async (res) => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const companies = await res.json();
@@ -30,11 +40,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === "GEM_SEND_CATALOGUE") {
-    fetch(`${API_BASE}/api/gem-sync?action=save_catalogue_links`, { credentials: "include",
+    omsBase().then((base) => fetch(`${base}/api/gem-sync?action=save_catalogue_links`, { credentials: "include",
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ firmCode: message.firmCode, rows: message.rows })
-    })
+    }))
       .then(async (res) => {
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
@@ -47,7 +57,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   }
 
   if (message.type === "GEM_SEND_STOCK") {
-    fetch(`${API_BASE}/api/gem-sync?action=save_stock_fields`, { credentials: "include",
+    omsBase().then((base) => fetch(`${base}/api/gem-sync?action=save_stock_fields`, { credentials: "include",
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -57,7 +67,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         currentStock: message.currentStock,
         minQtyPerConsignee: message.minQtyPerConsignee
       })
-    })
+    }))
       .then(async (res) => {
         const data = await res.json().catch(() => ({}));
         if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
@@ -238,7 +248,7 @@ async function fetchAllStock(firmCode, rows, sourceTabId) {
         // Stock marked invalid on GeM - deliberately not saved to OMS.
         invalidCount++;
       } else if (data && data.ready && (data.currentStock || data.minQtyPerConsignee)) {
-        const res = await fetch(`${API_BASE}/api/gem-sync?action=save_stock_fields`, { credentials: "include",
+        const res = await fetch(`${await omsBase()}/api/gem-sync?action=save_stock_fields`, { credentials: "include",
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({

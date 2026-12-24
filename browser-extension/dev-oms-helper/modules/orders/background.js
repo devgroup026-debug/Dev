@@ -11,7 +11,17 @@
 // (localhost:3000/dashboard/orders/fetch-gem-orders - Intake tab is where a
 // human picks the real orders and transfers them into the Fetched Orders
 // tab on that same page):
-const API_BASE = "https://dev-two-gilt.vercel.app";
+// Dev OMS address: the "OMS Server URL" saved in the extension (same key the
+// Bid Exporter popup uses), else the default below.
+const DEFAULT_API_BASE = "https://oms.deventerprisegroup.com";
+async function omsBase() {
+  try {
+    const r = await chrome.storage.local.get("gemOmsUrl");
+    const v = String(r.gemOmsUrl || "").trim().replace(/\/+$/, "");
+    if (/^https?:\/\//.test(v)) return v;
+  } catch (e) { /* default */ }
+  return DEFAULT_API_BASE;
+}
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (!message) return;
@@ -30,7 +40,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (message.type === "GEM_ORDERS_GET_FIRMS") {
     (async () => {
       try {
-        const res = await fetch(`${API_BASE}/api/companies`, { credentials: "include" });
+        const res = await fetch(`${await omsBase()}/api/companies`, { credentials: "include" });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const companies = await res.json();
         const firms = (Array.isArray(companies) ? companies : [])
@@ -57,7 +67,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     (async () => {
       const order = message.order;
       try {
-        const res = await fetch(`${API_BASE}/api/gem-order-intake`, { credentials: "include",
+        const res = await fetch(`${await omsBase()}/api/gem-order-intake`, { credentials: "include",
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({

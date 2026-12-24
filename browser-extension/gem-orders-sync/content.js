@@ -142,7 +142,7 @@ async function pickFirmCode() {
   const { firms, error } = await getFirmsFromBackground();
   if (/HTTP 401/.test(error)) {
     // Orders cannot be sent without a Dev OMS login either, so stop here.
-    alert("Is Chrome me Dev OMS ka login nahi hai.\n\nNaye tab me https://dev-two-gilt.vercel.app/login kholo, login karo, phir yahan dobara Fetch dabao.");
+    alert("Is Chrome me Dev OMS ka login nahi hai.\n\nNaye tab me Dev OMS (oms.deventerprisegroup.com) ka login kholo, login karo, phir yahan dobara Fetch dabao.");
     return null;
   }
 

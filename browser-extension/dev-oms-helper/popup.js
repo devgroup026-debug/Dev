@@ -13,12 +13,13 @@ const TOOLS = [
 ];
 
 const $ = (id) => document.getElementById(id);
-let state = { off: {}, errors: {} };
+const OMS_SERVERS = ["https://oms.deventerprisegroup.com", "https://dev-two-gilt.vercel.app", "http://localhost:3000"];
+let state = { off: {}, errors: {}, oms: "" };
 let current = localStorage.getItem("doh_tab") || "exporter";
 
 async function load() {
-  const r = await chrome.storage.local.get(["__dohOff", "__dohErrors"]);
-  state = { off: r.__dohOff || {}, errors: r.__dohErrors || {} };
+  const r = await chrome.storage.local.get(["__dohOff", "__dohErrors", "gemOmsUrl"]);
+  state = { off: r.__dohOff || {}, errors: r.__dohErrors || {}, oms: String(r.gemOmsUrl || "").trim().replace(/\/+$/, "") || OMS_SERVERS[0] };
 }
 
 function dotClass(t) {
@@ -58,7 +59,18 @@ function drawBody() {
 function drawTools(body) {
   const pad = document.createElement("div");
   pad.className = "pad";
-  pad.innerHTML = `<div class="note" style="margin:0 0 6px">Each tool runs on its own. If one has a problem, the others keep working. Turn a tool OFF to stop it completely.</div>`;
+  pad.innerHTML = `
+    <div class="tool" style="border-bottom:2px solid #e2e8f0">
+      <div style="flex:1;min-width:0">
+        <div class="name">OMS Server</div>
+        <div class="where">All tools send to and read from this Dev OMS. Stay logged in to it in this Chrome.</div>
+        <select id="omsUrl" style="margin-top:6px;width:100%;padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px">
+          ${OMS_SERVERS.map((u) => `<option value="${u}" ${u === state.oms ? "selected" : ""}>${u}</option>`).join("")}
+          ${OMS_SERVERS.includes(state.oms) ? "" : `<option value="${escapeHtml(state.oms)}" selected>${escapeHtml(state.oms)}</option>`}
+        </select>
+      </div>
+    </div>
+    <div class="note" style="margin:8px 0 6px">Each tool runs on its own. If one has a problem, the others keep working. Turn a tool OFF to stop it completely.</div>`;
   for (const t of TOOLS) {
     const row = document.createElement("div");
     row.className = "tool";
@@ -78,6 +90,11 @@ function drawTools(body) {
   pad.appendChild(n);
   body.appendChild(pad);
 
+  pad.querySelector("#omsUrl").onchange = async (e) => {
+    await chrome.storage.local.set({ gemOmsUrl: e.target.value });
+    await load();
+    draw();
+  };
   pad.querySelectorAll("[data-tool]").forEach((b) => (b.onclick = async () => {
     const id = b.dataset.tool;
     const off = { ...state.off, [id]: !state.off[id] };
