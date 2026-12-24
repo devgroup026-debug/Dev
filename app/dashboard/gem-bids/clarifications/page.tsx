@@ -15,7 +15,7 @@ interface Rep { at: string; text: string; status: string; respAt: string; resp: 
 interface Bid {
   _id: string; firmCode: string; gemId: string; bidNo: string; ra?: string; item?: string; qty?: any; dept?: string; ministry?: string;
   start?: string; end?: string; stage?: string; tech?: string; reason?: string; comment?: string; evalOn?: string; disq?: number; qual?: number;
-  clar?: Clar[]; rep?: Rep | null; place?: string; state?: string; org?: string; office?: string; buyer?: string;
+  clar?: Clar[]; rep?: Rep | null; place?: string; omsAddress?: string; state?: string; org?: string; office?: string; buyer?: string;
   act?: string; kind?: string; due?: string; dueSure?: boolean; what?: string; came?: string;
   alertKeyNow?: string; doneKey?: string; doneBy?: string; taskId?: string; taskNo?: string; updatedAt?: string;
 }
@@ -62,6 +62,7 @@ export default function ClarificationsPage() {
   const [error, setError] = useState("");
   const [now, setNow] = useState(() => Date.now());
   const [firmToCheck, setFirmToCheck] = useState("");
+  const [days, setDays] = useState(30);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState("");
   const [showSettings, setShowSettings] = useState(false);
@@ -133,7 +134,7 @@ export default function ClarificationsPage() {
     return bids
       .filter((x) => {
         if (b && !`${x.bidNo} ${x.ra || ""}`.toLowerCase().includes(b)) return false;
-        if (p && !`${x.place || ""} ${x.dept || ""} ${x.org || ""} ${x.office || ""} ${x.buyer || ""}`.toLowerCase().includes(p)) return false;
+        if (p && !`${x.place || ""} ${x.omsAddress || ""} ${x.dept || ""} ${x.org || ""} ${x.office || ""} ${x.buyer || ""}`.toLowerCase().includes(p)) return false;
         if (f && !`${x.firmCode} ${firmName(x.firmCode)}`.toLowerCase().includes(f)) return false;
         switch (typeNow) {
           case "reply": return needsReply(x, now);
@@ -164,7 +165,7 @@ export default function ClarificationsPage() {
     setBusy(true);
     setNotice("");
     try {
-      const d = await post({ action: "check", firmCode: firmToCheck });
+      const d = await post({ action: "check", firmCode: firmToCheck, days });
       setData((x) => (x ? { ...x, job: d.job } : x));
     } catch (e: any) {
       setNotice(e.message);
@@ -204,7 +205,7 @@ export default function ClarificationsPage() {
         Firm: b.firmCode,
         Item: b.item || "",
         Qty: b.qty ?? "",
-        Place: b.place || "",
+        Place: b.place || b.omsAddress || "",
         Department: b.dept || "",
         Organisation: b.org || "",
         Office: b.office || "",
@@ -272,7 +273,7 @@ export default function ClarificationsPage() {
               <FiAlertTriangle className="text-red-600" /> Clarification &amp; Rejection
             </h1>
             <p className="text-slate-500 text-[10px] uppercase font-bold tracking-widest mt-0.5">
-              Read from GeM by the GeM Bid Exporter extension · one firm at a time
+              Read from GeM by the DEV OMS Helper extension (Bid Exporter) · one firm at a time
             </p>
           </div>
           <div className="flex items-center gap-2">
@@ -310,6 +311,14 @@ export default function ClarificationsPage() {
                 ))}
               </select>
             </div>
+            <div className="w-full sm:w-48">
+              <label className={lbl}>Bids that ended in</label>
+              <select value={days} onChange={(e) => setDays(Number(e.target.value))} className={inp} disabled={jobLive}>
+                <option value={30}>Last 30 days (fast)</option>
+                <option value={90}>Last 90 days</option>
+                <option value={180}>Last 180 days (slow)</option>
+              </select>
+            </div>
             {jobLive ? (
               <button onClick={stopCheck} className="flex items-center gap-1.5 bg-red-600 hover:bg-red-700 text-white rounded-xl py-2 px-4 text-[11px] font-black uppercase tracking-wide">
                 <FiSquare size={12} /> Stop
@@ -324,7 +333,7 @@ export default function ClarificationsPage() {
               </button>
             )}
             <p className="text-[10px] text-slate-400 font-bold max-w-xl">
-              Log in to GeM with this firm in the Chrome that has the GeM Bid Exporter extension (v1.18+). The extension picks the check up within a minute. It only reads GeM - it never replies or uploads.
+              Log in to GeM with this firm in the Chrome that has the DEV OMS Helper extension (or GeM Bid Exporter v1.18+). The extension picks the check up within a minute. It only reads GeM - it never replies or uploads.
             </p>
           </div>
           {onFirms.length === 0 && (
@@ -409,8 +418,8 @@ export default function ClarificationsPage() {
                 <thead>
                   <tr className="text-left text-[9px] font-black uppercase tracking-wider text-slate-400 border-b border-slate-100">
                     <th className="py-2 px-2 w-6"></th>
-                    <th className="py-2 px-2">Bid No</th>
                     <th className="py-2 px-2">Firm</th>
+                    <th className="py-2 px-2">Bid No</th>
                     <th className="py-2 px-2">Place / Buyer</th>
                     <th className="py-2 px-2">Item</th>
                     <th className="py-2 px-2">Stage</th>
@@ -435,14 +444,24 @@ export default function ClarificationsPage() {
                             </button>
                           )}
                         </td>
+                        <td className="py-2 px-2">
+                          <span
+                            title={firmName(b.firmCode)}
+                            className="inline-block px-2 py-1 rounded-lg bg-indigo-600 text-white text-[10px] font-black uppercase tracking-wide whitespace-nowrap"
+                          >
+                            {b.firmCode}
+                          </span>
+                          <div className="text-[9px] text-slate-400 font-bold mt-0.5 max-w-[90px] truncate">{firmName(b.firmCode)}</div>
+                        </td>
                         <td className="py-2 px-2 whitespace-nowrap">
                           <div className="font-black text-slate-800">{b.bidNo}</div>
                           {b.ra && <div className="text-[9px] text-slate-400">RA {b.ra}</div>}
                           {b.end && <div className="text-[9px] text-slate-400">Ended {fmt(b.end)}</div>}
                         </td>
-                        <td className="py-2 px-2 font-black text-slate-700">{b.firmCode}</td>
                         <td className="py-2 px-2 max-w-[220px]">
-                          <div className="text-slate-700 font-bold">{b.place || "—"}</div>
+                          <div className="text-slate-700 font-bold">
+                            {b.place || (b.omsAddress ? <span className="font-normal line-clamp-2" title={b.omsAddress}>{b.omsAddress}</span> : "—")}
+                          </div>
                           <div className="text-[9px] text-slate-400 truncate" title={[b.org, b.office, b.dept].filter(Boolean).join(" · ")}>
                             {b.office || b.org || b.dept}
                           </div>

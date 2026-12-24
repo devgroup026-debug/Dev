@@ -46,7 +46,7 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: true, firms: await firmsView(), people: s.people, main: s.main });
     }
     if (!me.allowed) throw new ClarError(403, "You are not in the People list of this page");
-    if (body.action === "check") return NextResponse.json({ ok: true, job: await queueJob(me, String(body.firmCode || "")) });
+    if (body.action === "check") return NextResponse.json({ ok: true, job: await queueJob(me, String(body.firmCode || ""), Number(body.days)) });
     if (body.action === "stop") {
       await cancelJob();
       return NextResponse.json({ ok: true });

@@ -786,6 +786,92 @@ async function waitTabComplete(tabId, maxMs = 45000) {
   return chrome.tabs.get(tabId).catch(() => null);
 }
 
+// A bidplus.gem.gov.in tab whose GeM login works for /seller-bids.
+// Uses an open GeM tab if one is logged in; otherwise shows a GeM tab and
+// waits (up to 5 min) for the user to log in there, then goes to the bid page.
+const CLAR_LOGIN_WAIT_MS = 5 * 60 * 1000;
+const SELLER_BIDS_URL = "https://bidplus.gem.gov.in/seller-bids";
+const isBidTab = (t) => !!t && (t.url || "").startsWith("https://bidplus.gem.gov.in/");
+
+// Last reason a tab was not usable - shown to the user if the check fails.
+let clarWhy = "";
+async function clarTabLoggedIn(tab) {
+  if (!tab) { clarWhy = "tab gone"; return false; }
+  if (!isBidTab(tab)) { clarWhy = "tab is on " + ((tab.url || "").split("/")[2] || "an unknown page"); return false; }
+  if (tab.status !== "complete") { clarWhy = "tab still loading"; return false; }
+  try {
+    const [r] = await chrome.scripting.executeScript({
+      target: { tabId: tab.id },
+      func: async () => {
+        try {
+          const res = await fetch("/seller-bids", { credentials: "include" });
+          const text = await res.text();
+          const ok = res.ok && res.url.startsWith("https://bidplus.gem.gov.in/") && /csrf_bd_gem_nk/.test(text);
+          return { ok, why: ok ? "" : "seller-bids answered " + res.status + " from " + res.url.split("/")[2] + (/csrf_bd_gem_nk/.test(text) ? "" : " without the GeM token") };
+        } catch (e) {
+          return { ok: false, why: "seller-bids failed: " + e.message };
+        }
+      },
+    });
+    const v = (r && r.result) || { ok: false, why: "no answer from the tab" };
+    clarWhy = v.why;
+    return !!v.ok;
+  } catch (e) {
+    clarWhy = "could not run in the tab: " + e.message;
+    return false;
+  }
+}
+
+async function clarGetLoggedInTab(job) {
+  // 1) Any open bidplus tab that is already logged in.
+  const found = await chrome.tabs.query({ url: "https://bidplus.gem.gov.in/*" });
+  const seen = [];
+  for (const t of found) {
+    const tt = await waitTabComplete(t.id, 30000);
+    if (await clarTabLoggedIn(tt)) return { tab: tt, opened: false };
+    seen.push(clarWhy);
+  }
+  const before = found.length
+    ? `Open GeM bid tabs in this Chrome: ${found.length} (${seen.join("; ")}).`
+    : "No GeM bid tab (bidplus) is open in this Chrome profile.";
+  // 2) Logged in on another part of GeM (seller dashboard / mkp)? Opening the
+  //    bid page carries that login over. Otherwise the user logs in in this tab.
+  let tab = await chrome.tabs.create({ url: SELLER_BIDS_URL, active: false });
+  const end = Date.now() + CLAR_LOGIN_WAIT_MS;
+  let shown = false, lastNav = Date.now();
+  while (Date.now() < end) {
+    tab = await chrome.tabs.get(tab.id).catch(() => null);
+    if (!tab) throw new Error("The GeM tab was closed. Press Check again.");
+    if (tab.status === "complete") {
+      if (await clarTabLoggedIn(tab)) return { tab, opened: !shown }; // keep a tab the user logged in on
+      const url = tab.url || "";
+      const onLogin = /sso\.gem\.gov\.in|login|signin/i.test(url);
+      // Logged in now but sitting on another GeM page: go to the bid page.
+      if (!onLogin && /gem\.gov\.in/.test(url) && Date.now() - lastNav > 8000) {
+        lastNav = Date.now();
+        chrome.tabs.update(tab.id, { url: SELLER_BIDS_URL }).catch(() => {});
+      }
+      if (!shown) {
+        shown = true;
+        chrome.tabs.update(tab.id, { active: true }).catch(() => {});
+        if (tab.windowId) chrome.windows.update(tab.windowId, { focused: true }).catch(() => {});
+      }
+    }
+    const left = Math.ceil((end - Date.now()) / 60000);
+    const p = await clarApi("progress", {
+      jobId: job.id,
+      message: `Waiting for GeM login: log in with ${job.firmCode} in the GeM tab that just opened (${left} min left). ${before}`,
+      progress: 0,
+    }).catch(() => ({}));
+    if (p && p.stop) {
+      chrome.tabs.remove(tab.id).catch(() => {});
+      throw new Error("Stopped.");
+    }
+    await new Promise((r) => setTimeout(r, 4000));
+  }
+  throw new Error(`GeM login was not done within 5 minutes. ${before} Last: ${clarWhy}. Log in to GeM with ${job.firmCode} in THIS Chrome profile and press Check again.`);
+}
+
 async function pollAndMaybeRunClarCheck() {
   if (clarClaiming) return;
   clarClaiming = true;
@@ -800,18 +886,7 @@ async function pollAndMaybeRunClarCheck() {
   if (!job) return;
 
   try {
-    // Use an open GeM tab (its login decides the firm), else open a hidden one.
-    let [tab] = await chrome.tabs.query({ url: "https://bidplus.gem.gov.in/*", status: "complete" });
-    let opened = false;
-    if (!tab) {
-      tab = await chrome.tabs.create({ url: "https://bidplus.gem.gov.in/seller-bids", active: false });
-      opened = true;
-      tab = await waitTabComplete(tab.id);
-    }
-    if (!tab || !tab.url || !tab.url.startsWith("https://bidplus.gem.gov.in/")) {
-      if (opened && tab) chrome.tabs.remove(tab.id).catch(() => {});
-      throw new Error("GeM is not logged in in this Chrome. Log in to GeM with " + job.firmCode + " and press Check again.");
-    }
+    const { tab, opened } = await clarGetLoggedInTab(job);
     if (opened) {
       const m = (await chrome.storage.local.get(CLAR_TAB_KEY))[CLAR_TAB_KEY] || {};
       m[job.id] = tab.id;

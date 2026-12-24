@@ -48,7 +48,8 @@
   let token = "";
   // GeM answers empty when hit with many requests at once: max 2 at a time (queue, no polling timers).
   let busy = 0; const waiting = [];
-  const acquire = () => (busy < 2 ? (busy++, Promise.resolve()) : new Promise((r) => waiting.push(r)));
+  const MAX_AT_ONCE = 3;
+  const acquire = () => (busy < MAX_AT_ONCE ? (busy++, Promise.resolve()) : new Promise((r) => waiting.push(r)));
   const release = () => { const n = waiting.shift(); if (n) n(); else busy--; };
   async function req(url, body, tries = 6) { await acquire(); try { return await req1(url, body, tries); } finally { release(); } }
   async function req1(url, body, tries) {
@@ -74,7 +75,7 @@
   }
   async function pool(list, n, fn) {
     let i = 0;
-    await Promise.all(Array.from({ length: n }, async () => { while (i < list.length) { const k = i++; await fn(list[k], k); await sleep(150); } }));
+    await Promise.all(Array.from({ length: n }, async () => { while (i < list.length) { const k = i++; await fn(list[k], k); await sleep(60); } }));
   }
 
   async function page(p) {
@@ -228,11 +229,14 @@
     out.sort((a, b) => hot(a) - hot(b));
     let bad = 0, done = 0;
     const cache = await cacheFor(comp), party = { name: "" };
-    await pool(out, 2, async (r) => {
+    await pool(out, 3, async (r) => {
       chk();
       try { await detail(r, cache, comp); } catch (e) { if (/LOGIN|STOP/.test(e.message)) throw e; r.err = e.message; errors.push(`${r.bid}: details - ${e.message}`); }
       const pid = r.isRA && r.parentId ? r.parentId : r.id;
-      if (r.ended || r.raLive) {
+      // The buyer page is the slowest GeM call: only for bids with a clarification / rejection
+      // (or already cached). Dev OMS fills the place of the rest from its own GeM Bids data.
+      const needPlace = r.pend || r.repOpen || r.hasClar || r.hasRep || r.tech === "Disqualified" || r.disq > 0 || cache["p" + pid];
+      if ((r.ended || r.raLive) && needPlace) {
         const k = "p" + pid; let c = cache[k];
         try {
           if (!c || (!party.name && r.bp)) {
@@ -278,8 +282,14 @@
     const cacheFor = async (comp) => { cacheKey = "clarcache_" + (comp || "x"); return (await chrome.storage.local.get(cacheKey))[cacheKey] || {}; };
     try {
       const R = await run({ cacheFor, verify, days: job.days || 0, emit, stopped: () => stop, timer });
-      if (cacheKey) await chrome.storage.local.set({ [cacheKey]: R.cache });
+      // Result first; the speed-up cache is optional and must never fail the check.
       await send({ type: "CLAR_DONE", ok: true, result: { comp: R.comp, party: R.party, total: R.total, bids: R.bids, errors: R.errors } });
+      if (cacheKey) {
+        // Keep only entries of bids seen in this run, so the cache never keeps growing.
+        const keep = {};
+        for (const r of R.bids) for (const k of ["d" + r.id, "p" + r.id, "p" + (r.parentId || "")]) if (R.cache[k]) keep[k] = R.cache[k];
+        try { await chrome.storage.local.set({ [cacheKey]: keep }); } catch (e) { await chrome.storage.local.remove(cacheKey).catch(() => {}); }
+      }
     } catch (e) {
       const message = wrongFirm || MSG[e.message] || "Check stopped: " + e.message;
       await send({ type: "CLAR_DONE", ok: false, message, silent: !!wrongFirm || e.message === "STOP" }).catch(() => {});

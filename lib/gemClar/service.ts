@@ -117,11 +117,14 @@ async function giveUpStaleJobs() {
   // Nobody picked it up: the extension is not installed / Chrome is closed.
   await jobs.updateMany(
     { status: "pending", createdAt: { $lt: old } },
-    { $set: { status: "error", message: "The GeM Bid Exporter extension did not pick this up. Is Chrome open with the extension (v1.18+)?", finishedAt: new Date() } }
+    { $set: { status: "error", message: "The extension did not pick this up. Is Chrome open with DEV OMS Helper (or GeM Bid Exporter v1.18+) and the Bid Exporter tool ON?", finishedAt: new Date() } }
   );
 }
 
-export async function queueJob(user: ClarUser, firmCode: string) {
+export const CHECK_DAYS = [30, 90, 180];
+
+export async function queueJob(user: ClarUser, firmCode: string, daysIn?: number) {
+  const days = CHECK_DAYS.includes(Number(daysIn)) ? Number(daysIn) : 30;
   await giveUpStaleJobs();
   const firm = (await firmsView()).find((f) => f.firmCode === firmCode);
   if (!firm) throw new ClarError(400, "Choose a firm");
@@ -130,8 +133,8 @@ export async function queueJob(user: ClarUser, firmCode: string) {
   const busy = await jobs.findOne({ status: { $in: ["pending", "running"] } });
   if (busy) throw new ClarError(409, `A check is already running (${busy.firmCode}). Wait for it to finish.`);
   const doc = {
-    firmCode, firmName: firm.firmName, status: "pending", requestedBy: user.username,
-    createdAt: new Date(), lastSeenAt: new Date(), message: "Waiting for the GeM Bid Exporter extension…", progress: 0,
+    firmCode, firmName: firm.firmName, days, status: "pending", requestedBy: user.username,
+    createdAt: new Date(), lastSeenAt: new Date(), message: "Waiting for the DEV OMS Helper extension…", progress: 0,
   };
   const r = await jobs.insertOne(doc);
   return { ...doc, _id: r.insertedId };
@@ -156,7 +159,7 @@ export async function claimJob() {
   );
   if (!job) return null;
   const firm = (await getSettings()).firms.find((f) => f.firmCode === job.firmCode);
-  return { id: String(job._id), firmCode: job.firmCode, firmName: job.firmName, days: 180, compId: firm?.compId || "", gemParty: firm?.gemParty || "" };
+  return { id: String(job._id), firmCode: job.firmCode, firmName: job.firmName, days: job.days || 30, compId: firm?.compId || "", gemParty: firm?.gemParty || "" };
 }
 
 const jobId = (id: any) => {
@@ -239,29 +242,40 @@ export async function saveResult(id: any, body: any) {
   const newOnes: any[] = [];
   const closedTasks: any[] = [];
 
-  for (const raw of bidsIn) {
-    if (!raw || !raw.id || !raw.bid) continue;
+  // One read and one bulk write for the whole firm (a per-bid round trip ran past the server time limit).
+  const valid = bidsIn.filter((raw) => raw && raw.id && raw.bid);
+  const ids = valid.map((raw) => `${job.firmCode}|${raw.id}`);
+  const olds = new Map((await col_.find({ _id: { $in: ids } }).toArray()).map((o: any) => [o._id, o]));
+  // Buyer address from our own GeM Bids data (the extension skips that slow GeM page for most bids).
+  const gb = await (await col("gem_bids"))
+    .find({ bidNo: { $in: valid.map((raw) => String(raw.bid)) } }, { projection: { bidNo: 1, address: 1 } })
+    .toArray();
+  const addrOf = new Map(gb.map((g: any) => [g.bidNo, String(g.address || "")]));
+  const ops: any[] = [];
+  for (const raw of valid) {
     const _id = `${job.firmCode}|${raw.id}`;
-    const old = await col_.findOne({ _id });
+    const old = olds.get(_id);
     const doc: any = { firmCode: job.firmCode, gemId: String(raw.id), bidNo: String(raw.bid), updatedAt: now };
     for (const k of KEEP) if (k !== "bidNo" && raw[k] !== undefined) doc[k] = raw[k];
     doc.clar = Array.isArray(raw.clar) ? raw.clar.slice(0, 30) : [];
     doc.rep = raw.rep || null;
+    if (addrOf.get(doc.bidNo)) doc.omsAddress = addrOf.get(doc.bidNo);
     const key = alertKeyOf(doc);
     doc.alertKeyNow = key;
     const set: any = { ...doc };
     if (!old) { set.firstSeenAt = now; fresh++; }
 
-    // Open item that we have not raised yet, and its deadline has not passed.
+    // Open item that we have not raised yet (raisedKey is set only once its task exists),
+    // not marked done by hand, and its deadline has not passed.
     const due = istMs(doc.due);
-    if (key && key !== old?.alertKey && !(due && due < now.getTime())) {
-      set.alertKey = key;
+    if (key && key !== old?.raisedKey && key !== old?.doneKey && !(due && due < now.getTime())) {
       newOnes.push({ ...doc, _id });
     }
     // Replied on GeM (nothing open any more): close the task we raised.
     if (!key && old?.taskId && old?.taskOpen) closedTasks.push(old);
-    await col_.updateOne({ _id }, { $set: set }, { upsert: true });
+    ops.push({ updateOne: { filter: { _id }, update: { $set: set }, upsert: true } });
   }
+  if (ops.length) await col_.bulkWrite(ops, { ordered: false });
 
   const raised = await raiseTasks(newOnes, job, settings);
   for (const old of closedTasks) await closeTask(old);
@@ -316,7 +330,7 @@ async function raiseTasks(items: any[], job: any, s: ClarSettings) {
       );
       await (await col("gem_clar_bids")).updateOne(
         { _id: b._id },
-        { $set: { taskId: String(task._id), taskNo: task.taskNo, taskOpen: true } }
+        { $set: { taskId: String(task._id), taskNo: task.taskNo, taskOpen: true, raisedKey: alertKeyOf(b), alertKey: alertKeyOf(b) } }
       );
       // The urgent-task alert already reached `main` (unless they pressed Check themselves).
       await notifyMany(people.filter((p) => p !== main || p === by), {

@@ -1,0 +1,108 @@
+{
+  "manifest_version": 3,
+  "name": "DEV OMS Helper",
+  "version": "2.0.0",
+  "description": "Dev OMS GeM tools in one: Bid Exporter, Bill Submit, Catalogue sync, Orders sync. Each tool can be turned ON/OFF.",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEA7HSg77LYFdjHsbriW7uy6M+n15Ikc2sovO+rffa0dQX4xg0OtFKNKTVoeRYqfFUSSNBjBpv8YXjj96eGq7TWpGkBUSdfNoTzHlwNyIhGyDYfSYQ9o6DdAgwK0zTDqW8PEEhsWfiLL0QMJMg2ytrdysVrqmh7JpKzjwzMILWg6XNJU3BYHdtao4s/eIMWirjwN34ZowFLVCXhitDCeiJ1cOr65y113zdGNvwiCNidED+B+P2f6BiRhWo56FTGCRO8pYjqGcbLmIfX88tusavarsnAu9AZnCwbITGbQtni3Sv09afBQ3+WlIq24vdMIKbKYbwRlVPwY0uYP+21EVXJdwIDAQAB",
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "permissions": [
+    "activeTab",
+    "alarms",
+    "debugger",
+    "downloads",
+    "identity",
+    "notifications",
+    "scripting",
+    "storage",
+    "tabs",
+    "unlimitedStorage"
+  ],
+  "host_permissions": [
+    "http://localhost:3000/*",
+    "https://admin-mkp.gem.gov.in/*",
+    "https://bidplus.gem.gov.in/*",
+    "https://dev-two-gilt.vercel.app/*",
+    "https://fulfilment.gem.gov.in/*",
+    "https://mkp.gem.gov.in/*",
+    "https://sso.gem.gov.in/*",
+    "https://www.googleapis.com/*"
+  ],
+  "optional_host_permissions": [
+    "http://*/*",
+    "https://*/*"
+  ],
+  "background": {
+    "service_worker": "sw.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://bidplus.gem.gov.in/*"
+      ],
+      "js": [
+        "modules/exporter/lib/pdf-extract.js",
+        "modules/exporter/lib/xlsx-writer.js",
+        "modules/exporter/content.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://fulfilment.gem.gov.in/*",
+        "https://mkp.gem.gov.in/*",
+        "https://bidplus.gem.gov.in/*",
+        "https://sso.gem.gov.in/*",
+        "https://admin-mkp.gem.gov.in/*"
+      ],
+      "js": [
+        "modules/bill/content/content-gem.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://fulfilment.gem.gov.in/*",
+        "https://admin-mkp.gem.gov.in/*"
+      ],
+      "js": [
+        "modules/catalogue/content.js"
+      ],
+      "css": [
+        "modules/catalogue/style.css"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://fulfilment.gem.gov.in/*"
+      ],
+      "js": [
+        "modules/orders/content.js"
+      ],
+      "css": [
+        "modules/orders/style.css"
+      ],
+      "run_at": "document_idle"
+    }
+  ],
+  "action": {
+    "default_title": "DEV OMS Helper",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png"
+    }
+  },
+  "externally_connectable": {
+    "matches": [
+      "https://dev-two-gilt.vercel.app/*",
+      "http://localhost:3000/*"
+    ]
+  }
+}
