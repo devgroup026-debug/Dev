@@ -12,6 +12,7 @@ import CashCategory from "@/models/CashCategory";
 import CashbookEntry from "@/models/CashbookEntry";
 import { ELIGIBLE_BILL_STATUSES } from "@/lib/reconciliation/matchingEngine";
 import { CbActor, CbError, isDateStr, toPaise, todayIST } from "./server";
+import { runWithTxn } from "@/lib/mongoTxn";
 
 const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 const rupees = (paise: number) => round2(paise / 100);
@@ -22,7 +23,7 @@ export async function inTx<T>(fn: (session: ClientSession) => Promise<T>): Promi
   const session = await mongoose.startSession();
   try {
     let out!: T;
-    await session.withTransaction(async () => {
+    await runWithTxn(session, async () => {
       out = await fn(session);
     });
     return out;

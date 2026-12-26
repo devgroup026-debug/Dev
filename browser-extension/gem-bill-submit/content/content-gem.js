@@ -36,6 +36,137 @@
   init();
   checkPendingLogin();
   checkPendingCatalogueUpdate();
+  setupManualOtpHelper();
+
+  // Small on-page status box, so OTP problems are visible without DevTools.
+  function otpToast(text, kind = "info") {
+    let box = document.getElementById("__doh_otp_toast");
+    if (!box) {
+      box = document.createElement("div");
+      box.id = "__doh_otp_toast";
+      box.style.cssText = "position:fixed;right:16px;bottom:72px;z-index:2147483647;max-width:340px;padding:10px 14px;border-radius:8px;font:13px/1.4 Arial,sans-serif;color:#fff;box-shadow:0 4px 14px rgba(0,0,0,.25)";
+      document.body.appendChild(box);
+    }
+    box.style.background = kind === "error" ? "#b91c1c" : kind === "ok" ? "#15803d" : "#1e3a8a";
+    box.textContent = "DEV OMS Helper: " + text;
+    clearTimeout(box.__t);
+    box.__t = setTimeout(() => box.remove(), kind === "error" ? 20000 : 8000);
+  }
+
+  // Works on any GeM login, even one NOT started from the OMS:
+  //  - User ID page: remembers which GeM User ID is logging in.
+  //  - Password page: as soon as GeM enables the OTP box (after "Generate
+  //    OTP"), reads the newest GeM OTP mail from that login's Gmail and fills
+  //    it - no click needed. The Gmail is remembered per GeM User ID after
+  //    the first time; the small panel is only needed that first time.
+  async function setupManualOtpHelper() {
+    if (location.hostname !== "sso.gem.gov.in") return;
+
+    const loginIdField = document.querySelector("#loginid");
+    if (loginIdField) {
+      const save = () => {
+        const v = loginIdField.value.trim();
+        if (v) chrome.storage.local.set({ lastGemLoginId: v });
+      };
+      loginIdField.addEventListener("input", save);
+      loginIdField.addEventListener("change", save);
+    }
+
+    const otpField = await waitForElementMatching(() => document.querySelector("#otp"), 120000).catch(() => null);
+    if (!otpField || document.getElementById("__doh_otp_btn")) return;
+
+    const pend = await chrome.runtime.sendMessage({ type: "GET_PENDING_LOGIN" }).catch(() => null);
+    const omsDriven = pend?.data && pend.data.step === "PASSWORD"; // fillPasswordStep() fills the OTP itself
+    const { emails = [] } = (await chrome.runtime.sendMessage({ type: "LIST_LINKED_GMAILS" })) || {};
+    const { lastOtpEmail, lastGemLoginId = "", otpEmailByLogin = {} } =
+      await chrome.storage.local.get(["lastOtpEmail", "lastGemLoginId", "otpEmailByLogin"]);
+    const loginKey = lastGemLoginId.toLowerCase();
+    const knownEmail =
+      (pend?.data?.gemMailId || "").toLowerCase() ||
+      otpEmailByLogin[loginKey] ||
+      (emails.length === 1 ? emails[0] : "");
+
+    const wrap = document.createElement("div");
+    wrap.id = "__doh_otp_btn";
+    wrap.style.cssText = "position:fixed;right:16px;bottom:16px;z-index:2147483647;display:flex;gap:6px;align-items:center;background:#fff;border:1px solid #c7d2fe;border-radius:10px;padding:6px 8px;box-shadow:0 4px 14px rgba(0,0,0,.2);font:13px Arial,sans-serif";
+    const sel = document.createElement("select");
+    sel.style.cssText = "font-size:12px;padding:4px;max-width:200px";
+    const input = document.createElement("input");
+    input.type = "email";
+    input.placeholder = "Firm Gmail (OTP comes here)";
+    input.style.cssText = "font-size:12px;padding:4px 6px;width:210px;border:1px solid #94a3b8;border-radius:5px";
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.textContent = "Fill OTP from Gmail";
+    btn.style.cssText = "background:#1e3a8a;color:#fff;border:0;border-radius:6px;padding:6px 10px;cursor:pointer;font-size:12px";
+    wrap.append(sel, input, btn);
+    document.body.appendChild(wrap);
+
+    const preferred = knownEmail || lastOtpEmail || "";
+    for (const e of emails) sel.add(new Option(e, e, false, e === preferred));
+    sel.add(new Option("Other Gmail...", "__other"));
+    if (!emails.length || (preferred && !emails.includes(preferred))) sel.value = "__other";
+    if (!emails.length) sel.style.display = "none";
+    if (sel.value === "__other") input.value = preferred;
+    const showInput = () => { input.style.display = sel.value === "__other" ? "" : "none"; };
+    sel.addEventListener("change", showInput);
+    showInput();
+
+    let running = false;
+    async function fillOtp(email, auto) {
+      if (running) return;
+      running = true;
+      btn.disabled = true;
+      btn.textContent = "Reading Gmail...";
+      otpToast(`Reading the GeM OTP from ${email} (up to 2 min).` + (auto ? "" : " If a Google window opens, choose the account and press Allow."));
+      try {
+        const res = await chrome.runtime.sendMessage({ type: "FETCH_LOGIN_OTP", gemMailId: email, sinceTs: Date.now() - 10 * 60 * 1000 });
+        if (!res?.success) throw new Error(res?.error || "No answer from the extension");
+        const field = document.querySelector("#otp");
+        setNativeValue(field, res.otp);
+        fireEvents(field);
+        otpToast(`OTP ${res.otp} filled. Press Submit.`, "ok");
+        const map = { ...otpEmailByLogin };
+        if (loginKey) map[loginKey] = email;
+        await chrome.storage.local.set({ lastOtpEmail: email, otpEmailByLogin: map });
+        wrap.style.display = "none"; // done - the panel is not needed any more
+      } catch (err) {
+        otpToast("OTP not filled: " + err.message, "error");
+      } finally {
+        running = false;
+        btn.disabled = false;
+        btn.textContent = "Fill OTP from Gmail";
+      }
+    }
+
+    btn.addEventListener("click", () => {
+      const email = (sel.value === "__other" ? input.value : sel.value).trim().toLowerCase();
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+        otpToast("Type the firm's Gmail address (the one GeM sends the OTP to).", "error");
+        input.focus();
+        return;
+      }
+      fillOtp(email, false);
+    });
+
+    // Automatic: Gmail already known for this login -> fill the OTP by
+    // itself the moment GeM enables the OTP box. Panel stays hidden.
+    if (omsDriven) {
+      wrap.style.display = "none";
+      return;
+    }
+    if (knownEmail) {
+      wrap.style.display = "none";
+      const enabled = await waitForElementMatching(() => {
+        const el = document.querySelector("#otp");
+        return el && isVisible(el) && !el.disabled ? el : null;
+      }, 10 * 60 * 1000).catch(() => null);
+      if (enabled && !enabled.value) {
+        await fillOtp(knownEmail, true);
+        if (!document.querySelector("#otp")?.value) wrap.style.display = "flex"; // failed -> show the panel
+      }
+    }
+  }
 
   // GeM Login Setup's "Login" button - independent of the bill-submission
   // flow above (that only ever runs on fulfilment.gem.gov.in). GeM's real
@@ -280,6 +411,7 @@
 
     if (!data.gemMailId) {
       console.warn("[GeM Bill Auto-Submit] Is credential ka Mail ID save nahi hai - OTP manually daal ke Submit karo.");
+      otpToast("This login has no Mail ID saved in GeM Login Setup. Type the OTP, or use the Fill OTP from Gmail button.", "error");
       return;
     }
 
@@ -293,15 +425,18 @@
     }
 
     console.log(`[GeM Bill Auto-Submit] "${data.gemMailId}" se OTP fetch kar raha hu...`);
+    otpToast(`Reading the OTP from ${data.gemMailId} (up to 2 min). If a Google window opens, choose the account and press Allow.`);
     const otpResponse = await chrome.runtime.sendMessage({ type: "FETCH_LOGIN_OTP", gemMailId: data.gemMailId, sinceTs });
     if (!otpResponse?.success) {
       console.warn("[GeM Bill Auto-Submit] OTP fetch fail hua:", otpResponse?.error, "- manually daal ke Submit karo.");
+      otpToast("OTP not filled: " + (otpResponse?.error || "no answer"), "error");
       return;
     }
 
     setNativeValue(otpField, otpResponse.otp);
     fireEvents(otpField);
     console.log("[GeM Bill Auto-Submit] OTP fill kar diya:", otpResponse.otp);
+    otpToast(`OTP ${otpResponse.otp} filled.`, "ok");
 
     const submitBtn = await waitForElementMatching(() => {
       const el = document.querySelector("#finalSubmit");
@@ -565,6 +700,7 @@
     const otpResponse = await chrome.runtime.sendMessage({ type: "FETCH_LOGIN_OTP", gemMailId: data.gemMailId, sinceTs });
     if (!otpResponse?.success) {
       console.warn("[GeM Bill Auto-Submit] OTP fetch fail hua:", otpResponse?.error);
+      otpToast("OTP not filled: " + (otpResponse?.error || "no answer"), "error");
       return;
     }
     setNativeValue(otpField, otpResponse.otp);
@@ -1528,16 +1664,19 @@
 
     const otpBox = await waitForElement("#otp_box", MAX_WAIT_MS);
 
+    otpToast(`Reading the e-verify OTP from ${data.gmailAccountEmail} (up to 2 min). If a Google window opens, choose the account and press Allow.`);
     const otpResponse = await chrome.runtime.sendMessage({
       type: "FETCH_OTP_FROM_GMAIL",
       gmailAccountEmail: data.gmailAccountEmail,
     });
     if (!otpResponse?.success) {
+      otpToast("OTP not filled: " + (otpResponse?.error || "no answer"), "error");
       throw new Error("OTP fetch fail: " + (otpResponse?.error || "unknown error"));
     }
 
     setNativeValue(otpBox, otpResponse.otp);
     otpBox.dispatchEvent(new Event("input", { bubbles: true }));
+    otpToast(`OTP ${otpResponse.otp} filled.`, "ok");
 
     const verifyBtn = await waitForElement("#otp_reference");
     verifyBtn.click();

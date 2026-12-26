@@ -1,5 +1,6 @@
 import { ObjectId, type Db, type MongoClient } from "mongodb";
 import { syncPurchaseRequest } from "@/lib/syncPurchaseRequest";
+import { runWithTxn } from "@/lib/mongoTxn";
 
 // Master item + linked names (aliases) + merge / undo for the Stock page.
 //
@@ -195,7 +196,7 @@ export async function mergeItems(client: MongoClient, db: Db, input: MergeInput)
 
   const session = client.startSession();
   try {
-    await session.withTransaction(async () => {
+    await runWithTxn(session, async () => {
       moves.length = 0;
       // 1. Retire the other items first (frees their names for the master).
       for (const o of others) {
@@ -346,7 +347,7 @@ export async function undoMerge(client: MongoClient, db: Db, logIdRaw: string, u
 
   const session = client.startSession();
   try {
-    await session.withTransaction(async () => {
+    await runWithTxn(session, async () => {
       const masterSet = { itemName: log.masterNameBefore, aliases: masterAliases, aliasKeys: masterAliases.map(normName) };
       await db.collection("stock").updateOne(
         { sku: log.masterSku },

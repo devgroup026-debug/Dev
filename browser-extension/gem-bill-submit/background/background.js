@@ -629,6 +629,13 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
+  if (message.type === "LIST_LINKED_GMAILS") {
+    chrome.storage.local.get("gmailTokensByEmail").then(({ gmailTokensByEmail = {} }) => {
+      sendResponse({ success: true, emails: Object.keys(gmailTokensByEmail) });
+    });
+    return true;
+  }
+
   if (message.type === "FETCH_LOGIN_OTP") {
     // payload: { gemMailId, sinceTs } - sent from content-gem.js's GeM
     // Login OTP step (distinct from the bill-submission OTP fetch above,
@@ -673,42 +680,108 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 // at all, so it keeps working even after the browser restarts or a day passes.
 
 // Silent attempt — koi UI nahi dikhta agar successful ho
+// Without a client secret (only the Client ID is set up) the code grant
+// cannot be exchanged, so the old implicit grant is used instead: a ~1 hour
+// access token, renewed silently (prompt=none) from the Google login in this
+// Chrome whenever it runs out - see renewWithoutSecret below.
+const NO_SECRET = !OAUTH_CLIENT_SECRET || /REPLACE_WITH/.test(OAUTH_CLIENT_SECRET);
+
+function tokenFromRedirect(redirectUrl) {
+  const p = new URLSearchParams(new URL(redirectUrl).hash.replace(/^#/, ""));
+  const accessToken = p.get("access_token");
+  if (!accessToken) throw new Error(p.get("error_description") || p.get("error") || "Access token nahi mila.");
+  assertGmailScope(p.get("scope"));
+  return { accessToken, refreshToken: null, expiresIn: Number(p.get("expires_in")) || 3600 };
+}
+
+async function renewWithoutSecret(tokenData) {
+  if (!NO_SECRET || !tokenData || !tokenData.email) return null;
+  const fresh = await trySilentAuth(tokenData.email);
+  if (!fresh) return null;
+  return { ...tokenData, accessToken: fresh.accessToken, expiresAt: Date.now() + fresh.expiresIn * 1000 };
+}
+
+// Google login in a NORMAL Chrome tab instead of launchWebAuthFlow. That API
+// allows only one flow at a time in the whole browser ("Only one web auth
+// flow is allowed at a time") and a stuck/hidden one blocks every new try.
+// A tab has no such limit: we watch it until Google redirects to
+// REDIRECT_URI, read the URL, and close the tab.
+function authViaTab(authUrl) {
+  return new Promise((resolve, reject) => {
+    chrome.tabs.create({ url: authUrl, active: true }, (tab) => {
+      if (chrome.runtime.lastError || !tab) {
+        reject(new Error(chrome.runtime.lastError?.message || "Could not open the Google login tab."));
+        return;
+      }
+      const tabId = tab.id;
+      let done = false;
+      const finish = (fn, arg) => {
+        if (done) return;
+        done = true;
+        chrome.tabs.onUpdated.removeListener(onUpdated);
+        chrome.tabs.onRemoved.removeListener(onRemoved);
+        clearTimeout(timer);
+        fn(arg);
+      };
+      const onUpdated = (id, info, t) => {
+        if (id !== tabId) return;
+        const url = info.url || (t && t.url) || "";
+        if (url.startsWith(REDIRECT_URI)) {
+          chrome.tabs.remove(tabId, () => void chrome.runtime.lastError);
+          finish(resolve, url);
+        }
+      };
+      const onRemoved = (id) => {
+        if (id === tabId) finish(reject, new Error("The Google login tab was closed before Allow was pressed."));
+      };
+      chrome.tabs.onUpdated.addListener(onUpdated);
+      chrome.tabs.onRemoved.addListener(onRemoved);
+      const timer = setTimeout(() => {
+        chrome.tabs.remove(tabId, () => void chrome.runtime.lastError);
+        finish(reject, new Error("Google login was not finished within 5 minutes."));
+      }, 5 * 60 * 1000);
+    });
+  });
+}
+
+// Silent renewal is done with the refresh token (client secret present), so
+// no hidden Google window is ever opened. Only the no-secret setup needs it.
 async function trySilentAuth(email) {
+  if (!NO_SECRET) return null;
   const authUrl = buildAuthUrl(email, /* interactive */ false);
   try {
     const responseUrl = await new Promise((resolve, reject) => {
       chrome.identity.launchWebAuthFlow({ url: authUrl, interactive: false }, (responseUrl) => {
-        if (chrome.runtime.lastError || !responseUrl) {
-          reject(new Error(chrome.runtime.lastError?.message || "Silent auth fail."));
-        } else {
-          resolve(responseUrl);
-        }
+        const lastError = chrome.runtime.lastError;
+        if (lastError || !responseUrl) reject(new Error(lastError?.message || "Silent auth fail."));
+        else resolve(responseUrl);
       });
     });
-    const code = parseCodeFromRedirect(responseUrl);
-    return await exchangeCodeForTokens(code);
+    return tokenFromRedirect(responseUrl);
   } catch {
-    return null; // silent fail hua — interactive fallback chalega
+    return null;
   }
 }
 
-// Interactive attempt — login_hint se email PRE-FILLED hoga, poori account list nahi dikhegi
+// Interactive: opens Google's login in a tab, account pre-selected via login_hint.
 async function tryInteractiveAuth(email) {
-  const authUrl = buildAuthUrl(email, /* interactive */ true);
-  const responseUrl = await new Promise((resolve, reject) => {
-    chrome.identity.launchWebAuthFlow({ url: authUrl, interactive: true }, (responseUrl) => {
-      if (chrome.runtime.lastError || !responseUrl) {
-        reject(new Error(chrome.runtime.lastError?.message || "Authorization cancel/fail hua."));
-      } else {
-        resolve(responseUrl);
-      }
-    });
-  });
+  const responseUrl = await authViaTab(buildAuthUrl(email, /* interactive */ true));
+  if (NO_SECRET) return tokenFromRedirect(responseUrl);
   const code = parseCodeFromRedirect(responseUrl);
   return exchangeCodeForTokens(code);
 }
 
 function buildAuthUrl(email, interactive) {
+  if (NO_SECRET) {
+    return `https://accounts.google.com/o/oauth2/v2/auth?${new URLSearchParams({
+      client_id: OAUTH_CLIENT_ID,
+      response_type: "token",
+      redirect_uri: REDIRECT_URI,
+      scope: "https://www.googleapis.com/auth/gmail.readonly email",
+      login_hint: email,
+      prompt: interactive ? "consent" : "none",
+    }).toString()}`;
+  }
   const params = new URLSearchParams({
     client_id: OAUTH_CLIENT_ID,
     response_type: "code",
@@ -751,6 +824,7 @@ async function exchangeCodeForTokens(code) {
   });
   const data = await res.json();
   if (!res.ok) throw new Error(data.error_description || data.error || "Token exchange fail hua.");
+  assertGmailScope(data.scope);
   return { accessToken: data.access_token, refreshToken: data.refresh_token || null, expiresIn: data.expires_in };
 }
 
@@ -854,6 +928,13 @@ async function getStoredTokenForFirm(firmCode) {
     }
   }
 
+  // No client secret: renew silently from the Google login in this Chrome.
+  const renewed = await renewWithoutSecret(tokenData);
+  if (renewed) {
+    gmailTokens[firmCode] = renewed;
+    await chrome.storage.local.set({ gmailTokens });
+    return renewed;
+  }
   return null; // old token predates this fix (no refreshToken saved) - needs one real re-link
 }
 
@@ -881,10 +962,27 @@ async function getStoredTokenForEmail(email) {
     }
   }
 
+  const renewed = await renewWithoutSecret(tokenData);
+  if (renewed) {
+    gmailTokensByEmail[email.toLowerCase()] = renewed;
+    await chrome.storage.local.set({ gmailTokensByEmail });
+    return renewed;
+  }
   return null; // old token predates this fix (no refreshToken saved) - needs one real re-link
 }
 
-async function linkGmailAccountForEmail(email) {
+// Two OTP requests for the same Gmail at once (auto step + the page button)
+// share ONE Google login instead of opening two.
+const linkInFlight = new Map();
+function linkGmailAccountForEmail(email) {
+  const key = String(email || "").toLowerCase();
+  if (!linkInFlight.has(key)) {
+    linkInFlight.set(key, linkGmailAccountForEmailNow(email).finally(() => linkInFlight.delete(key)));
+  }
+  return linkInFlight.get(key);
+}
+
+async function linkGmailAccountForEmailNow(email) {
   let tokenResult = await trySilentAuth(email);
   if (!tokenResult) {
     tokenResult = await tryInteractiveAuth(email);
@@ -915,6 +1013,22 @@ async function linkGmailAccountForEmail(email) {
 // "from:noreply@gem.gov.in subject:OTP" query confirmed for the
 // bill-submission e-verify OTP, since it's the same institution and both are
 // GeM OTP mails, but this specific email hasn't been seen live yet.
+// Google's consent page has a checkbox for Gmail. If it was left unticked the
+// token cannot read mail - refuse to save such a token, with a clear message.
+const GMAIL_SCOPE_MISSING =
+  "Gmail permission was not given. In the Google tab, TICK the box 'Read / View your email messages and settings', then press Continue.";
+function assertGmailScope(scope) {
+  if (scope && !/gmail\.readonly|mail\.google\.com/.test(scope)) throw new Error(GMAIL_SCOPE_MISSING);
+}
+
+async function forgetGmailToken(email) {
+  const key = String(email || "").toLowerCase();
+  const { gmailTokensByEmail = {}, gmailTokens = {} } = await chrome.storage.local.get(["gmailTokensByEmail", "gmailTokens"]);
+  delete gmailTokensByEmail[key];
+  for (const k of Object.keys(gmailTokens)) if ((gmailTokens[k]?.email || "").toLowerCase() === key) delete gmailTokens[k];
+  await chrome.storage.local.set({ gmailTokensByEmail, gmailTokens });
+}
+
 async function fetchLoginOtp(email, sinceTs) {
   if (!email) {
     throw new Error("Is credential ka Mail ID save nahi hai - GeM Login Setup me pehle wo bhi bharo.");
@@ -931,7 +1045,17 @@ async function fetchLoginOtp(email, sinceTs) {
     throw new Error(`"${email}" ka Gmail account link nahi ho paya.`);
   }
 
-  return pollGmailForOtp(tokenData.accessToken, sinceTs);
+  try {
+    return await pollGmailForOtp(tokenData.accessToken, sinceTs);
+  } catch (err) {
+    if (!/insufficient authentication scopes|invalid credentials|unauthenticated/i.test(err.message)) throw err;
+    // Old token without Gmail permission: forget it and log in again once.
+    await forgetGmailToken(email);
+    await linkGmailAccountForEmail(email);
+    const fresh = await getStoredTokenForEmail(email);
+    if (!fresh) throw new Error(GMAIL_SCOPE_MISSING);
+    return pollGmailForOtp(fresh.accessToken, sinceTs);
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -968,11 +1092,13 @@ async function pollGmailForOtp(accessToken, acceptAfterMs) {
   // most-recent-N results. subject:OTP (a single word, not the full phrase
   // in quotes - that failed once before, possibly a tokenization/
   // punctuation mismatch) narrows it back down reliably.
-  const query = encodeURIComponent("from:noreply@gem.gov.in subject:OTP");
+  // Wider net: any gem.gov.in sender, any folder (Spam too), last day only.
+  // The body is still checked for an OTP and the time cutoff below.
+  const query = encodeURIComponent("from:gem.gov.in newer_than:1d in:anywhere");
 
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     const listRes = await fetch(
-      `https://www.googleapis.com/gmail/v1/users/me/messages?q=${query}&maxResults=5`,
+      `https://www.googleapis.com/gmail/v1/users/me/messages?q=${query}&maxResults=8&includeSpamTrash=true`,
       { headers: { Authorization: `Bearer ${accessToken}` } }
     );
     const listData = await listRes.json();
@@ -986,7 +1112,7 @@ async function pollGmailForOtp(accessToken, acceptAfterMs) {
     }
 
     console.log(
-      `[GeM Bill Auto-Submit] OTP poll attempt ${attempt + 1}/${maxAttempts}: ${listData.messages?.length || 0} message(s) matched query "from:noreply@gem.gov.in subject:OTP".`
+      `[GeM Bill Auto-Submit] OTP poll attempt ${attempt + 1}/${maxAttempts}: ${listData.messages?.length || 0} message(s) matched the GeM mail query.`
     );
 
     if (listData.messages && listData.messages.length > 0) {
@@ -1044,7 +1170,11 @@ function extractOtpFromText(rawText) {
   // Government e-Marketplace is 396507. This OTP is valid for 10 minutes."
   // Matching "is <6 digits>" (rather than a bare \d{6}) avoids accidentally
   // grabbing an unrelated 6-digit number elsewhere in the email/footer.
-  const match = text.match(/\bis\s+(\d{6})\b/i);
+  if (!/otp|one time password|verification code/i.test(text)) return null;
+  const match =
+    text.match(/\bis\s*:?\s*(\d{6})\b/i) ||
+    text.match(/(?:otp|password|code)[^0-9]{0,40}(\d{6})\b/i) ||
+    text.match(/\b(\d{6})\b[^0-9]{0,30}(?:is your|is the)\s+(?:otp|one time|verification)/i);
   return match ? match[1] : null;
 }
 

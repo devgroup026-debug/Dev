@@ -3,6 +3,7 @@ import { ObjectId } from "mongodb";
 import { getPricelistDb } from "@/lib/pricelist/db";
 import { applyDiscount } from "@/lib/pricelist/applyDiscount";
 import { diffAgainstActive } from "@/lib/pricelist/diff";
+import { runWithTxn } from "@/lib/mongoTxn";
 
 export const runtime = "nodejs";
 
@@ -39,7 +40,7 @@ export async function POST(req: Request) {
 
     const session = client.startSession();
     try {
-      await session.withTransaction(async () => {
+      await runWithTxn(session, async () => {
         await db.collection("pricelists").insertOne(
           {
             _id: pricelistId,

@@ -6,6 +6,7 @@ import { syncPurchaseRequest } from "@/lib/syncPurchaseRequest";
 import SellerOrder from "@/models/SellerOrder";
 import { normUnit } from "@/lib/unitConversion";
 import { ADVANCE_MERGE_STATUSES, OFFICIAL_MERGE_STATUSES, allocateAdvanceQty, normalizeInstitute } from "@/lib/advanceMerge";
+import { runWithTxn } from "@/lib/mongoTxn";
 
 class MergeError extends Error {
   constructor(message: string, public status = 400) { super(message); }
@@ -54,7 +55,7 @@ export async function POST(req: Request) {
     const session = await mongoose.startSession();
     let result: any = null;
     try {
-      await session.withTransaction(async () => {
+      await runWithTxn(session, async () => {
         const officials: any[] = await SellerOrder.find({ _id: { $in: newOrderIds } }).session(session);
         const advances: any[] = await SellerOrder.find({ _id: { $in: advanceOrderIds } }).session(session);
 

@@ -3,6 +3,7 @@ import clientPromise from "@/lib/mongodb";
 import { ObjectId } from "mongodb";
 import { syncPurchaseRequest } from "@/lib/syncPurchaseRequest";
 import { resolveOrderUnit, round3, UnitError } from "@/lib/unitConversion";
+import { runWithTxn } from "@/lib/mongoTxn";
 
 // A seller's registered instituteName is the single source of truth - same
 // helper as app/api/seller-orders/route.ts.
@@ -67,7 +68,7 @@ export async function POST(req: Request) {
     const stockBumps: { itemSku: string; orderQty: number; itemId: any; itemName: string; category: string; unit: string; orderNo: string }[] = [];
 
     try {
-      await session.withTransaction(async () => {
+      await runWithTxn(session, async () => {
         savedOrders.length = 0;
         stockBumps.length = 0;
 

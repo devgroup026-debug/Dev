@@ -42,3 +42,7 @@ next-env.d.ts
 
 Duplicate_Items_Audit.xlsx
 ~$*.xlsx
+
+# Bill Submit Google OAuth client (secret - never commit)
+browser-extension/oauth.local.json
+browser-extension/dev-oms-helper/modules/bill/oauth-config.js
