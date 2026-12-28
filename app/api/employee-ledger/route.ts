@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import mongoose from "mongoose";
 import { MONGOOSE_OPTS } from "@/lib/mongoOptions";
 import EmployeeLedger from "@/models/EmployeeLedger";
+import { sessionName } from "@/lib/auth";
 
 async function connectMongoose() {
   if (mongoose.connection.readyState !== 1 && process.env.MONGODB_URI) {
@@ -172,6 +173,7 @@ export async function POST(req: Request) {
   try {
     await connectMongoose();
     const body = await req.json();
+    body.createdBy = await sessionName(req); // from the login, never from the browser
 
     if (new URL(req.url).searchParams.get("action") === "approve_salary") {
       return await approveSalary(body);

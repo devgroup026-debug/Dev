@@ -2,6 +2,9 @@ import { NextResponse } from "next/server";
 import mongoose from "mongoose";
 import { MONGOOSE_OPTS } from "@/lib/mongoOptions";
 import UrgentTask from "@/models/UrgentTask";
+import { getSessionUser, loginRequired } from "@/lib/auth";
+
+const bossOnly = () => NextResponse.json({ error: "Only a boss can do this" }, { status: 403 });
 
 async function connectMongoose() {
   if (mongoose.connection.readyState !== 1 && process.env.MONGODB_URI) {
@@ -34,8 +37,11 @@ function withEscalation(doc: any) {
 export async function GET(req: Request) {
   try {
     await connectMongoose();
+    const me = await getSessionUser(req);
+    if (!me) return loginRequired();
     const { searchParams } = new URL(req.url);
-    const username = searchParams.get("username");
+    // ?username= only ever means "my own" tasks - the name comes from the login.
+    const username = searchParams.get("username") ? me.username : "";
 
     if (username) {
       const tasks = await UrgentTask.find({
@@ -47,6 +53,7 @@ export async function GET(req: Request) {
       return NextResponse.json(tasks.map(withEscalation));
     }
 
+    if (!me.isBoss) return bossOnly(); // every user's tasks: the owner dashboard only
     const tasks = await UrgentTask.find({ status: { $in: ["pending", "snoozed"] } })
       .sort({ createdAt: 1 })
       .lean();
@@ -61,10 +68,14 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   try {
     await connectMongoose();
-    const { description, assignedTo, assignedBy } = await req.json();
+    const me = await getSessionUser(req);
+    if (!me) return loginRequired();
+    if (!me.isBoss) return bossOnly();
+    const { description, assignedTo } = await req.json();
+    const assignedBy = me.username;
 
-    if (!description?.trim() || !assignedTo || !assignedBy) {
-      return NextResponse.json({ error: "description, assignedTo and assignedBy are required" }, { status: 400 });
+    if (!description?.trim() || !assignedTo) {
+      return NextResponse.json({ error: "description and assignedTo are required" }, { status: 400 });
     }
 
     const task = await UrgentTask.create({ description: description.trim(), assignedTo, assignedBy });

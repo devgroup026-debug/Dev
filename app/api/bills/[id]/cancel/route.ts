@@ -4,6 +4,7 @@ import { ObjectId } from "mongodb";
 import mongoose from "mongoose";
 import { MONGOOSE_OPTS } from "@/lib/mongoOptions";
 import { cancelSellerOrder } from "@/lib/cancelSellerOrder";
+import { sessionName } from "@/lib/auth";
 
 // POST /api/bills/[id]/cancel - cancels every seller order this bill was
 // generated from (restoring stock as needed) and tags the bill itself as
@@ -15,7 +16,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
       return NextResponse.json({ error: "Invalid bill id" }, { status: 400 });
     }
 
-    const { userName } = await req.json().catch(() => ({}));
+    const userName = await sessionName(req); // from the login, never from the browser
 
     const client = await clientPromise;
     const db = client.db();

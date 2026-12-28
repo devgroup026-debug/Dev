@@ -2,6 +2,7 @@
 import { useState, useEffect, useMemo } from "react";
 import { FiKey, FiUser, FiLock, FiMail, FiSave, FiEdit3, FiSearch, FiX, FiEye, FiEyeOff, FiTrash2, FiPlus, FiLogIn } from "react-icons/fi";
 import { triggerGemLogin, syncCurrentUserToExtension } from "@/lib/triggerGemSubmit";
+import { revealGemCred } from "@/lib/gemCredClient";
 
 interface Company {
   _id: string;
@@ -13,7 +14,7 @@ interface GemCredential {
   _id: string;
   firmCode: string;
   gemUserId: string;
-  gemPassword: string;
+  hasPassword: boolean; // the list never carries the password itself
   gemMailId: string;
   updatedAt: string;
 }
@@ -41,6 +42,8 @@ export default function GemCredentialsPanel() {
   const [showModal, setShowModal] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [revealedRows, setRevealedRows] = useState<Set<string>>(new Set());
+  // Passwords read on demand (eye button), kept only while this panel is open.
+  const [shownPasswords, setShownPasswords] = useState<Record<string, string>>({});
   const [loggingInFirm, setLoggingInFirm] = useState<string | null>(null);
 
   useEffect(() => {
@@ -127,7 +130,7 @@ export default function GemCredentialsPanel() {
     setFormData({
       firmCode: cred.firmCode,
       gemUserId: cred.gemUserId || "",
-      gemPassword: cred.gemPassword || "",
+      gemPassword: "", // blank = keep the saved password
       gemMailId: cred.gemMailId || "",
     });
     setIsEditing(true);
@@ -178,7 +181,16 @@ export default function GemCredentialsPanel() {
     }
   };
 
-  const toggleReveal = (firmCode: string) => {
+  const toggleReveal = async (firmCode: string) => {
+    if (!revealedRows.has(firmCode) && shownPasswords[firmCode] === undefined) {
+      try {
+        const c = await revealGemCred(firmCode);
+        setShownPasswords((p) => ({ ...p, [firmCode]: c.gemPassword }));
+      } catch (err: any) {
+        alert(err.message);
+        return;
+      }
+    }
     setRevealedRows((prev) => {
       const next = new Set(prev);
       if (next.has(firmCode)) next.delete(firmCode);
@@ -190,13 +202,14 @@ export default function GemCredentialsPanel() {
   const firmName = (firmCode: string) => companies.find((c) => c.firmCode === firmCode)?.firmName || firmCode;
 
   const handleLogin = async (cred: GemCredential) => {
-    if (!cred.gemUserId || !cred.gemPassword) {
+    if (!cred.gemUserId || !cred.hasPassword) {
       alert("Save the User ID and Password first.");
       return;
     }
     setLoggingInFirm(cred.firmCode);
     try {
-      await triggerGemLogin({ gemUserId: cred.gemUserId, gemPassword: cred.gemPassword, gemMailId: cred.gemMailId });
+      const full = await revealGemCred(cred.firmCode);
+      await triggerGemLogin({ gemUserId: full.gemUserId, gemPassword: full.gemPassword, gemMailId: full.gemMailId });
     } catch (err: any) {
       alert("GeM login did not start: " + err.message);
     } finally {
@@ -283,8 +296,8 @@ export default function GemCredentialsPanel() {
                       <td className="p-5 font-bold text-slate-700 text-xs">{cred.gemUserId || "---"}</td>
                       <td className="p-5 font-bold text-slate-700 text-xs">
                         <div className="flex items-center gap-2">
-                          <span className="font-mono">{revealed ? (cred.gemPassword || "---") : "••••••••"}</span>
-                          {cred.gemPassword && (
+                          <span className="font-mono">{revealed ? (shownPasswords[cred.firmCode] || "---") : cred.hasPassword ? "••••••••" : "---"}</span>
+                          {cred.hasPassword && (
                             <button
                               type="button"
                               onClick={() => toggleReveal(cred.firmCode)}
@@ -399,7 +412,7 @@ export default function GemCredentialsPanel() {
                     type={showPassword ? "text" : "password"}
                     value={formData.gemPassword}
                     className="w-full pl-12 pr-12 py-4 bg-slate-50 border border-slate-200 rounded-2xl outline-none font-bold text-slate-700 focus:ring-4 focus:ring-orange-500/10 transition-all"
-                    placeholder="GeM portal password"
+                    placeholder={isEditing ? "Leave blank to keep the saved password" : "GeM portal password"}
                     onChange={(e) => setFormData({ ...formData, gemPassword: e.target.value })}
                     autoComplete="new-password"
                   />

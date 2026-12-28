@@ -44,10 +44,16 @@ export function readSession(req: Request): Session | null {
   return verifySessionToken(raw?.slice(SESSION_COOKIE.length + 1));
 }
 
+// Secure (HTTPS only) on any production server, not only Vercel.
+// COOKIE_SECURE=false turns it off for a server reached over plain http.
+const secureCookie = process.env.COOKIE_SECURE
+  ? process.env.COOKIE_SECURE === "true"
+  : process.env.NODE_ENV === "production";
+
 export const sessionCookieOptions = {
   httpOnly: true,
   sameSite: "lax" as const,
-  secure: !!process.env.VERCEL,
+  secure: secureCookie,
   path: "/",
   maxAge: SESSION_SECONDS,
 };

@@ -4,6 +4,7 @@ import Item from "@/models/Item";
 import mongoose from "mongoose";
 import dbConnect from "@/lib/dbConnect";
 import { findNameClash } from "@/lib/stockMerge";
+import { sessionName } from "@/lib/auth";
 
 async function connectDB() {
   await clientPromise;
@@ -33,6 +34,7 @@ export async function POST(req: Request) {
   try {
     await connectDB();
     const data = await req.json();
+    data.createdBy = await sessionName(req); // from the login, never from the browser
 
     // No index/query ever guarded against re-adding an item that already
     // exists under a different SKU - a case/whitespace-insensitive name

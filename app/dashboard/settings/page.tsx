@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useState, useEffect } from "react";
 import { FiChevronDown, FiChevronUp } from "react-icons/fi";
 import { CB_PERMISSIONS } from "@/lib/cashbook/client";
+import ExtTokensPanel from "@/components/ExtTokensPanel";
 
 // Define the initial state so we can reuse it to clear the form
 const initialState = {
@@ -468,6 +469,9 @@ export default function ManageUsers() {
                         </table>
                     </div>
                 </div>
+                <BlockGuard permission="boss">
+                    <ExtTokensPanel usernames={(users as any[]).map((u) => u.username).filter(Boolean)} />
+                </BlockGuard>
             </div>
         </BlockGuard>
     );

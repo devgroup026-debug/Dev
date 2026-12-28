@@ -3,6 +3,7 @@ import clientPromise from "@/lib/mongodb";
 import { ObjectId } from "mongodb";
 import { applyImport } from "@/lib/gemBids/applyImport";
 import { applySubmittedStatusUpdates } from "@/lib/gemBids/applySubmittedStatus";
+import { sessionName } from "@/lib/auth";
 
 const DB_NAME = "dev_oms_db";
 
@@ -32,6 +33,7 @@ export async function OPTIONS() {
 export async function POST(req: Request) {
   try {
     const body = await req.json();
+    body.userName = await sessionName(req); // from the login, never from the browser
     const { runId, rows, userName, submittedStatusUpdates, keywordExcludedCount, keywordExcludedSample } = body;
     if (!runId || !ObjectId.isValid(runId) || !Array.isArray(rows)) {
       return NextResponse.json({ error: "runId and rows are required" }, { status: 400, headers: corsHeaders });

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import clientPromise from "@/lib/mongodb";
 import { applyImport } from "@/lib/gemBids/applyImport";
+import { sessionName } from "@/lib/auth";
 
 const DB_NAME = "dev_oms_db";
 
@@ -25,6 +26,7 @@ export async function OPTIONS() {
 export async function POST(req: Request) {
   try {
     const body = await req.json();
+    body.userName = await sessionName(req); // from the login, never from the browser
     const { rows, fileName, userName, source } = body;
     if (!Array.isArray(rows) || rows.length === 0) {
       return NextResponse.json({ error: "rows are required" }, { status: 400, headers: corsHeaders });

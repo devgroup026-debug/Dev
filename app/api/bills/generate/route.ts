@@ -3,6 +3,7 @@ import clientPromise from "@/lib/mongodb";
 import { ObjectId } from "mongodb";
 import { generateBillPdf, BillPdfData } from "@/lib/generateBillPdf";
 import { uploadFileToR2Bills } from "@/lib/r2Bills";
+import { sessionName } from "@/lib/auth";
 
 function decideBillType(company: any): "TAX_INVOICE" | "BILL_OF_SUPPLY" {
   if (!company.gstin) return "BILL_OF_SUPPLY";
@@ -97,6 +98,7 @@ async function registerManualInvoiceNumber(db: any, firmCode: string, prefix: st
 export async function POST(req: Request) {
   try {
     const body = await req.json();
+    body.createdBy = await sessionName(req); // from the login, never from the browser
     const { firmCode: rawFirmCode, contractNo, contractNos, numberMode, manualNumber, lineOverrides, createdBy } = body;
     const firmCode = (rawFirmCode || "").trim().toUpperCase();
 

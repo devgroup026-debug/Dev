@@ -1,4 +1,4 @@
-DEV OMS Helper 2.2.7 - generated, do not edit here.
+DEV OMS Helper 2.3.0 - generated, do not edit here.
 Edit the tool folders (gem-bid-exporter, gem-bill-submit, gem-catalogue-sync, gem-orders-sync),
 then run: node browser-extension/build-dev-oms-helper.cjs
 Helper screens (popup, icons, shim) live in browser-extension/dev-oms-helper-src.

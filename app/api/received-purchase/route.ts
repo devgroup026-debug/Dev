@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import clientPromise from "@/lib/mongodb";
 import { ObjectId } from "mongodb";
 import { round3 } from "@/lib/unitConversion";
+import { sessionName } from "@/lib/auth";
 
 export async function POST(req: Request) {
   try {
@@ -176,7 +177,7 @@ export async function PATCH(req: NextRequest) {
   try {
     const client = await clientPromise;
     const db = client.db("dev_oms_db");
-    const { id, receivedQty, rate, userName } = await req.json();
+    const { id, receivedQty, rate, userName } = { ...(await req.json()), userName: await sessionName(req) }; // userName from the login
 
     if (!id) return NextResponse.json({ error: "ID is required" }, { status: 400 });
 

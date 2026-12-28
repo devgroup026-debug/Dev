@@ -1,5 +1,12 @@
 import { NextResponse } from "next/server";
 import { extractCaptchaTextFromImage } from "@/lib/gemini";
+import clientPromise from "@/lib/mongodb";
+import { clientIp, hit } from "@/lib/rateLimit";
+
+// Open to GeM pages without a login (see proxy.ts), so calls are limited per IP
+// to keep the Gemini quota safe: 60 captchas in 10 minutes is plenty for a person.
+const OCR_LIMIT = 60;
+const OCR_WINDOW_MS = 10 * 60 * 1000;
 
 // POST /api/gem-captcha-ocr — { imageDataUrl: "data:image/png;base64,..." }
 // Called DIRECTLY from the GeM Bill Auto-Submit browser extension's content
@@ -35,6 +42,11 @@ export async function OPTIONS() {
 
 export async function POST(req: Request) {
   try {
+    const ip = clientIp(req) || "unknown";
+    const n = await hit((await clientPromise).db(), `ocr:ip:${ip}`, OCR_WINDOW_MS);
+    if (n > OCR_LIMIT) {
+      return NextResponse.json({ error: "Too many captcha reads, wait a few minutes" }, { status: 429, headers: CORS_HEADERS });
+    }
     const { imageDataUrl } = await req.json();
     const match = typeof imageDataUrl === "string" && imageDataUrl.match(/^data:(.+?);base64,(.+)$/);
     if (!match) {

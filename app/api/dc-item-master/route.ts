@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import clientPromise from "@/lib/mongodb";
+import { sessionName } from "@/lib/auth";
 
 // The reusable item list behind the Delivery Challan screen's typeahead.
 // Shared across firms (like Units), and separate from the stock Item master -
@@ -39,6 +40,7 @@ export async function GET() {
 export async function POST(req: Request) {
   try {
     const body = await req.json();
+    body.createdBy = await sessionName(req); // from the login, never from the browser
     const itemName = (body.itemName || "").toString().trim();
     const unit = (body.unit || "").toString().trim();
     const createdBy = (body.createdBy || "").toString().trim();

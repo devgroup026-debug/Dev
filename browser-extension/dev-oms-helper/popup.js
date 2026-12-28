@@ -20,7 +20,7 @@ let state = { off: {}, errors: {}, oms: OMS_SERVERS[0], rows: 0, status: null, u
 let current = localStorage.getItem("doh_tab") || "exporter";
 
 async function load() {
-  const r = await chrome.storage.local.get(["__dohOff", "__dohErrors", "gemOmsUrl", "gemBidRows", "gemScanStatus", "gemOmsUserName"]);
+  const r = await chrome.storage.local.get(["__dohOff", "__dohErrors", "gemOmsUrl", "gemBidRows", "gemScanStatus", "gemOmsUserName", "gemOmsToken"]);
   state = {
     off: r.__dohOff || {},
     errors: r.__dohErrors || {},
@@ -28,6 +28,7 @@ async function load() {
     rows: Array.isArray(r.gemBidRows) ? r.gemBidRows.length : 0,
     status: r.gemScanStatus || null,
     user: r.gemOmsUserName || "",
+    token: String(r.gemOmsToken || ""),
   };
 }
 
@@ -122,11 +123,26 @@ function viewSettings(el) {
       <select id="oms">${opts.map((u) => `<option value="${esc(u)}" ${u === state.oms ? "selected" : ""}>${esc(u)}</option>`).join("")}</select>
       <div class="muted" style="margin-top:6px">All tools use this Dev OMS. Stay logged in to it in this Chrome.</div>
     </div>
+    <div class="card">
+      <div class="label">OMS access token</div>
+      <div style="display:flex;gap:6px">
+        <input id="omsToken" type="password" placeholder="omsx_..." value="${esc(state.token)}" style="flex:1;min-width:0;padding:6px;border:1px solid #cbd5e1;border-radius:6px;font-size:12px">
+        <button id="saveToken" style="padding:6px 10px">Save</button>
+      </div>
+      <div class="muted" id="tokenMsg" style="margin-top:6px">${state.token ? "Token saved - the tools reach the OMS even without the login." : "A boss makes it in OMS &gt; Settings &gt; Extension tokens. Without it, stay logged in to the OMS."}</div>
+    </div>
     <div class="card" id="tools">
       <div class="label">Tools</div>
     </div>
     <div class="muted" style="padding:0 4px">Each tool runs on its own: if one has a problem the others keep working. After ON/OFF, reload open GeM tabs.</div>`;
   $("oms").onchange = async (e) => { await chrome.storage.local.set({ gemOmsUrl: e.target.value }); await load(); draw(); };
+  $("saveToken").onclick = async () => {
+    const t = $("omsToken").value.trim();
+    if (t && !/^omsx_[A-Za-z0-9_-]{30,}$/.test(t)) { $("tokenMsg").textContent = "This does not look like an OMS token (it starts with omsx_)."; return; }
+    await chrome.storage.local.set({ gemOmsToken: t });
+    await load();
+    $("tokenMsg").textContent = t ? "Saved." : "Token removed.";
+  };
   const box = $("tools");
   for (const t of TOOLS) {
     const err = state.errors[t.id];

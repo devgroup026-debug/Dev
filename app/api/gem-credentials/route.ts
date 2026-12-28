@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import clientPromise from "@/lib/mongodb";
 import { getSessionUser, loginRequired } from "@/lib/auth";
-import { canEncrypt, isSealed, seal, unseal } from "@/lib/secretBox";
+import { canEncrypt, isSealed, seal } from "@/lib/secretBox";
 
 // One GeM portal login (User ID + Password + Mail ID) per firm, per USER -
 // this is a personal vault, not a shared team resource: every team member
@@ -28,7 +28,9 @@ export async function GET(req: Request) {
         );
       }
     }
-    return NextResponse.json(creds.map((c) => ({ ...c, gemPassword: unseal(c.gemPassword) })));
+    // The list never carries passwords - one is read only when it is needed
+    // (POST /api/gem-credentials/reveal), for the owner's own login only.
+    return NextResponse.json(creds.map(({ gemPassword, ...c }) => ({ ...c, hasPassword: !!gemPassword })));
   } catch (error) {
     console.error("GeM credentials error:", error);
     return NextResponse.json({ error: "GeM credentials did not load" }, { status: 500 });
@@ -43,14 +45,16 @@ export async function POST(req: Request) {
     const firmCode = String(body.firmCode || "").trim().toUpperCase();
     if (!firmCode) return NextResponse.json({ error: "Firm is required" }, { status: 400 });
 
-    const update = {
+    const newPassword = String(body.gemPassword || "");
+    const update: Record<string, unknown> = {
       username: me.username,
       firmCode,
       gemUserId: String(body.gemUserId || "").trim(),
-      gemPassword: seal(String(body.gemPassword || "")),
       gemMailId: String(body.gemMailId || "").trim(),
       updatedAt: new Date(),
     };
+    // A blank password on edit keeps the saved one (the page never has it).
+    if (newPassword) update.gemPassword = seal(newPassword);
 
     await (await clientPromise).db().collection("gem_credentials").updateOne(
       { username: me.username, firmCode },

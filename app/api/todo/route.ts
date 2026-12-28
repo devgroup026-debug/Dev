@@ -1,5 +1,6 @@
 import { NextResponse } from "next/server";
 import clientPromise from "@/lib/mongodb";
+import { sessionName } from "@/lib/auth";
 
 // GET: Fetch to-do tasks. Optional ?status=Pending|Completed narrows it -
 // Header polls this on every navigation across the whole app but only ever
@@ -34,6 +35,7 @@ export async function POST(req: Request) {
     const db = client.db();
     const body = await req.json();
 
+    body.createdBy = await sessionName(req); // from the login, never from the browser
     const { title, description, assignedTo, dueDate, reminder, createdBy } = body;
 
     if (!title) {
