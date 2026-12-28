@@ -2,12 +2,6 @@ import clientPromise from "@/lib/mongodb";
 import { NextResponse } from "next/server";
 import { hashPassword, isHashed, verifyPassword } from "@/lib/password";
 import { createSessionToken, SESSION_COOKIE, sessionCookieOptions } from "@/lib/session";
-import { blockedFor, clearHits, clientIp, hit } from "@/lib/rateLimit";
-
-// Wrong-password limits: 5 per username and 20 per IP in 15 minutes.
-const WINDOW_MS = 15 * 60 * 1000;
-const PER_USER = 5;
-const PER_IP = 20;
 
 export async function POST(request: Request) {
   try {
@@ -17,37 +11,19 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Invalid username or password" }, { status: 401 });
     }
 
-    const db = (await clientPromise).db();
-    const users = db.collection("users");
+    const users = (await clientPromise).db().collection("users");
     const name = username.trim();
-    const userKey = `login:u:${name.toLowerCase()}`;
-    const ip = clientIp(request);
-    const ipKey = ip ? `login:ip:${ip}` : "";
-
-    const wait = Math.max(
-      await blockedFor(db, userKey, PER_USER, WINDOW_MS),
-      ipKey ? await blockedFor(db, ipKey, PER_IP, WINDOW_MS) : 0,
-    );
-    if (wait) {
-      return NextResponse.json(
-        { error: `Too many wrong tries. Try again in ${Math.ceil(wait / 60)} minute(s).` },
-        { status: 429, headers: { "Retry-After": String(wait) } },
-      );
-    }
-
     const user =
       (await users.findOne({ username: name })) ||
       (await users.findOne({ username: name }, { collation: { locale: "en", strength: 2 } }));
 
     if (!user || !verifyPassword(password, user.password)) {
-      await hit(db, userKey, WINDOW_MS);
-      if (ipKey) await hit(db, ipKey, WINDOW_MS);
       return NextResponse.json({ error: "Invalid username or password" }, { status: 401 });
     }
-    await clearHits(db, userKey);
 
-    // Upgrade an old plain-text password to a hash.
-    if (!isHashed(user.password)) {
+    // Upgrade an old plain-text password. Live only: local shares the live
+    // DB, and the live site must be running this code before any hash exists.
+    if (process.env.VERCEL && !isHashed(user.password)) {
       await users.updateOne(
         { _id: user._id, password: user.password },
         { $set: { password: hashPassword(password) } },

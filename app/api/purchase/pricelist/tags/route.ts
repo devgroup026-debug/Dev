@@ -2,14 +2,13 @@ import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import { getPricelistDb } from "@/lib/pricelist/db";
 import { normalizeName } from "@/lib/pricelist/normalize";
-import { sessionName } from "@/lib/auth";
 
 export const runtime = "nodejs";
 
 // POST { tag_name, sku_keys: [], userName }: single or bulk tag. Duplicate (tag_key, sku_key) pairs are ignored.
 export async function POST(req: Request) {
   try {
-    const { tag_name, sku_keys, userName } = { ...(await req.json()), userName: await sessionName(req) }; // userName from the login
+    const { tag_name, sku_keys, userName } = await req.json();
     const name = String(tag_name || "").trim();
     const tag_key = normalizeName(name);
     if (!tag_key) return NextResponse.json({ error: "tag_name is required" }, { status: 400 });

@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { getPricelistDb } from "@/lib/pricelist/db";
-import { sessionName } from "@/lib/auth";
 
 export const runtime = "nodejs";
 
@@ -29,7 +28,6 @@ export async function GET() {
 export async function POST(req: Request) {
   try {
     const body = await req.json();
-    body.userName = await sessionName(req); // from the login, never from the browser
     const name = String(body.name || "").trim();
     if (!name) return NextResponse.json({ error: "name is required" }, { status: 400 });
     const rate = body.rate === "" || body.rate === null || body.rate === undefined ? null : Number(body.rate);

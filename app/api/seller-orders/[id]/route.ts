@@ -5,7 +5,6 @@ import mongoose from "mongoose";
 import { MONGOOSE_OPTS } from "@/lib/mongoOptions";
 import { syncPurchaseRequest } from "@/lib/syncPurchaseRequest";
 import { normUnit, resolveOrderUnit, round3, stockQtyOf, UnitError } from "@/lib/unitConversion";
-import { sessionName } from "@/lib/auth";
 
 /** Escapes special regex characters in user-controlled strings to prevent RegEx injection */
 function escapeRegex(str: string): string {
@@ -723,7 +722,7 @@ export async function DELETE(req: Request, { params }: { params: Promise<{ id: s
 
       // Parse userName from query string (passed by frontend)
       const url = new URL(req.url);
-      const userName = (await sessionName(req)) || "Admin";
+      const userName = url.searchParams.get("userName") || "Admin";
 
       await db.collection("items").updateOne(
         { sku: itemSku },

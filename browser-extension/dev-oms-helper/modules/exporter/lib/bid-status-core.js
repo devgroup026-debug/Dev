@@ -57,7 +57,7 @@
       try {
         const r = await net(url, body ? new URLSearchParams({ ...body, csrf_bd_gem_nk: token }).toString() : null), x = r.text || "";
         if (!/^https:\/\/bidplus\.gem\.gov\.in\//.test(r.url)) throw new Error("LOGIN");
-        if (!r.ok) throw new Error("HTTP " + r.status + " on GeM " + new URL(url).pathname);
+        if (!r.ok) throw new Error("HTTP " + r.status);
         if (!x.trim()) throw new Error("GeM sent an empty answer");
         return x;
       } catch (e) {
@@ -80,15 +80,7 @@
 
   async function page(p) {
     const payload = { page: p, param: { searchBid: "", searchType: "fullText", category: "" }, filter: { bidStatusType: "participatedBids", byType: "all", highBidValue: "", byEndDate: { from: "", to: "" }, sort: "Bid-End-Date-Latest", byStatus: "" } };
-    let j;
-    try {
-      j = await json("https://bidplus.gem.gov.in/seller-bids-data", { payload: JSON.stringify(payload) });
-    } catch (e) {
-      // A stale GeM form token gives 403/404 here: take a fresh one and try once more.
-      if (!/HTTP 4\d\d/.test(e.message)) throw e;
-      await login();
-      j = await json("https://bidplus.gem.gov.in/seller-bids-data", { payload: JSON.stringify(payload) });
-    }
+    const j = await json("https://bidplus.gem.gov.in/seller-bids-data", { payload: JSON.stringify(payload) });
     const r = j.response && j.response.response;
     if (!r) throw new Error("Bid list not found");
     return r;

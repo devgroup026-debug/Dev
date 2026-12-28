@@ -3,7 +3,6 @@ import clientPromise from "@/lib/mongodb";
 import { ObjectId } from "mongodb";
 import { syncPurchaseRequest } from "@/lib/syncPurchaseRequest";
 import { resolveOrderUnit, round3, UnitError } from "@/lib/unitConversion";
-import { sessionName } from "@/lib/auth";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -54,7 +53,6 @@ export async function POST(
     const { id } = await params;
 
     const body = await req.json();
-    body.createdBy = await sessionName(req); // from the login, never from the browser
     const items: any[] = Array.isArray(body.items) && body.items.length > 0 ? body.items : [body];
 
     // 1. Find raw order

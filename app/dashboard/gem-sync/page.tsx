@@ -42,7 +42,6 @@ import LinkedTaskButton from "@/components/LinkedTaskButton";
 import AddItemModal from "@/components/AddItemModal";
 import BuildSheetModal from "@/components/gemSync/BuildSheetModal";
 import { triggerGemCatalogueUpdate, triggerGemCataloguePublish, triggerGemBulkCatalogueUpdate } from "@/lib/triggerGemSubmit";
-import { revealGemCred } from "@/lib/gemCredClient";
 import { formatDate as formatDMY, formatDateTime } from "@/lib/formatDate";
 
 // Types definition
@@ -348,7 +347,7 @@ export default function GeMSyncPage() {
   const [newLinkStockValue, setNewLinkStockValue] = useState<string>("");
   const [newLinkGemLinkValue, setNewLinkGemLinkValue] = useState<string>("");
   const [showAllSynced, setShowAllSynced] = useState<boolean>(false);
-  const [gemCredentials, setGemCredentials] = useState<{ firmCode: string; gemUserId: string; hasPassword: boolean; gemMailId: string }[]>([]);
+  const [gemCredentials, setGemCredentials] = useState<{ firmCode: string; gemUserId: string; gemPassword: string; gemMailId: string }[]>([]);
   const [syncingListingId, setSyncingListingId] = useState<string | null>(null);
   const [bulkSyncingFirmCode, setBulkSyncingFirmCode] = useState<string | null>(null);
   const [publishingEntryId, setPublishingEntryId] = useState<string | null>(null);
@@ -3088,7 +3087,7 @@ export default function GeMSyncPage() {
       return;
     }
     const cred = gemCredentials.find(c => c.firmCode === toPush.firmCode);
-    if (!cred || !cred.gemUserId || !cred.hasPassword) {
+    if (!cred || !cred.gemUserId || !cred.gemPassword) {
       alert(`"${toPush.firmCode}" firm's GeM login credentials are not saved in "GeM Login Setup" - save them there first.`);
       return;
     }
@@ -3097,7 +3096,7 @@ export default function GeMSyncPage() {
     try {
       await triggerGemCatalogueUpdate({
         gemUserId: cred.gemUserId,
-        gemPassword: (await revealGemCred(cred.firmCode)).gemPassword,
+        gemPassword: cred.gemPassword,
         gemMailId: cred.gemMailId,
         firmCode: toPush.firmCode,
         productId,
@@ -3131,7 +3130,7 @@ export default function GeMSyncPage() {
   // credentials per item). Same for a listing with no resolvable Product ID.
   const handleBulkSyncFirm = async (firm: { firmCode: string; firmName: string }, firmListings: FirmItemListing[]) => {
     const cred = gemCredentials.find(c => c.firmCode === firm.firmCode);
-    if (!cred || !cred.gemUserId || !cred.hasPassword) {
+    if (!cred || !cred.gemUserId || !cred.gemPassword) {
       alert(`"${firm.firmCode}" firm's GeM login credentials are not saved in "GeM Login Setup" - save them there first.`);
       return;
     }
@@ -3168,7 +3167,7 @@ export default function GeMSyncPage() {
     try {
       await triggerGemBulkCatalogueUpdate({
         gemUserId: cred.gemUserId,
-        gemPassword: (await revealGemCred(cred.firmCode)).gemPassword,
+        gemPassword: cred.gemPassword,
         gemMailId: cred.gemMailId,
         firmCode: firm.firmCode,
         items,
@@ -3203,7 +3202,7 @@ export default function GeMSyncPage() {
       return;
     }
     const cred = gemCredentials.find(c => c.firmCode === entry.firmCode);
-    if (!cred || !cred.gemUserId || !cred.hasPassword) {
+    if (!cred || !cred.gemUserId || !cred.gemPassword) {
       alert(`"${entry.firmCode}" firm's GeM login credentials are not saved in "GeM Login Setup" - save them there first.`);
       return;
     }
@@ -3212,7 +3211,7 @@ export default function GeMSyncPage() {
     try {
       await triggerGemCataloguePublish({
         gemUserId: cred.gemUserId,
-        gemPassword: (await revealGemCred(cred.firmCode)).gemPassword,
+        gemPassword: cred.gemPassword,
         gemMailId: cred.gemMailId,
         firmCode: entry.firmCode,
         productUrl: link,

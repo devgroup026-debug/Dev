@@ -77,7 +77,7 @@ async function init() {
           </div>
         </div>
         <div class="btnGroup">
-          <button class="loginBtn" data-login-firm-code="${cred.firmCode}" ${!cred.gemUserId || !(cred.hasPassword || cred.gemPassword) ? "disabled" : ""} title="GeM tab khol ke User ID/Password bhar dega — Captcha abhi bhi haath se bharna hoga">
+          <button class="loginBtn" data-login-firm-code="${cred.firmCode}" ${!cred.gemUserId || !cred.gemPassword ? "disabled" : ""} title="GeM tab khol ke User ID/Password bhar dega — Captcha abhi bhi haath se bharna hoga">
             Login
           </button>
           <button data-firm-code="${cred.firmCode}" ${!cred.gemMailId && !isLinked ? "disabled" : ""}>
@@ -112,37 +112,18 @@ async function init() {
 async function handleLogin(firmCode) {
   const statusEl = document.getElementById("status");
   const cred = credsCache.find((c) => c.firmCode === firmCode);
-  if (!cred?.gemUserId || !(cred.hasPassword || cred.gemPassword)) {
+  if (!cred?.gemUserId || !cred?.gemPassword) {
     statusEl.textContent = `⚠️ ${firmNameByCode[firmCode] || firmCode} ke liye User ID/Password OMS ke "GeM Login Setup" me pehle save karo.`;
     return;
   }
   statusEl.textContent = `${firmNameByCode[firmCode] || firmCode} ke liye GeM tab khola ja raha hai...`;
-
-  // Newer OMS servers never send passwords in the list - read this one now.
-  let gemPassword = cred.gemPassword || "";
-  if (!gemPassword) {
-    try {
-      const r = await fetch(`${OMS_ORIGIN}/api/gem-credentials/reveal`, {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ firmCode }),
-      });
-      const d = await r.json().catch(() => ({}));
-      if (!r.ok) throw new Error(d.error || "HTTP " + r.status);
-      gemPassword = d.gemPassword || "";
-    } catch (e) {
-      statusEl.textContent = `❌ Could not read the GeM password from OMS: ${e.message}`;
-      return;
-    }
-  }
 
   chrome.runtime.sendMessage(
     {
       type: "GEM_LOGIN",
       payload: {
         gemUserId: cred.gemUserId,
-        gemPassword,
+        gemPassword: cred.gemPassword,
         gemMailId: cred.gemMailId || "",
         omsOrigin: OMS_ORIGIN,
       },

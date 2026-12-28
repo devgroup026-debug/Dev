@@ -4,7 +4,6 @@ import { getPricelistDb } from "@/lib/pricelist/db";
 import { applyDiscount } from "@/lib/pricelist/applyDiscount";
 import { diffAgainstActive } from "@/lib/pricelist/diff";
 import { runWithTxn } from "@/lib/mongoTxn";
-import { sessionName } from "@/lib/auth";
 
 export const runtime = "nodejs";
 
@@ -14,7 +13,7 @@ export const runtime = "nodejs";
 export async function POST(req: Request) {
   const { client, db } = await getPricelistDb();
   try {
-    const { token, userName, discount_pct, overwrite_discount } = { ...(await req.json()), userName: await sessionName(req) }; // userName from the login
+    const { token, userName, discount_pct, overwrite_discount } = await req.json();
     if (!token) return NextResponse.json({ error: "token is required" }, { status: 400 });
 
     const staged: any = await db.collection("pricelist_staging").findOne({ token });

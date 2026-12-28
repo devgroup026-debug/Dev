@@ -1,7 +1,6 @@
 ﻿import { NextResponse } from "next/server";
 import clientPromise from "@/lib/mongodb";
 import { uploadFileToR2, getFileFromR2, deleteFileFromR2 } from "@/lib/cloudflareR2";
-import { sessionName } from "@/lib/auth";
 
 const sheetR2Key = (id: string) => `gem-sync/sheets/${id}.json`;
 
@@ -255,7 +254,6 @@ export async function POST(req: Request) {
     const client = await clientPromise;
     const db = client.db();
     const body = await req.json();
-    body.uploadedBy = await sessionName(req); // from the login, never from the browser
 
     // Map helpers to discard MongoDB native _id if they are present in incoming payload
     const sanitizeBody = (items: any[]) => {

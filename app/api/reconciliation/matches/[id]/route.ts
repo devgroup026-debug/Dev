@@ -13,7 +13,6 @@ import {
 } from "@/lib/reconciliation/learningEngine";
 import { applyPaymentToBill, reversePaymentFromBill, applyComboPayment } from "@/lib/reconciliation/paymentEngine";
 import { comboSignature } from "@/lib/reconciliation/matchingEngine";
-import { sessionName } from "@/lib/auth";
 
 // Reasons a credited transaction is never going to be a bill payment at all,
 // so it shouldn't keep being offered up for institute/bill matching.
@@ -82,7 +81,6 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     const matchesCollection = db.collection("bank_reconciliation_matches");
 
     const body = await req.json();
-    body.userName = await sessionName(req); // from the login, never from the browser
     const { action, correctedType, deductionAmount, deductionReason, tag, userName } = body;
 
     if (!["confirm", "reject", "reverse", "tag", "untag"].includes(action)) {

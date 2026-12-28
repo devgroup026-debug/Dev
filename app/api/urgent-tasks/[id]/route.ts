@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import mongoose from "mongoose";
 import { MONGOOSE_OPTS } from "@/lib/mongoOptions";
 import UrgentTask from "@/models/UrgentTask";
-import { getSessionUser, loginRequired } from "@/lib/auth";
 
 async function connectMongoose() {
   if (mongoose.connection.readyState !== 1 && process.env.MONGODB_URI) {
@@ -18,8 +17,6 @@ const SNOOZE_MS = 10 * 60 * 1000; // 10 minutes
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
     await connectMongoose();
-    const me = await getSessionUser(req);
-    if (!me) return loginRequired();
     const { id } = await params;
     const { action } = await req.json();
 
@@ -37,8 +34,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     // marked done from another tab) could resurrect an already-completed task
     // back to snoozed.
     const task = await UrgentTask.findOneAndUpdate(
-      // Only the person it is assigned to (or a boss) can close / snooze it.
-      { _id: id, status: { $in: ["pending", "snoozed"] }, ...(me.isBoss ? {} : { assignedTo: me.username }) },
+      { _id: id, status: { $in: ["pending", "snoozed"] } },
       update,
       { new: true }
     ).lean();

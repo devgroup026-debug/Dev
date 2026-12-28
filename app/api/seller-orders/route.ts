@@ -6,7 +6,6 @@ import { ObjectId } from "mongodb";
 import dbConnect from "@/lib/dbConnect";
 import { syncPurchaseRequest } from "@/lib/syncPurchaseRequest";
 import { resolveOrderUnit, round3, UnitError } from "@/lib/unitConversion";
-import { sessionName } from "@/lib/auth";
 
 // A seller's registered instituteName is the single source of truth for how that
 // institute's name should read on an order — instituteName typed/scraped at order-creation
@@ -46,7 +45,6 @@ export async function POST(req: Request) {
 
     await connectDB();
     const data = await req.json();
-    data.createdBy = await sessionName(req); // from the login, never from the browser
 
     // Check for duplicate contract number - scoped to the same item so one
     // contract can legitimately be split across several line items (e.g. a

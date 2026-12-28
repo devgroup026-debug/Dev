@@ -4,7 +4,6 @@ import { ObjectId } from "mongodb";
 import { syncPurchaseRequest } from "@/lib/syncPurchaseRequest";
 import { resolveOrderUnit, round3, UnitError } from "@/lib/unitConversion";
 import { runWithTxn } from "@/lib/mongoTxn";
-import { sessionName } from "@/lib/auth";
 
 // A seller's registered instituteName is the single source of truth - same
 // helper as app/api/seller-orders/route.ts.
@@ -43,7 +42,6 @@ export async function POST(req: Request) {
     const client = await clientPromise;
     const db = client.db("dev_oms_db");
     const body = await req.json();
-    body.createdBy = await sessionName(req); // from the login, never from the browser
 
     const items: any[] = Array.isArray(body.items) ? body.items : [];
     if (items.length === 0) {

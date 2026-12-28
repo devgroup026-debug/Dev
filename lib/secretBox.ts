@@ -1,14 +1,13 @@
 import crypto from "crypto";
 
 // AES-256-GCM for secrets that must be read back (GeM portal passwords).
-// Needs OMS_DATA_KEY. Without it values are stored as before.
-// IMPORTANT: every server that uses the same database must have the SAME
-// OMS_DATA_KEY, or it cannot read passwords another server encrypted.
+// Needs OMS_DATA_KEY. Without it values are stored as before. Only the live
+// server encrypts: local shares the live DB but may not share its key.
 const PREFIX = "enc1:";
 
 const key = () => crypto.createHash("sha256").update(`oms-data:${process.env.OMS_DATA_KEY}`).digest();
 
-export const canEncrypt = () => !!process.env.OMS_DATA_KEY;
+export const canEncrypt = () => !!process.env.OMS_DATA_KEY && !!process.env.VERCEL;
 export const isSealed = (v: unknown) => typeof v === "string" && v.startsWith(PREFIX);
 
 export function seal(text: string): string {

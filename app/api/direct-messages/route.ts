@@ -1,16 +1,13 @@
 import { NextResponse } from "next/server";
 import clientPromise from "@/lib/mongodb";
-import { sessionName } from "@/lib/auth";
-
-// The user is always the logged-in one (cookie); a user/sender sent by the
-// browser is ignored, so nobody can read or send as someone else.
 
 // GET: Fetch direct messages for a user
 export async function GET(req: Request) {
   try {
     const client = await clientPromise;
     const db = client.db();
-    const username = await sessionName(req);
+    const { searchParams } = new URL(req.url);
+    const username = searchParams.get("user");
 
     if (!username) {
       return NextResponse.json({ error: "User is required" }, { status: 400 });
@@ -39,10 +36,9 @@ export async function POST(req: Request) {
     const client = await clientPromise;
     const db = client.db();
     const body = await req.json();
-    const { recipient, message } = body;
-    const sender = await sessionName(req);
+    const { sender, recipient, message } = body;
 
-    if (!sender || typeof recipient !== "string" || typeof message !== "string" || !recipient.trim() || !message.trim()) {
+    if (!sender || !recipient || !message) {
       return NextResponse.json({ error: "Sender, recipient, and message are required" }, { status: 400 });
     }
 
@@ -69,10 +65,9 @@ export async function PATCH(req: Request) {
     const client = await clientPromise;
     const db = client.db();
     const body = await req.json();
-    const { sender } = body;
-    const recipient = await sessionName(req); // only my own incoming messages can be marked read
+    const { sender, recipient } = body;
 
-    if (typeof sender !== "string" || !sender.trim() || !recipient) {
+    if (!sender || !recipient) {
       return NextResponse.json({ error: "Sender and recipient are required" }, { status: 400 });
     }
 

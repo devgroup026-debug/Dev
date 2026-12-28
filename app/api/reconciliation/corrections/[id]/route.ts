@@ -5,7 +5,6 @@ import mongoose from "mongoose";
 import { MONGOOSE_OPTS } from "@/lib/mongoOptions";
 import MatchFeedbackLog from "@/models/MatchFeedbackLog";
 import { applyPaymentToBill, reversePaymentFromBill, applyComboPayment } from "@/lib/reconciliation/paymentEngine";
-import { sessionName } from "@/lib/auth";
 
 async function connectMongoose() {
   await clientPromise;
@@ -33,7 +32,6 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     const matchesCollection = db.collection("bank_reconciliation_matches");
 
     const body = await req.json();
-    body.userName = await sessionName(req); // from the login, never from the browser
     const { action, userName } = body;
     if (!["accept", "reject"].includes(action)) {
       return NextResponse.json({ error: "action must be accept or reject" }, { status: 400 });

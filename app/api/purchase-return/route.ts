@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import clientPromise from "@/lib/mongodb";
 import { ObjectId } from "mongodb";
-import { sessionName } from "@/lib/auth";
 
 // GET: Fetch Stock and Return Records
 export async function GET(req: NextRequest) {
@@ -25,7 +24,7 @@ export async function POST(req: Request) {
   try {
     const client = await clientPromise;
     const db = client.db("dev_oms_db");
-    const { itemId, returnQty, vendor, itemName, sku, reason, userName } = { ...(await req.json()), userName: await sessionName(req) }; // userName from the login
+    const { itemId, returnQty, vendor, itemName, sku, reason, userName } = await req.json();
 
     // 1. Reduce Stock from the 'stock' collection
     const stockUpdate = await db.collection("stock").updateOne(

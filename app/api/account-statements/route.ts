@@ -2,7 +2,6 @@ import { NextResponse } from "next/server";
 import { statementLastEntryAddedAt } from "@/lib/statementDates";
 import clientPromise from "@/lib/mongodb";
 import { ObjectId } from "mongodb";
-import { sessionName } from "@/lib/auth";
 
 export interface Transaction {
   sno: string;
@@ -124,7 +123,6 @@ export async function POST(req: Request) {
     const client = await clientPromise;
     const db = client.db();
     const body = await req.json();
-    body.uploadedBy = await sessionName(req); // from the login, never from the browser
 
     if (!body.firmId || !Array.isArray(body.transactions)) {
       return NextResponse.json({ error: "firmId and transactions are required" }, { status: 400 });
@@ -218,7 +216,6 @@ export async function POST(req: Request) {
 export async function PATCH(req: Request) {
   try {
     const body = await req.json();
-    body.userName = await sessionName(req); // from the login, never from the browser
     const { id, txnKey: txnKeyParam, miracleEntered, userName } = body;
     if (!id || !ObjectId.isValid(id) || !txnKeyParam) {
       return NextResponse.json({ error: "id and txnKey are required" }, { status: 400 });

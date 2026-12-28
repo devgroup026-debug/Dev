@@ -9,7 +9,6 @@ import {
   totalQtyOf,
 } from "@/lib/deliveryChallan";
 import { getFinancialYear, shortFinancialYear } from "@/lib/dcNumbering";
-import { sessionName } from "@/lib/auth";
 
 // Standalone Delivery Challans - manually composed dispatch documents with
 // their own firm-wise, FY-wise number. Separate from the order-derived challan
@@ -82,7 +81,6 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   try {
     const body = await req.json();
-    body.createdBy = await sessionName(req); // from the login, never from the browser
     const firmCode = (body.firmCode || "").toString().trim().toUpperCase();
 
     const client = await clientPromise;

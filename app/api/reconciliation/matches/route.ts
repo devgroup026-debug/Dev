@@ -26,7 +26,6 @@ import {
 import { learnFromManualMatch } from "@/lib/reconciliation/learningEngine";
 import { buildClusters, findClusterCombinationMatch } from "@/lib/reconciliation/clusterEngine";
 import { recheckInstituteGroup } from "@/lib/reconciliation/correctionEngine";
-import { sessionName } from "@/lib/auth";
 
 async function connectMongoose() {
   await clientPromise;
@@ -494,7 +493,6 @@ export async function POST(req: Request) {
     const client = await clientPromise;
     const db = client.db();
     const body = await req.json();
-    body.userName = await sessionName(req); // from the login, never from the browser
 
     // Explicit "Run Matching" trigger - the only place generateSuggestions runs from now.
     if (body.action === "generate") {
