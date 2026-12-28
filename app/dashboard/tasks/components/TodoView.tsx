@@ -4,6 +4,9 @@ import { FiCheck, FiChevronDown, FiChevronRight, FiList, FiMoreHorizontal, FiPlu
 import type { SmartView, TaskDTO, TaskListDTO } from "@/lib/tasks/types";
 import { ACTIVE_STATUSES } from "@/lib/tasks/types";
 import { ApiError, PRIORITY_META, TaskCtx, api, fixedBadge, isNotSeen, isUrgentActive, listTheme, myDayKeyFor, relativeDue } from "./taskUi";
+import { SkeletonRows, useRowIntro, useUndoableDone } from "./taskMotion";
+
+type RowAnim = { className: string; style?: React.CSSProperties };
 
 export type TodoSel = { kind: "smart"; key: SmartView } | { kind: "list"; list: TaskListDTO };
 
@@ -43,6 +46,8 @@ export default function TodoView({ ctx, sel, tick, onOpen, onChanged, onManageLi
   const [showDone, setShowDone] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const { start: introStart, loaded: introLoaded, rowProps } = useRowIntro();
+  const { leaving, markDone, loadedAt, clear: clearLeaving, toast: undoToast } = useUndoableDone({ me, notify, onChanged, flushKey: `${view}|${listId}` });
 
   const query = useCallback((extra: Record<string, string>) => {
     const sp = new URLSearchParams({ view, limit: String(LIMIT), ...extra });
@@ -51,6 +56,7 @@ export default function TodoView({ ctx, sel, tick, onOpen, onChanged, onManageLi
   }, [view, listId]);
 
   const load = useCallback(async () => {
+    const startedAt = Date.now();
     try {
       // Planned is sorted by due date (overdue first); the rest show newest first, like To Do.
       const sort = view === "planned" ? "" : "newest";
@@ -61,14 +67,16 @@ export default function TodoView({ ctx, sel, tick, onOpen, onChanged, onManageLi
       setOpen(a.tasks);
       setDone(b.tasks);
       setDoneTotal(b.total);
+      loadedAt(startedAt);
     } catch (e) {
       notify(e instanceof ApiError ? e.message : "Tasks did not load", "err");
     } finally {
       setLoading(false);
+      introLoaded();
     }
-  }, [query, view, isCompletedView, me, notify]);
+  }, [query, view, isCompletedView, me, notify, introLoaded, loadedAt]);
 
-  useEffect(() => { setLoading(true); setOpen([]); setDone([]); }, [view, listId]);
+  useEffect(() => { setLoading(true); setOpen([]); setDone([]); clearLeaving(); introStart(); }, [view, listId, introStart, clearLeaving]);
   useEffect(() => { load(); }, [load, tick]);
 
   const listName = useCallback(
@@ -77,12 +85,10 @@ export default function TodoView({ ctx, sel, tick, onOpen, onChanged, onManageLi
   );
 
   async function toggleDone(t: TaskDTO) {
+    if (ACTIVE_STATUSES.includes(t.status)) { markDone(t); return; }
     setBusyId(t._id);
     try {
-      if (ACTIVE_STATUSES.includes(t.status)) {
-        await api(`/api/tasks/${t._id}/status`, me, { method: "POST", body: { status: "DONE" } });
-        notify(t.requiresVerification ? "Marked done - waiting for verification" : "Completed");
-      } else if (t.status === "CLOSED") {
+      if (t.status === "CLOSED") {
         await api(`/api/tasks/${t._id}/reopen`, me, { method: "POST", body: { reason: "Marked as not completed" } });
       } else if (t.status === "DONE") {
         notify("This task is waiting for manager verification - open it to see more", "err");
@@ -113,6 +119,7 @@ export default function TodoView({ ctx, sel, tick, onOpen, onChanged, onManageLi
     }
   }
 
+  const visibleOpen = open.filter((t) => leaving[t._id] !== "gone");
   const today = new Intl.DateTimeFormat("en-IN", { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Kolkata" }).format(new Date());
 
   return (
@@ -141,15 +148,16 @@ export default function TodoView({ ctx, sel, tick, onOpen, onChanged, onManageLi
       {/* Open tasks */}
       {!isCompletedView && (
         <div className="flex flex-col gap-1.5">
-          {open.map((t) => (
+          {visibleOpen.map((t, i) => (
             <TaskRow key={t._id} t={t} me={me} busy={busyId === t._id} showList={sel.kind !== "list"} listName={listName}
+              leaving={!!leaving[t._id]} anim={rowProps(i)}
               onOpen={onOpen} onToggle={toggleDone} onStar={toggleStar} />
           ))}
-          {!open.length && (
+          {!visibleOpen.length && (loading ? <SkeletonRows /> : (
             <p className="py-10 text-center text-xs font-black uppercase tracking-widest text-slate-400">
-              {loading ? "Loading..." : view === "myday" ? "Nothing in My Day yet - add a task below" : "No open tasks"}
+              {view === "myday" ? "Nothing in My Day yet - add a task below" : "No open tasks"}
             </p>
-          )}
+          ))}
         </div>
       )}
 
@@ -162,27 +170,33 @@ export default function TodoView({ ctx, sel, tick, onOpen, onChanged, onManageLi
               {showDone ? <FiChevronDown /> : <FiChevronRight />} Completed {doneTotal}
             </button>
           )}
-          {(isCompletedView || showDone) && done.map((t) => (
+          {(isCompletedView || showDone) && done.map((t, i) => (
             <TaskRow key={t._id} t={t} me={me} busy={busyId === t._id} showList={sel.kind !== "list"} listName={listName}
+              anim={isCompletedView ? rowProps(i) : undefined}
               onOpen={onOpen} onToggle={toggleDone} onStar={toggleStar} />
           ))}
-          {isCompletedView && !done.length && (
-            <p className="py-10 text-center text-xs font-black uppercase tracking-widest text-slate-400">{loading ? "Loading..." : "No completed tasks"}</p>
-          )}
+          {isCompletedView && !done.length && (loading ? <SkeletonRows /> : (
+            <p className="py-10 text-center text-xs font-black uppercase tracking-widest text-slate-400">No completed tasks</p>
+          ))}
         </div>
       )}
 
       <div className="flex-1" />
 
       {!isCompletedView && <QuickAdd ctx={ctx} sel={sel} onCreated={onChanged} />}
+
+      {undoToast}
     </div>
   );
 }
 
 /* --------------------------------------------------------------------- row */
 
-function TaskRow({ t, me, busy, showList, listName, onOpen, onToggle, onStar }: {
+function TaskRow({ t, me, busy, showList, listName, leaving = false, anim, onOpen, onToggle, onStar }: {
   t: TaskDTO;
+  /** Just marked Done: tick shows at once and the row fades out. */
+  leaving?: boolean;
+  anim?: RowAnim;
   me: string;
   busy: boolean;
   showList: boolean;
@@ -192,7 +206,7 @@ function TaskRow({ t, me, busy, showList, listName, onOpen, onToggle, onStar }: 
   onStar: (t: TaskDTO) => void;
 }) {
   const active = ACTIVE_STATUSES.includes(t.status);
-  const completed = t.status === "CLOSED" || t.status === "DONE";
+  const completed = leaving || t.status === "CLOSED" || t.status === "DONE";
   const due = relativeDue(t);
   const starred = !!t.starredBy?.includes(me);
   const inMyDay = !!t.myDay?.includes(myDayKeyFor(me));
@@ -215,11 +229,11 @@ function TaskRow({ t, me, busy, showList, listName, onOpen, onToggle, onStar }: 
   if (t.priority === "HIGH" || (t.priority === "URGENT" && !active)) meta.push(<span key="p" className={`border rounded-full px-1.5 ${PRIORITY_META[t.priority].cls}`}>{PRIORITY_META[t.priority].label}</span>);
 
   return (
-    <div onClick={() => onOpen(t._id)}
-      className={`group flex items-center gap-3 rounded-xl px-3 py-2.5 shadow-sm border cursor-pointer ${isUrgentActive(t) ? "bg-red-50 hover:bg-red-100/70 border-red-300 border-l-4 border-l-red-600" : "bg-white hover:bg-slate-50 border-slate-100"}`}>
+    <div onClick={() => onOpen(t._id)} style={anim?.style}
+      className={`${anim?.className || ""} ${leaving ? "tm-row-out" : ""} group flex items-center gap-3 rounded-xl px-3 py-2.5 shadow-sm border cursor-pointer ${isUrgentActive(t) ? "bg-red-50 hover:bg-red-100/70 border-red-300 border-l-4 border-l-red-600" : "bg-white hover:bg-slate-50 border-slate-100"}`}>
       <button type="button" disabled={busy || t.status === "CANCELLED"} title={active ? "Mark as completed" : "Mark as not completed"}
         onClick={(e) => { e.stopPropagation(); onToggle(t); }}
-        className={`shrink-0 w-5 h-5 rounded-full border-2 flex items-center justify-center cursor-pointer transition
+        className={`shrink-0 w-5 h-5 rounded-full border-2 flex items-center justify-center cursor-pointer
           ${completed ? "bg-emerald-500 border-emerald-500 text-white" : "border-slate-400 text-transparent hover:text-slate-400"} ${busy ? "opacity-40" : ""}`}>
         <FiCheck size={12} strokeWidth={4} />
       </button>
@@ -317,7 +331,7 @@ function QuickAdd({ ctx, sel, onCreated }: { ctx: TaskCtx; sel: TodoSel; onCreat
     <div className="sticky bottom-0 pb-1 pt-2 bg-gradient-to-t from-[#f3f6f9] via-[#f3f6f9] to-transparent">
       <div className="relative">
         {suggestions.length > 0 && (
-          <ul className="absolute bottom-full mb-1 left-0 w-64 bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden z-20">
+          <ul className="tm-pop origin-bottom-left absolute bottom-full mb-1 left-0 w-64 bg-white border border-slate-200 rounded-xl shadow-xl overflow-hidden z-20">
             {suggestions.map((n, i) => (
               <li key={n}>
                 <button type="button" onMouseDown={(e) => { e.preventDefault(); pick(n); }}

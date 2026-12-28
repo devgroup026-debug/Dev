@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { FiTrash2, FiX } from "react-icons/fi";
 import type { TaskListDTO } from "@/lib/tasks/types";
 import { ApiError, LIST_THEME, TaskCtx, api } from "./taskUi";
+import { useAnimatedClose } from "./taskMotion";
 
 interface Props {
   ctx: TaskCtx;
@@ -17,7 +18,8 @@ interface Props {
 
 const btn = "px-4 py-2 rounded-xl text-[11px] font-black uppercase tracking-wider cursor-pointer disabled:opacity-50";
 
-export default function ListModal({ ctx, list, onClose, onSaved, onGone }: Props) {
+export default function ListModal({ ctx, list, onClose: closeNow, onSaved, onGone }: Props) {
+  const { closing, close: onClose } = useAnimatedClose(closeNow);
   const { me, notify } = ctx;
   const creating = !list;
   const canManage = creating || !!list?.canManage;
@@ -82,8 +84,8 @@ export default function ListModal({ ctx, list, onClose, onSaved, onGone }: Props
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="w-full max-w-md bg-white rounded-2xl shadow-2xl flex flex-col max-h-[90vh]">
+    <div className={`tm-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 ${closing ? "tm-closing" : ""}`} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="tm-modal w-full max-w-md bg-white rounded-2xl shadow-2xl flex flex-col max-h-[90vh]">
         <div className="flex items-center justify-between px-5 py-4 border-b border-slate-100">
           <h3 className="text-sm font-black uppercase tracking-wider text-[#0a2540]">{creating ? "New list" : canManage ? "List settings" : "List members"}</h3>
           <button type="button" onClick={onClose} className="p-1.5 rounded-full hover:bg-slate-100 cursor-pointer"><FiX /></button>

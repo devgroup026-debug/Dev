@@ -1,4 +1,5 @@
 "use client";
+import { FiCheck } from "react-icons/fi";
 import type { TaskDTO } from "@/lib/tasks/types";
 import { CATEGORY_LABEL, PRIORITY_META, STATUS_META, TaskCtx, fixedBadge, fmtDateTime, isNotSeen, relativeDue } from "./taskUi";
 
@@ -12,9 +13,13 @@ interface Props {
   onToggleAll: (checked: boolean) => void;
   onOpen: (id: string) => void;
   onQuick: (task: TaskDTO, action: "start" | "done" | "verify") => void;
+  /** Entrance animation per row index (first load only). */
+  rowProps?: (i: number) => { className: string; style?: React.CSSProperties };
+  /** Rows just marked Done (fading out, Undo still possible). */
+  leaving?: Record<string, "fading" | "gone">;
 }
 
-export default function TaskTable({ tasks, ctx, loading, selectable, selected, onToggle, onToggleAll, onOpen, onQuick }: Props) {
+export default function TaskTable({ tasks, ctx, loading, selectable, selected, onToggle, onToggleAll, onOpen, onQuick, rowProps, leaving }: Props) {
   const mgr = ctx.role !== "staff";
   const allChecked = tasks.length > 0 && tasks.every((t) => selected.has(t._id));
   // Firm is optional (no longer captured on new tasks) - only show the column when some row has one.
@@ -43,7 +48,9 @@ export default function TaskTable({ tasks, ctx, loading, selectable, selected, o
             </tr>
           </thead>
           <tbody>
-            {tasks.map((t) => {
+            {tasks.map((t, i) => {
+              const anim = rowProps?.(i);
+              const fading = !!leaving?.[t._id];
               const due = relativeDue(t);
               const links = [t.links?.gemOrderNo && `Order ${t.links.gemOrderNo}`, t.links?.bidNo && `Bid ${t.links.bidNo}`, t.links?.billNo && `Bill ${t.links.billNo}`, t.links?.buyerName]
                 .filter(Boolean) as string[];
@@ -58,7 +65,8 @@ export default function TaskTable({ tasks, ctx, loading, selectable, selected, o
                 <tr
                   key={t._id}
                   onClick={() => onOpen(t._id)}
-                  className={`border-t border-slate-100 hover:bg-slate-50 cursor-pointer border-l-4 ${due.overdue ? "border-l-red-500 bg-red-50/30" : "border-l-transparent"}`}
+                  style={anim?.style}
+                  className={`${anim?.className || ""} ${fading ? "tm-row-out" : ""} border-t border-slate-100 hover:bg-slate-50 cursor-pointer border-l-4 ${due.overdue ? "border-l-red-500 bg-red-50/30" : "border-l-transparent"}`}
                 >
                   {selectable && (
                     <td className="px-3 py-3" onClick={(e) => e.stopPropagation()}>
@@ -90,7 +98,11 @@ export default function TaskTable({ tasks, ctx, loading, selectable, selected, o
                   </td>
                   <td className="px-3 py-3 hidden lg:table-cell text-[11px] text-slate-500">{t.nextFollowUpAt ? fmtDateTime(t.nextFollowUpAt) : "-"}</td>
                   <td className="px-3 py-3 text-right" onClick={(e) => e.stopPropagation()}>
-                    {quick && (
+                    {fading ? (
+                      <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-emerald-500 text-white" aria-label="Done">
+                        <FiCheck size={13} strokeWidth={4} />
+                      </span>
+                    ) : quick && (
                       <button
                         type="button"
                         onClick={() => onQuick(t, quick)}
@@ -106,10 +118,20 @@ export default function TaskTable({ tasks, ctx, loading, selectable, selected, o
           </tbody>
         </table>
       </div>
-      {!tasks.length && (
-        <p className="p-10 text-center text-xs font-black uppercase tracking-widest text-slate-400">
-          {loading ? "Loading..." : "No tasks found"}
-        </p>
+      {!tasks.length && loading && (
+        <div className="divide-y divide-slate-100" aria-busy="true" aria-label="Loading tasks">
+          {Array.from({ length: 6 }, (_, i) => (
+            <div key={i} className="flex items-center gap-4 px-3 py-3.5">
+              <div className="h-3 w-20 rounded bg-slate-200 animate-pulse motion-reduce:animate-none" />
+              <div className="h-3 flex-1 rounded bg-slate-200 animate-pulse motion-reduce:animate-none" style={{ maxWidth: `${50 - (i % 3) * 10}%` }} />
+              <div className="ml-auto h-5 w-16 rounded-full bg-slate-100 animate-pulse motion-reduce:animate-none" />
+              <div className="h-5 w-20 rounded-full bg-slate-100 animate-pulse motion-reduce:animate-none" />
+            </div>
+          ))}
+        </div>
+      )}
+      {!tasks.length && !loading && (
+        <p className="p-10 text-center text-xs font-black uppercase tracking-widest text-slate-400">No tasks found</p>
       )}
     </div>
   );

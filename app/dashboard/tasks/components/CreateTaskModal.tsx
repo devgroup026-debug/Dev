@@ -5,6 +5,7 @@ import { TASK_CATEGORIES, TASK_PRIORITIES, URGENT_REPEAT_DEFAULT, URGENT_REPEAT_
 import { ApiError, DUE_CHIPS, TaskCtx, api, autoPausedNote, toLocalInput } from "./taskUi";
 import type { NewTaskPrefill } from "@/components/GlobalTaskCreate";
 import SearchableSelect from "./SearchableSelect";
+import { useAnimatedClose } from "./taskMotion";
 
 interface Props {
   ctx: TaskCtx;
@@ -17,7 +18,8 @@ interface Props {
 const inputCls = "w-full p-2.5 border border-slate-200 rounded-xl text-sm outline-none focus:ring-2 focus:ring-[#ff9933]";
 const labelCls = "block text-[10px] font-black uppercase tracking-widest text-slate-500 mb-1";
 
-export default function CreateTaskModal({ ctx, prefill, onClose, onCreated }: Props) {
+export default function CreateTaskModal({ ctx, prefill, onClose: closeNow, onCreated }: Props) {
+  const { closing, close: onClose } = useAnimatedClose(closeNow);
   const [title, setTitle] = useState(prefill?.title ?? "");
   const [description, setDescription] = useState(prefill?.description ?? "");
   const links = Object.fromEntries(Object.entries(prefill?.links || {}).filter(([, v]) => v)) as Record<string, string>;
@@ -79,9 +81,9 @@ export default function CreateTaskModal({ ctx, prefill, onClose, onCreated }: Pr
   }
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/40 flex items-start justify-center overflow-y-auto p-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <div className={`tm-overlay fixed inset-0 z-50 bg-black/40 flex items-start justify-center overflow-y-auto p-4 ${closing ? "tm-closing" : ""}`} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
       <div
-        className="bg-white rounded-3xl shadow-2xl w-full max-w-5xl my-4"
+        className="tm-modal bg-white rounded-3xl shadow-2xl w-full max-w-5xl my-4"
         onKeyDown={(e) => {
           if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); submit(); }
           if (e.key === "Escape") onClose();

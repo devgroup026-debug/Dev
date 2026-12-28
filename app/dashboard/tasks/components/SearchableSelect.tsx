@@ -165,7 +165,7 @@ export default function SearchableSelect(props: SingleProps | MultiProps) {
 
       {open && (
         <div
-          className={`absolute z-50 left-0 w-full max-w-[calc(100vw-2rem)] bg-white border border-slate-200 rounded-xl shadow-xl ${openUp ? "bottom-full mb-1" : "top-full mt-1"}`}
+          className={`absolute z-50 left-0 w-full max-w-[calc(100vw-2rem)] bg-white border border-slate-200 rounded-xl shadow-xl tm-pop ${openUp ? "bottom-full mb-1 origin-bottom" : "top-full mt-1 origin-top"}`}
         >
           <input
             ref={inputRef}

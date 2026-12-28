@@ -1,0 +1,60 @@
+/* Motion for the Tasks screens only. Only transform and opacity are animated.
+   Everything is switched off for people who ask for reduced motion (end of file). */
+
+.tm-scope,
+.tm-overlay {
+  --tm-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --tm-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+@keyframes tm-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes tm-fade-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes tm-drawer-in { from { transform: translateX(100%); } to { transform: translateX(0); } }
+@keyframes tm-drawer-out { from { transform: translateX(0); } to { transform: translateX(100%); } }
+@keyframes tm-modal-in { from { opacity: 0; transform: translateY(8px) scale(0.97); } to { opacity: 1; transform: none; } }
+@keyframes tm-modal-out { from { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(8px) scale(0.97); } }
+@keyframes tm-row-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes tm-pop { from { opacity: 0; transform: scale(0.95); } to { opacity: 1; transform: none; } }
+@keyframes tm-toast-in { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+
+/* Drawer and modals: open 250ms, close 180ms. */
+.tm-overlay { animation: tm-fade-in 250ms var(--tm-ease) both; }
+.tm-overlay.tm-closing { animation: tm-fade-out 180ms var(--tm-ease) both; }
+.tm-drawer { animation: tm-drawer-in 250ms var(--tm-ease) both; }
+.tm-closing .tm-drawer { animation: tm-drawer-out 180ms var(--tm-ease) both; }
+.tm-modal { animation: tm-modal-in 250ms var(--tm-ease) both; }
+.tm-closing .tm-modal { animation: tm-modal-out 180ms var(--tm-ease) both; }
+
+/* Task rows on first load: fade + 6px up, 40ms apart (--i = row index). */
+.tm-row-in { animation: tm-row-in 250ms var(--tm-ease) both; animation-delay: calc(var(--i, 0) * 40ms); }
+/* Row leaving after Done. */
+.tm-row-out { opacity: 0; transition: opacity 250ms var(--tm-ease); pointer-events: none; }
+
+/* Dropdowns grow out of their button; set transform-origin on the element. */
+:is(.tm-scope, .tm-overlay) .tm-pop { animation: tm-pop 160ms var(--tm-ease) both; }
+
+.tm-toast { animation: tm-toast-in 250ms var(--tm-ease) both; }
+/* Undo bar: shrinks over the Undo window (duration set inline). */
+@keyframes tm-countdown { from { transform: scaleX(1); } to { transform: scaleX(0); } }
+.tm-countdown { animation: tm-countdown 5000ms linear both; }
+
+/* Buttons: press to 0.96 in 120ms, small spring back on release. */
+.tm-scope button,
+.tm-overlay button {
+  transition: transform 120ms var(--tm-spring);
+}
+.tm-scope button:active:not(:disabled):not([aria-haspopup]),
+.tm-overlay button:active:not(:disabled):not([aria-haspopup]) {
+  transform: scale(0.96);
+  transition-timing-function: var(--tm-ease);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tm-overlay, .tm-overlay.tm-closing, .tm-drawer, .tm-closing .tm-drawer, .tm-modal, .tm-closing .tm-modal,
+  .tm-row-in, :is(.tm-scope, .tm-overlay) .tm-pop, .tm-toast, .tm-countdown {
+    animation: none;
+  }
+  .tm-row-out { transition: none; }
+  .tm-scope button, .tm-overlay button { transition: none; }
+  .tm-scope button:active:not(:disabled), .tm-overlay button:active:not(:disabled) { transform: none; }
+}

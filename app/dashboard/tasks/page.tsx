@@ -11,6 +11,7 @@ import TaskDrawer from "./components/TaskDrawer";
 import ClassicView, { ClassicKey } from "./components/ClassicView";
 import TodoView, { SMART_META } from "./components/TodoView";
 import ListModal from "./components/ListModal";
+import { SkeletonRows } from "./components/taskMotion";
 import { NEW_TASK_EVENT, TASK_CREATED_EVENT } from "@/components/GlobalTaskCreate";
 import { notifyTasksChanged } from "@/lib/tasks/usePendingTaskCount";
 import { ApiError, TaskCtx, api, listTheme, readSessionUser, roleFromSession } from "./components/taskUi";
@@ -132,7 +133,7 @@ export default function TasksPage() {
     const onKey = (e: KeyboardEvent) => {
       const el = e.target as HTMLElement;
       const typing = el?.tagName === "INPUT" || el?.tagName === "TEXTAREA" || el?.tagName === "SELECT" || el?.isContentEditable;
-      if (e.key === "Escape") { if (openId) setOpenId(null); return; }
+      if (e.key === "Escape") return; // the drawer closes itself on Esc (with its close animation)
       if (!typing && !listModal && !e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === "n" && !openId) {
         e.preventDefault();
         window.dispatchEvent(new Event(NEW_TASK_EVENT));
@@ -208,7 +209,7 @@ export default function TasksPage() {
     sel.kind === "classic" ? CLASSIC_NAV.find((c) => c.key === sel.key)?.label || "Tasks" : null;
 
   return (
-    <div className="bg-[#f3f6f9] min-h-full flex">
+    <div className="tm-scope bg-[#f3f6f9] min-h-full flex">
       {/* Sidebar: fixed column on desktop, slide-over on mobile */}
       <aside className="hidden md:block w-64 shrink-0 border-r border-slate-200 bg-white">
         <div className="sticky top-0 max-h-screen overflow-y-auto">{sidebar}</div>
@@ -245,7 +246,7 @@ export default function TasksPage() {
             activeList ? (
               <TodoView ctx={ctx} sel={{ kind: "list", list: activeList }} tick={tick} onOpen={setOpenId} onChanged={refreshAll}
                 onManageList={(list) => setListModal({ list })} />
-            ) : <p className="p-10 text-center text-xs font-black uppercase tracking-widest text-slate-400">Loading...</p>
+            ) : <SkeletonRows />
           ) : (
             <TodoView ctx={ctx} sel={{ kind: "smart", key: sel.key }} tick={tick} onOpen={setOpenId} onChanged={refreshAll}
               onManageList={(list) => setListModal({ list })} />
@@ -270,7 +271,7 @@ export default function TasksPage() {
         />
       )}
       {toast && (
-        <div className={`fixed bottom-6 left-1/2 -translate-x-1/2 z-[60] px-5 py-3 rounded-xl text-sm font-bold shadow-xl ${toast.kind === "err" ? "bg-red-600 text-white" : "bg-[#0a2540] text-white"}`}>
+        <div key={toast.msg + toast.kind} className={`tm-toast fixed bottom-6 left-1/2 -translate-x-1/2 z-[60] px-5 py-3 rounded-xl text-sm font-bold shadow-xl ${toast.kind === "err" ? "bg-red-600 text-white" : "bg-[#0a2540] text-white"}`}>
           {toast.msg}
         </div>
       )}

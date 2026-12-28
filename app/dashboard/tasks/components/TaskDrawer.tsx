@@ -7,6 +7,7 @@ import {
   ApiError, FOLLOWUP_CHIPS, PAUSE_REASONS, PRIORITY_META, STATUS_META, TaskCtx, api, autoPausedNote, fixedBadge, fmtDateKey, fmtDateTime,
   fmtDuration, isNotSeen, isUrgentActive, myDayKeyFor, relativeDue, toLocalInput, workSecondsNow,
 } from "./taskUi";
+import { useAnimatedClose } from "./taskMotion";
 
 interface Props {
   taskId: string;
@@ -37,6 +38,7 @@ export default function TaskDrawer({ taskId, ctx, onClose, onChanged }: Props) {
   const [title, setTitle] = useState("");
 
   const mgr = ctx.role !== "staff";
+  const { closing, close } = useAnimatedClose(onClose);
   const load = useCallback(async () => {
     try {
       const res = await api<{ task: TaskDTO; activities: TaskActivityDTO[] }>(`/api/tasks/${taskId}`, ctx.me);
@@ -92,8 +94,18 @@ export default function TaskDrawer({ taskId, ctx, onClose, onChanged }: Props) {
 
   if (!task) {
     return (
-      <Shell onClose={onClose}>
-        <p className="p-10 text-center text-xs font-black uppercase tracking-widest text-slate-400">{error || "Loading..."}</p>
+      <Shell onClose={close} closing={closing}>
+        {error ? (
+          <p className="p-10 text-center text-xs font-black uppercase tracking-widest text-slate-400">{error}</p>
+        ) : (
+          <div className="p-5 space-y-4" aria-busy="true" aria-label="Loading task">
+            <div className="h-3 w-24 rounded bg-slate-200 animate-pulse motion-reduce:animate-none" />
+            <div className="h-6 w-3/4 rounded bg-slate-200 animate-pulse motion-reduce:animate-none" />
+            <div className="flex gap-2">{[0, 1, 2].map((i) => <div key={i} className="h-8 w-24 rounded-xl bg-slate-100 animate-pulse motion-reduce:animate-none" />)}</div>
+            <div className="grid grid-cols-2 gap-3">{[0, 1, 2, 3].map((i) => <div key={i} className="h-10 rounded-lg bg-slate-100 animate-pulse motion-reduce:animate-none" />)}</div>
+            <div className="h-24 rounded-xl bg-slate-100 animate-pulse motion-reduce:animate-none" />
+          </div>
+        )}
       </Shell>
     );
   }
@@ -141,7 +153,7 @@ export default function TaskDrawer({ taskId, ctx, onClose, onChanged }: Props) {
   );
 
   return (
-    <Shell onClose={onClose}>
+    <Shell onClose={close} closing={closing}>
       {/* Header */}
       <div className="p-5 border-b border-slate-100 space-y-3">
         <div className="flex items-start justify-between gap-3">
@@ -164,7 +176,7 @@ export default function TaskDrawer({ taskId, ctx, onClose, onChanged }: Props) {
             className={`p-1.5 rounded-full hover:bg-slate-100 cursor-pointer shrink-0 ${starred ? "text-amber-500" : "text-slate-400"}`}>
             <FiStar fill={starred ? "currentColor" : "none"} />
           </button>
-          <button type="button" onClick={onClose} className="p-1.5 rounded-full hover:bg-slate-100 cursor-pointer shrink-0"><FiX /></button>
+          <button type="button" onClick={close} className="p-1.5 rounded-full hover:bg-slate-100 cursor-pointer shrink-0"><FiX /></button>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <span className={`text-[10px] font-black uppercase border rounded-full px-2.5 py-0.5 ${STATUS_META[task.status].cls}`}>{STATUS_META[task.status].label}</span>
@@ -452,10 +464,16 @@ export default function TaskDrawer({ taskId, ctx, onClose, onChanged }: Props) {
   );
 }
 
-function Shell({ children, onClose }: { children: React.ReactNode; onClose: () => void }) {
+function Shell({ children, onClose, closing }: { children: React.ReactNode; onClose: () => void; closing: boolean }) {
+  // Esc closes with the same animation as the X button.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
   return (
-    <div className="fixed inset-0 z-40 flex justify-end bg-black/30" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <aside className="w-full max-w-xl bg-white h-full overflow-y-auto shadow-2xl">{children}</aside>
+    <div className={`tm-overlay fixed inset-0 z-40 flex justify-end bg-black/30 ${closing ? "tm-closing" : ""}`} onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <aside className="tm-drawer w-full max-w-xl bg-white h-full overflow-y-auto shadow-2xl">{children}</aside>
     </div>
   );
 }

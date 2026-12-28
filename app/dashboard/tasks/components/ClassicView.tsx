@@ -5,6 +5,7 @@ import {
 } from "@/lib/tasks/types";
 import TaskStatsRow from "./TaskStatsRow";
 import TaskTable from "./TaskTable";
+import { useRowIntro, useUndoableDone } from "./taskMotion";
 import { ApiError, CATEGORY_LABEL, TaskCtx, api } from "./taskUi";
 
 /** Manager-style views (table + stats + filters + bulk), kept from the earlier Tasks page. */
@@ -31,6 +32,8 @@ export default function ClassicView({ ctx, view, tick, onOpen, onChanged }: Prop
   const [page, setPage] = useState(1);
   const [summary, setSummary] = useState<TaskSummaryDTO | null>(null);
   const [loading, setLoading] = useState(true);
+  const { loaded: introLoaded, rowProps } = useRowIntro();
+  const { leaving, markDone, loadedAt, toast: undoToast } = useUndoableDone({ me, notify, onChanged, flushKey: view });
   const [stat, setStat] = useState<TaskStatKey | null>(null);
   const [q, setQ] = useState("");
   const [debouncedQ, setDebouncedQ] = useState("");
@@ -61,6 +64,7 @@ export default function ClassicView({ ctx, view, tick, onOpen, onChanged }: Prop
     if (category) sp.set("category", category);
     if (assignee) sp.set("assignee", assignee);
     if (overdueOnly) sp.set("overdue", "true");
+    const startedAt = Date.now();
     try {
       const [list, sum] = await Promise.all([
         api<{ tasks: TaskDTO[]; total: number }>(`/api/tasks?${sp}`, me),
@@ -70,16 +74,20 @@ export default function ClassicView({ ctx, view, tick, onOpen, onChanged }: Prop
       setTotal(list.total);
       setSummary(sum);
       setFirms((prev) => [...new Set([...prev, ...list.tasks.map((t) => t.firm).filter(Boolean)])].sort());
+      loadedAt(startedAt);
     } catch (e) {
       notify(e instanceof ApiError ? e.message : "Tasks did not load", "err");
     } finally {
       setLoading(false);
+      introLoaded();
     }
-  }, [me, view, page, stat, debouncedQ, status, priority, firm, category, assignee, overdueOnly, notify]);
+  }, [me, view, page, stat, debouncedQ, status, priority, firm, category, assignee, overdueOnly, notify, introLoaded, loadedAt]);
 
   useEffect(() => { fetchAll(); }, [fetchAll, tick]);
 
   async function quick(task: TaskDTO, action: "start" | "done" | "verify") {
+    // Done: tick + fade at once, saved after the 5 s Undo window.
+    if (action === "done") { markDone(task); return; }
     try {
       if (action === "verify") await api(`/api/tasks/${task._id}/verify`, me, { method: "POST", body: {} });
       else await api(`/api/tasks/${task._id}/status`, me, { method: "POST", body: { status: action === "start" ? "IN_PROGRESS" : "DONE" } });
@@ -166,7 +174,8 @@ export default function ClassicView({ ctx, view, tick, onOpen, onChanged }: Prop
       )}
 
       <TaskTable
-        tasks={tasks}
+        tasks={tasks.filter((t) => leaving[t._id] !== "gone")}
+        leaving={leaving}
         ctx={ctx}
         loading={loading}
         selectable={mgr}
@@ -175,6 +184,7 @@ export default function ClassicView({ ctx, view, tick, onOpen, onChanged }: Prop
         onToggleAll={(checked) => setSelected(checked ? new Set(tasks.map((t) => t._id)) : new Set())}
         onOpen={onOpen}
         onQuick={quick}
+        rowProps={rowProps}
       />
 
       <div className="flex items-center justify-between text-xs font-bold text-slate-500">
@@ -187,6 +197,7 @@ export default function ClassicView({ ctx, view, tick, onOpen, onChanged }: Prop
           </div>
         )}
       </div>
+      {undoToast}
     </div>
   );
 }
