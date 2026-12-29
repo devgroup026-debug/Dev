@@ -1,12 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { readSession } from "@/lib/session";
-import { isSessionActive } from "@/lib/sessionActive";
+import { activeSessionUser } from "@/lib/sessionActive";
+import { mayCall } from "@/lib/apiAccess";
+import { storeSecretOk } from "@/lib/storeApi";
 
 // Every /api and /dashboard request needs a valid login cookie. Exceptions:
 // login/logout, the WhatsApp bridge (own secret), and captcha OCR, which the
 // GeM extension calls from inside a GeM page where the cookie is not sent,
 // and the single-parcel receipt behind a printed QR.
 // /api/cron/tick checks its own CRON_SECRET (called by cron-job.org, no cookie).
+// Sensitive APIs also need a permission: see the rules in lib/apiAccess.ts.
 const PUBLIC = new Set(["/api/login", "/api/logout", "/api/cron/tick"]);
 const BRIDGE = new Set([
   "/api/courier/pending-whatsapp",
@@ -28,6 +31,9 @@ export async function proxy(req: NextRequest) {
 
   if (req.method === "OPTIONS" || PUBLIC.has(path)) return NextResponse.next();
 
+  // Online store (separate app): own secret, only these routes.
+  if (path.startsWith("/api/store/") && storeSecretOk(req)) return NextResponse.next();
+
   const bridgeSecret = process.env.COURIER_BRIDGE_SECRET;
   if (BRIDGE.has(path) && bridgeSecret && req.headers.get("x-bridge-secret") === bridgeSecret) {
     return NextResponse.next();
@@ -45,7 +51,11 @@ export async function proxy(req: NextRequest) {
 
   if (session) {
     try {
-      if (await isSessionActive(session)) return NextResponse.next();
+      const user = await activeSessionUser(session);
+      if (user) {
+        if (mayCall(path, req.method, user)) return NextResponse.next();
+        return NextResponse.json({ error: "You do not have permission to do this" }, { status: 403 });
+      }
     } catch (err) {
       console.error("Login check failed:", err);
       return NextResponse.json({ error: "Server busy, thodi der me try karein" }, { status: 503 });

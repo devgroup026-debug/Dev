@@ -2,8 +2,7 @@ import { NextResponse } from "next/server";
 import { ObjectId } from "mongodb";
 import clientPromise from "@/lib/mongodb";
 import { readSession } from "@/lib/session";
-
-const OWNERS = ["chintan", "hitesh"];
+import { isBossUser } from "@/lib/apiAccess";
 
 export type AuthUser = {
   id: string;
@@ -30,7 +29,7 @@ export async function getSessionUser(req: Request): Promise<AuthUser | null> {
     username: u.username,
     permissions,
     managerUsername: u.managerUsername || null,
-    isBoss: permissions.boss === true || OWNERS.includes(String(u.username).trim().toLowerCase()),
+    isBoss: isBossUser(u.username, permissions),
   };
 }
 
