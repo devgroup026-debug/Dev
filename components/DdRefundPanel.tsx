@@ -16,6 +16,7 @@ interface Pair {
   description: string;
   credit: number;
   why: string;
+  clean: boolean; // everything fits: "Select all" ticks only these
 }
 interface Credited {
   ddId: string;
@@ -28,6 +29,7 @@ interface Credited {
   matchedBy: string;
 }
 
+const keyOf = (p: Pair) => `${p.ddId}|${p.statementId}|${p.txnKey}`;
 const money = (n: number) => `₹${(n || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 /** Bank Reconciliation: "DD Cancln 474851" credits matched with DD Tracking. */
@@ -44,6 +46,7 @@ export default function DdRefundPanel({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState("");
   const [notice, setNotice] = useState("");
+  const [picked, setPicked] = useState<Set<string>>(new Set());
   const [showMatched, setShowMatched] = useState(false);
 
   const load = useCallback(async () => {
@@ -52,6 +55,7 @@ export default function DdRefundPanel({
       const d = await r.json();
       if (!r.ok) throw new Error(d.error || "DD refunds did not load");
       setData(d);
+      setPicked(new Set());
       setError("");
     } catch (e) {
       setError(e instanceof Error ? e.message : "DD refunds did not load");
@@ -62,7 +66,7 @@ export default function DdRefundPanel({
     load();
   }, [load, reloadKey]);
 
-  const act = async (key: string, body: Record<string, string>) => {
+  const act = async (key: string, body: Record<string, unknown>) => {
     setBusy(key);
     setNotice("");
     try {
@@ -74,8 +78,10 @@ export default function DdRefundPanel({
       const d = await r.json();
       if (!r.ok) throw new Error(d.error || "Action failed");
       if (body.action === "auto") setNotice(d.count ? `${d.count} DD matched` : "No new DD to match");
+      if (body.action === "confirm") setNotice(`${d.done} DD confirmed`);
       await load();
       onChanged();
+      if (d.errors?.length) alert(`${d.done} confirmed, ${d.errors.length} not confirmed:\n${d.errors.join("\n")}`);
     } catch (e) {
       alert(e instanceof Error ? e.message : "Action failed");
     } finally {
@@ -91,6 +97,21 @@ export default function DdRefundPanel({
   const ready = data?.ready || [];
   const doubtful = data?.doubtful || [];
   const matched = data?.matched || [];
+  const pairs = [...ready, ...doubtful];
+  const cleanKeys = pairs.filter((p) => p.clean).map(keyOf);
+  const allClean = cleanKeys.length > 0 && cleanKeys.every((k) => picked.has(k));
+  const chosen = pairs.filter((p) => picked.has(keyOf(p)));
+
+  const confirmPairs = (list: Pair[], key: string) =>
+    act(key, { action: "confirm", items: list.map((p) => ({ ddId: p.ddId, statementId: p.statementId, txnKey: p.txnKey })) });
+
+  const confirmChosen = () => {
+    const odd = chosen.filter((p) => !p.clean);
+    const note = odd.length ? `\n\nCheck these first:\n${odd.map((p) => `DD ${p.ddNumber}: ${p.why}`).join("\n")}` : "";
+    const total = money(chosen.reduce((t, p) => t + p.credit, 0));
+    if (!confirm(`Mark ${chosen.length} DD as Refund Credited (${total})?${note}`)) return;
+    confirmPairs(chosen, "bulk");
+  };
   const th = "py-2 px-3 text-[9px] font-black uppercase tracking-wide text-slate-500";
 
   return (
@@ -113,7 +134,16 @@ export default function DdRefundPanel({
             )}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center flex-wrap gap-2">
+          {chosen.length > 0 && (
+            <button
+              onClick={confirmChosen}
+              disabled={!!busy}
+              className="bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white rounded-xl py-2 px-4 text-[11px] font-black uppercase tracking-wide transition-colors"
+            >
+              {busy === "bulk" ? "Confirming..." : `Confirm Selected (${chosen.length})`}
+            </button>
+          )}
           {matched.length > 0 && (
             <button
               onClick={() => setShowMatched((v) => !v)}
@@ -138,6 +168,15 @@ export default function DdRefundPanel({
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50">
               <tr>
+                <th className="py-2 pl-5 pr-1 w-8">
+                  <input
+                    type="checkbox"
+                    title="Select all where DD no., amount and date match"
+                    checked={allClean}
+                    disabled={!!busy || cleanKeys.length === 0}
+                    onChange={() => setPicked(allClean ? new Set() : new Set([...picked, ...cleanKeys]))}
+                  />
+                </th>
                 <th className={th}>Bank Entry</th>
                 <th className={`${th} text-right`}>Credit</th>
                 <th className={th}>DD In DD Tracking</th>
@@ -147,10 +186,24 @@ export default function DdRefundPanel({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {[...ready, ...doubtful].map((p) => {
-                const key = `${p.ddId}|${p.statementId}|${p.txnKey}`;
+              {pairs.map((p) => {
+                const key = keyOf(p);
                 return (
-                  <tr key={key} className="hover:bg-slate-50">
+                  <tr key={key} className={picked.has(key) ? "bg-blue-50" : "hover:bg-slate-50"}>
+                    <td className="py-2.5 pl-5 pr-1 w-8">
+                      <input
+                        type="checkbox"
+                        checked={picked.has(key)}
+                        disabled={!!busy}
+                        onChange={() =>
+                          setPicked((prev) => {
+                            const next = new Set(prev);
+                            if (!next.delete(key)) next.add(key);
+                            return next;
+                          })
+                        }
+                      />
+                    </td>
                     <td className="py-2.5 px-3 text-slate-700">
                       {p.description}
                       <div className="text-[10px] text-slate-400">{formatDate(p.date)}</div>
@@ -165,7 +218,7 @@ export default function DdRefundPanel({
                     <td className="py-2.5 px-3 text-right">
                       <button
                         disabled={!!busy}
-                        onClick={() => act(key, { action: "confirm", ddId: p.ddId, statementId: p.statementId, txnKey: p.txnKey })}
+                        onClick={() => confirmPairs([p], key)}
                         className="bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 rounded-lg py-1.5 px-3 text-[10px] font-black uppercase disabled:opacity-40"
                       >
                         {busy === key ? "..." : "Confirm"}

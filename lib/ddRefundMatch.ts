@@ -42,6 +42,7 @@ export interface RefundPair {
   dd: RefundDD;
   line: RefundLine;
   why: string;
+  clean?: boolean; // number, amount and date fit and it is the only such pair (just undone earlier)
 }
 
 const norm = (s: unknown) => String(s ?? "").trim().toUpperCase();
@@ -96,7 +97,7 @@ export function planDDRefunds(dds: RefundDD[], lines: RefundLine[]): { sure: Ref
     if (!isGood) rest.push(p);
     else if (perLine.get(p.line.key)! > 1) rest.push({ ...p, why: "Same DD is saved more than once in DD Ledger" });
     else if (perDD.get(p.dd.id)! > 1) rest.push({ ...p, why: "More than one bank entry for this DD" });
-    else if (p.dd.undoneKeys.includes(p.line.key)) rest.push({ ...p, why: "You undid this match earlier" });
+    else if (p.dd.undoneKeys.includes(p.line.key)) rest.push({ ...p, why: "You undid this match earlier", clean: true });
     else sure.push(p);
   }
   const usedDD = new Set(sure.map((p) => p.dd.id));
@@ -300,6 +301,7 @@ export async function listDDRefunds(db: Db, firmCode: string | null) {
     description: p.line.description,
     credit: p.line.credit,
     why: p.why,
+    clean: !p.why || !!p.clean,
   });
   const matched = all
     .filter((d) => d.raw.status === "refund_credited" && d.raw.matchedTxnKey)
@@ -318,17 +320,43 @@ export async function listDDRefunds(db: Db, firmCode: string | null) {
   return { matched, ready: plan.sure.map(row), doubtful: plan.doubtful.map(row) };
 }
 
-/** A person confirms one pair. Returns an error text, or null when done. */
-export async function confirmDDRefund(db: Db, ddId: string, statementId: string, txnKey: string, by: string): Promise<string | null> {
+export interface RefundPick {
+  ddId: string;
+  statementId: string;
+  txnKey: string;
+}
+
+/** A person confirms one or more pairs. One failing pair does not stop the others. */
+export async function confirmDDRefunds(db: Db, picks: RefundPick[], by: string): Promise<{ done: number; errors: string[] }> {
   const { all, plan } = await loadAll(db, null);
-  const pair = [...plan.sure, ...plan.doubtful].find(
-    (p) => p.dd.id === ddId && p.line.statementId === statementId && p.line.txnKey === txnKey
-  );
-  if (!pair) {
-    const dd = all.find((d) => String(d.raw._id) === ddId);
-    return dd?.raw.status === "refund_credited" ? "This DD is already credited." : "This match is no longer available - refresh the page.";
+  const pairs = [...plan.sure, ...plan.doubtful];
+  const usedLines = new Set<string>(); // one bank entry closes one DD, also within this call
+  const errors: string[] = [];
+  let done = 0;
+  for (const pick of picks) {
+    const pair = pairs.find((p) => p.dd.id === pick.ddId && p.line.statementId === pick.statementId && p.line.txnKey === pick.txnKey);
+    if (!pair) {
+      const dd = all.find((d) => String(d.raw._id) === pick.ddId)?.raw;
+      const name = dd ? `DD ${dd.ddNumber}` : "DD";
+      errors.push(dd?.status === "refund_credited" ? `${name}: already credited` : `${name}: this match is no longer available - refresh the page`);
+      continue;
+    }
+    const name = `DD ${pair.dd.ddNumber}`;
+    if (usedLines.has(pair.line.key)) {
+      errors.push(`${name}: this bank entry was just used for another DD`);
+      continue;
+    }
+    try {
+      if (await postRefund(db, pair, by, false)) {
+        usedLines.add(pair.line.key);
+        done++;
+      } else errors.push(`${name}: already credited`);
+    } catch (e) {
+      console.error(`DD refund confirm failed (${pair.dd.id}):`, e);
+      errors.push(`${name}: could not be saved - refresh the page and check it`);
+    }
   }
-  return (await postRefund(db, pair, by, false)) ? null : "This DD was changed just now - refresh the page.";
+  return { done, errors };
 }
 
 /** Undo a refund match: the DD goes back to its earlier status and the credit back to Pending Review. */
