@@ -26,6 +26,7 @@ import {
 import { learnFromManualMatch } from "@/lib/reconciliation/learningEngine";
 import { buildClusters, findClusterCombinationMatch } from "@/lib/reconciliation/clusterEngine";
 import { recheckInstituteGroup } from "@/lib/reconciliation/correctionEngine";
+import { autoMatchDDRefunds } from "@/lib/ddRefundMatch";
 
 async function connectMongoose() {
   await clientPromise;
@@ -499,9 +500,19 @@ export async function POST(req: Request) {
       const firmCode = body.firmCode || null;
       const statementFilter: any = {};
       if (firmCode) statementFilter.firmCode = firmCode;
+      // DD refunds first, so those credits are already out of bill matching.
+      // A problem here must not stop the bill matching.
+      let ddMatched = 0;
+      let ddError = "";
+      try {
+        ddMatched = await autoMatchDDRefunds(db, firmCode);
+      } catch (e) {
+        console.error("DD refund auto-match failed:", e);
+        ddError = "DD refund matching failed";
+      }
       const statements = await db.collection("account_statements").find(statementFilter).toArray();
       await generateSuggestions(db, statements, firmCode);
-      return NextResponse.json({ success: true });
+      return NextResponse.json({ success: true, ddMatched, ddError });
     }
 
     const { matchId, sellerId, billId, billIds: billIdsInput, deductionType, deductionAmount, deductionReason } = body;

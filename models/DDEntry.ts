@@ -42,6 +42,12 @@ const DDEntrySchema = new Schema(
     // not a standalone ObjectId the way the spec assumed.
     matchedStatementId: { type: Schema.Types.ObjectId, default: null },
     matchedTxnKey: { type: String, default: null },
+    // Refund match bookkeeping (lib/ddRefundMatch.ts): who matched it, what to
+    // go back to on Undo, and bank lines that were undone (never auto-matched again).
+    refundMatchedBy: { type: String },
+    refundAuto: { type: Boolean },
+    refundPrev: { type: Schema.Types.Mixed },
+    refundUndoneKeys: { type: [String], default: undefined },
 
     scannedDocumentUrl: { type: String, default: "" },
 

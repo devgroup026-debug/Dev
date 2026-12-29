@@ -5,6 +5,7 @@ import { ObjectId } from "mongodb";
 import clientPromise from "@/lib/mongodb";
 import DDEntry from "@/models/DDEntry";
 import { parseTxnDate, computeTxnKey } from "@/lib/ddMatching";
+import { tagRefundRow } from "@/lib/ddRefundMatch";
 
 async function connectMongoose() {
   await clientPromise;
@@ -48,8 +49,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
     const statement = await db.collection("account_statements").findOne({ _id: new ObjectId(statementId) });
     if (!statement) return NextResponse.json({ error: "Bank statement not found" }, { status: 404 });
-    const txnExists = (statement.transactions || []).some((t: any) => computeTxnKey(t) === txnKey);
-    if (!txnExists) {
+    const txn = (statement.transactions || []).find((t: any) => computeTxnKey(t) === txnKey);
+    if (!txn) {
       return NextResponse.json({ error: "That transaction line was not found in this statement." }, { status: 404 });
     }
 
@@ -60,6 +61,28 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     // /match-candidates) — falls back to today only if the client omitted it.
     entry.refundCreditDate = date ? parseTxnDate(date) : new Date();
     await entry.save();
+
+    // Same credit on the Reconciliation page: no longer an unmatched bill payment.
+    try {
+      await tagRefundRow(
+        db,
+        {
+          key: `${statementId}|${txnKey}`,
+          statementId: String(statementId),
+          txnKey,
+          firmId: statement.firmId,
+          firmCode: String(statement.firmCode || ""),
+          accountNumber: String(statement.accountNumber || ""),
+          date: txn.date,
+          description: txn.description,
+          credit: Number(txn.credit) || 0,
+        },
+        { id: String(entry._id), ddNumber: entry.ddNumber },
+        "DD Tracking"
+      );
+    } catch (e) {
+      console.error("DD confirm-match: reconciliation row not tagged:", e);
+    }
 
     return NextResponse.json(entry);
   } catch (error: any) {

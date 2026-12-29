@@ -34,6 +34,7 @@ const RULES: Rule[] = [
   { prefix: "/api/dashboard-summary", anyOf: ["dashboardSummary"] },
   { prefix: "/api/team-performance", anyOf: ["dashboardSummary"] },
   { prefix: "/api/document-vault", anyOf: ["gemBids"] },
+  { prefix: "/api/gem-bids/dd-badges", anyOf: ["gemBids", "accountStatements"] },
   // The firm list is read by many pages; only saving a firm is restricted.
   { prefix: "/api/companies", methods: ["POST", "PUT", "PATCH", "DELETE"], anyOf: ["addMyCompanies"] },
 ];

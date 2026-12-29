@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { FiArrowLeft, FiClipboard } from "react-icons/fi";
 import BlockGuard from "@/components/BlockGuard";
+import DdBadge, { useDdBadges } from "@/components/DdBadge";
 import { guessInstituteForAddress, SellerLite } from "@/lib/gemBids/instituteMatch";
 import { RESULT_OPTIONS } from "@/lib/gemBids/bidSummaryOptions";
 import { parseGemDate } from "@/lib/gemBids/expirySweep";
@@ -72,6 +73,7 @@ export default function BidSummaryPage() {
   const [resultFilter, setResultFilter] = useState("");
   const [onlySaved, setOnlySaved] = useState(false);
   const [notice, setNotice] = useState("");
+  const ddBadges = useDdBadges();
   // GeM Clarification & Rejection check: bidNo -> per-firm badges.
   const [clarBadges, setClarBadges] = useState<Record<string, { firmCode: string; kind: string; rejected: boolean; done: boolean }[]>>({});
   useEffect(() => {
@@ -321,6 +323,7 @@ export default function BidSummaryPage() {
                                   {x.kind === "Clarification" ? "🟠 Clarification" : x.kind === "Rejection" ? "🔴 Rejection" : "Rejected"}
                                 </Link>
                               ))}
+                            <DdBadge map={ddBadges} bidNo={r.bid.bidNo} firmCode={r.partyId ? companyById.get(r.partyId)?.firmCode : undefined} />
                             {r.bid.currentSection === "submitted_bids" && (
                               <span className="inline-block mt-0.5 text-[8px] font-black uppercase bg-emerald-100 text-emerald-700 rounded px-1">Submitted</span>
                             )}

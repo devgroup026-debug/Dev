@@ -18,6 +18,7 @@ import {
   FiArrowDown,
 } from "react-icons/fi";
 import BlockGuard from "@/components/BlockGuard";
+import DdRefundPanel from "@/components/DdRefundPanel";
 import { buildClusters, OrderCluster } from "@/lib/reconciliation/clusterEngine";
 import { parseDateToSortable } from "@/lib/reconciliation/matchingEngine";
 import { formatDate } from "@/lib/formatDate";
@@ -47,6 +48,7 @@ interface Match {
   confirmedBy?: string;
   tag?: string | null;
   taggedBy?: string;
+  ddNumber?: string; // set when this credit closed a DD of DD Tracking
   isAmbiguous?: boolean;
   ambiguousCandidates?: {
     sellerId: string;
@@ -371,6 +373,8 @@ export default function ReconciliationPage() {
   // list one request at a time - null outside of that (single-firm runs
   // don't need it, they're already one request).
   const [runningMatchingProgress, setRunningMatchingProgress] = useState<string | null>(null);
+  // Bumped after Run Matching so the DD Refunds card reloads.
+  const [ddReload, setDdReload] = useState(0);
   const [detailsFor, setDetailsFor] = useState<Match | null>(null);
   const [detailsBills, setDetailsBills] = useState<BillLineDetail[]>([]);
   const [detailsLoading, setDetailsLoading] = useState(false);
@@ -566,6 +570,7 @@ export default function ReconciliationPage() {
           throw new Error(`${code}: ${data?.error || "Matching run failed"}`);
         }
       }
+      setDdReload((n) => n + 1);
       fetchMatches();
       fetchCorrectionAlerts();
     } catch (err: any) {
@@ -1035,7 +1040,8 @@ export default function ReconciliationPage() {
   };
 
   const handleUntag = (m: Match) => {
-    if (!confirm("Send this back to Pending Review for matching?")) return;
+    const ddNote = m.ddNumber ? `\n\nDD ${m.ddNumber} will no longer show as Refund Credited in DD Tracking.` : "";
+    if (!confirm(`Send this back to Pending Review for matching?${ddNote}`)) return;
     runAction(m._id, `/api/reconciliation/matches/${m._id}`, { action: "untag", userName: currentUsername });
   };
 
@@ -1313,6 +1319,8 @@ export default function ReconciliationPage() {
               ))}
             </select>
           </div>
+
+          {tab === "pending" && <DdRefundPanel firmCode={firmFilter} reloadKey={ddReload} onChanged={fetchMatches} />}
 
           {loading ? (
             <div className="flex justify-center items-center py-12">
@@ -2096,6 +2104,7 @@ export default function ReconciliationPage() {
                                 <span className="inline-block bg-rose-50 border border-rose-200 text-rose-700 text-[10px] font-black uppercase px-2 py-0.5 rounded-full">
                                   {tagLabel(m.tag)}
                                 </span>
+                                {m.ddNumber && <div className="text-[10px] font-bold text-emerald-700 mt-0.5">✓ DD {m.ddNumber}</div>}
                               </td>
                             </>
                           ) : (

@@ -20,6 +20,7 @@ import { parseGemDate } from "@/lib/gemBids/expirySweep";
 import { guessInstituteForAddress } from "@/lib/gemBids/instituteMatch";
 import { formatDate } from "@/lib/formatDate";
 import LinkedTaskButton from "@/components/LinkedTaskButton";
+import DdBadge, { useDdBadges } from "@/components/DdBadge";
 
 // Plain string sort (localeCompare) is wrong for the handful of columns
 // that aren't really text - a GeM date string ("16-10-2026 11:00:00") sorts
@@ -280,6 +281,7 @@ export default function GemBidTable({
   bottomReserve = 0,
   allSectionsMode = false,
 }: Props) {
+  const ddBadges = useDdBadges();
   const [filters, setFilters] = useState<Record<string, any>>({});
   const [sort, setSort] = useState<{ key: string; dir: "asc" | "desc" } | null>(null);
   useEffect(() => {
@@ -1576,6 +1578,7 @@ export default function GemBidTable({
                         stacked under the Bid No, rather than inline beside
                         it - inline badges were widening this column and
                         misaligning the row whenever one showed up. */}
+                    <DdBadge map={ddBadges} bidNo={b.bidNo} />
                     {b.hasPendingUpdate && (
                       <span className="inline-block mt-1 bg-purple-50 border border-purple-200 text-purple-700 text-[8px] font-black uppercase px-1.5 py-0.5 rounded-full whitespace-nowrap">
                         Updated

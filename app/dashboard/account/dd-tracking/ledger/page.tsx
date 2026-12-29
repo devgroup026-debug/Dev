@@ -25,6 +25,7 @@ interface DDEntry {
   status: string;
   courierSentDate?: string;
   courierTrackingNumber?: string;
+  refundCreditDate?: string | null;
 }
 
 interface FirmBankAccount {
@@ -163,6 +164,7 @@ export default function DDLedgerPage() {
       "Tender Ref": e.tenderReference || "",
       "Tender Status": resultOf(e) || "—",
       "DD Status": STATUS_LABEL[e.status] || e.status || "",
+      "Refund In Bank": e.status === "refund_credited" && e.refundCreditDate ? formatDate(e.refundCreditDate) : "",
       "Courier Sent": e.courierSentDate ? formatDate(e.courierSentDate) : "",
       "Tracking No": e.courierTrackingNumber || "",
       "Notes": e.notes || "",
@@ -499,6 +501,11 @@ export default function DDLedgerPage() {
                           <span className={`inline-block border text-[9px] font-black uppercase px-2 py-0.5 rounded-full ${STATUS_COLOR[e.status]}`}>
                             {STATUS_LABEL[e.status]}
                           </span>
+                          {e.status === "refund_credited" && e.refundCreditDate && (
+                            <div className="text-[10px] font-bold text-emerald-700 mt-0.5 whitespace-nowrap" title="Date the refund came in the bank">
+                              In bank: {fmtDate(e.refundCreditDate)}
+                            </div>
+                          )}
                         </td>
                         <td className="py-2.5 px-2">
                           <div className="flex items-center gap-1 whitespace-nowrap">

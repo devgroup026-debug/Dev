@@ -1,5 +1,6 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
+import DdBadge, { useDdBadges } from "@/components/DdBadge";
 import Link from "next/link";
 import * as XLSX from "xlsx";
 import {
@@ -58,6 +59,7 @@ const lbl = "text-[8px] font-black uppercase text-slate-400 tracking-wider block
 const inp = "w-full bg-slate-50 border border-slate-200 rounded px-2.5 py-1.5 text-[11px] focus:outline-none focus:border-blue-500";
 
 export default function ClarificationsPage() {
+  const ddBadges = useDdBadges();
   const [data, setData] = useState<Data | null>(null);
   const [error, setError] = useState("");
   const [now, setNow] = useState(() => Date.now());
@@ -457,6 +459,7 @@ export default function ClarificationsPage() {
                           <div className="font-black text-slate-800">{b.bidNo}</div>
                           {b.ra && <div className="text-[9px] text-slate-400">RA {b.ra}</div>}
                           {b.end && <div className="text-[9px] text-slate-400">Ended {fmt(b.end)}</div>}
+                          <DdBadge map={ddBadges} bidNo={b.bidNo} firmCode={b.firmCode} />
                         </td>
                         <td className="py-2 px-2 max-w-[220px]">
                           <div className="text-slate-700 font-bold">

@@ -13,6 +13,7 @@ import {
 } from "@/lib/reconciliation/learningEngine";
 import { applyPaymentToBill, reversePaymentFromBill, applyComboPayment } from "@/lib/reconciliation/paymentEngine";
 import { comboSignature } from "@/lib/reconciliation/matchingEngine";
+import { undoDDRefund } from "@/lib/ddRefundMatch";
 
 // Reasons a credited transaction is never going to be a bill payment at all,
 // so it shouldn't keep being offered up for institute/bill matching.
@@ -118,6 +119,11 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     if (action === "untag") {
       if (match.status !== "excluded") {
         return NextResponse.json({ error: "Only an excluded match can be untagged" }, { status: 400 });
+      }
+      // This credit had closed a DD - that DD is open again.
+      if (match.ddEntryId) {
+        const problem = await undoDDRefund(db, String(match.ddEntryId));
+        if (problem) console.warn("Untag: DD not reopened:", problem);
       }
       await matchesCollection.updateOne(
         { _id: match._id },
