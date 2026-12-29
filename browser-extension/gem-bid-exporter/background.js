@@ -895,7 +895,7 @@ async function pollAndMaybeRunClarCheck() {
     await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["lib/bid-status-core.js"] });
     await chrome.scripting.executeScript({
       target: { tabId: tab.id },
-      args: [{ id: job.id, firmCode: job.firmCode, days: job.days || 0 }],
+      args: [{ id: job.id, firmCode: job.firmCode, days: job.days || 0, watch: job.watch || [] }],
       func: (j) => { globalThis.BidStatusCore.start(j); },
     });
   } catch (e) {

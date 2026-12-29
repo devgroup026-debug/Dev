@@ -16,7 +16,7 @@ interface Rep { at: string; text: string; status: string; respAt: string; resp: 
 interface Bid {
   _id: string; firmCode: string; gemId: string; bidNo: string; ra?: string; item?: string; qty?: any; dept?: string; ministry?: string;
   start?: string; end?: string; stage?: string; tech?: string; reason?: string; comment?: string; evalOn?: string; disq?: number; qual?: number;
-  clar?: Clar[]; rep?: Rep | null; place?: string; omsAddress?: string; state?: string; org?: string; office?: string; buyer?: string;
+  clar?: Clar[]; rep?: Rep | null; place?: string; institute?: string; omsAddress?: string; state?: string; org?: string; office?: string; buyer?: string;
   act?: string; kind?: string; due?: string; dueSure?: boolean; what?: string; came?: string;
   alertKeyNow?: string; doneKey?: string; doneBy?: string; taskId?: string; taskNo?: string; updatedAt?: string;
 }
@@ -136,7 +136,7 @@ export default function ClarificationsPage() {
     return bids
       .filter((x) => {
         if (b && !`${x.bidNo} ${x.ra || ""}`.toLowerCase().includes(b)) return false;
-        if (p && !`${x.place || ""} ${x.omsAddress || ""} ${x.dept || ""} ${x.org || ""} ${x.office || ""} ${x.buyer || ""}`.toLowerCase().includes(p)) return false;
+        if (p && !`${x.institute || ""} ${x.place || ""} ${x.omsAddress || ""} ${x.dept || ""} ${x.org || ""} ${x.office || ""} ${x.buyer || ""}`.toLowerCase().includes(p)) return false;
         if (f && !`${x.firmCode} ${firmName(x.firmCode)}`.toLowerCase().includes(f)) return false;
         switch (typeNow) {
           case "reply": return needsReply(x, now);
@@ -207,7 +207,7 @@ export default function ClarificationsPage() {
         Firm: b.firmCode,
         Item: b.item || "",
         Qty: b.qty ?? "",
-        Place: b.place || b.omsAddress || "",
+        Place: b.institute || "",
         Department: b.dept || "",
         Organisation: b.org || "",
         Office: b.office || "",
@@ -335,7 +335,7 @@ export default function ClarificationsPage() {
               </button>
             )}
             <p className="text-[10px] text-slate-400 font-bold max-w-xl">
-              Log in to GeM with this firm in the Chrome that has the DEV OMS Helper extension (or GeM Bid Exporter v1.18+). The extension picks the check up within a minute. It only reads GeM - it never replies or uploads.
+              Log in to GeM with this firm in the Chrome that has the DEV OMS Helper extension (or GeM Bid Exporter v1.20+). The extension picks the check up within a minute. It only reads GeM - it never replies or uploads. Older bids (up to 180 days, RA too) are also checked when they have a rejection or an open clarification.
             </p>
           </div>
           {onFirms.length === 0 && (
@@ -462,8 +462,8 @@ export default function ClarificationsPage() {
                           <DdBadge map={ddBadges} bidNo={b.bidNo} firmCode={b.firmCode} />
                         </td>
                         <td className="py-2 px-2 max-w-[220px]">
-                          <div className="text-slate-700 font-bold">
-                            {b.place || (b.omsAddress ? <span className="font-normal line-clamp-2" title={b.omsAddress}>{b.omsAddress}</span> : "—")}
+                          <div className="text-slate-700 font-bold line-clamp-2" title={b.omsAddress || b.institute}>
+                            {b.institute || "—"}
                           </div>
                           <div className="text-[9px] text-slate-400 truncate" title={[b.org, b.office, b.dept].filter(Boolean).join(" · ")}>
                             {b.office || b.org || b.dept}

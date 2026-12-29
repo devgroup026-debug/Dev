@@ -11,6 +11,9 @@
     /^\/bidding\/sellerbid\/(getReason\/\d+|fetchCompClarifications|fetchChallengeHistory|fetchRejectionDetails\/)$/,
     /^\/bidding\/bid\/(viewSellerEvaluation\/\d+\/\d+|getBidResultView\/\d+\/participated)$/,
   ];
+  // A Bid-to-RA can be evaluated months after it ended, so the bid list is always read this far
+  // back; older bids than the chosen days are kept only when something is going on in them.
+  const LIST_DAYS = 180;
   const HRS = 48; // GeM reply window (the popup does not show the deadline)
   let sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   const html = (s) => new DOMParser().parseFromString(String(s || ""), "text/html");
@@ -164,6 +167,7 @@
       v.disq = q.length; v.qual = R.length - q.length;
       v.evalOn = (q.length ? q : R).map((a) => dt(a[1])).filter(Boolean).sort()[0] || ""; // earliest time = safe deadline
       if (q.length) {
+        // (BOQ / schedule-wise bid: "Evaluated" on the list, "Disqualified" per schedule)
         if (c && c.v && c.v.comment && c.v.evalOn === v.evalOn) { v.reason = c.v.reason; v.comment = c.v.comment; }
         else if (r.repOpen && comp) {
           const j = await json("https://bidplus.gem.gov.in/bidding/sellerbid/fetchRejectionDetails/", { bidID: r.id, compID: comp }), rs = new Set(), cs = new Set();
@@ -177,6 +181,24 @@
     const old = v.evalOn && Date.now() - ms(v.evalOn) > 7 * 864e5, open = r.pend || r.repOpen || (v.rep && /pending/i.test(v.rep.status)) || (v.clar || []).some((x) => /pending/i.test(x.status));
     cache[key] = { sig, v, final: !!(old && !open) };
     return Object.assign(r, v);
+  }
+
+  /** Anything on this list row that has to be read, however old the bid is? */
+  const going = (r) => !!(r.pend || r.repOpen || r.hasRep || r.tech === "Disqualified");
+
+  /** GeM can put the clarification / rejection on the RA instead of its bid: bring it to the bid's row. */
+  function fold(p, a) {
+    const k = (x) => [x.at, x.type, x.text].join("|"), seen = new Set(p.clar.map(k));
+    p.clar = p.clar.concat(a.clar.filter((x) => !seen.has(k(x))));
+    p.pend = p.pend || a.pend;
+    p.repOpen = p.repOpen || a.repOpen;
+    p.repSent = p.repSent || a.repSent;
+    p.rep = p.rep || a.rep;
+    if ((a.tech === "Disqualified" || a.disq) && !(p.tech === "Disqualified" || p.disq)) {
+      Object.assign(p, { tech: a.tech, reason: a.reason, comment: a.comment, evalOn: a.evalOn, disq: a.disq, qual: a.qual });
+    } else if ((p.tech === "Disqualified" || p.disq) && !p.comment && !p.reason) {
+      Object.assign(p, { reason: a.reason, comment: a.comment, evalOn: p.evalOn || a.evalOn });
+    }
   }
 
   function action(r) {
@@ -194,13 +216,14 @@
     return r;
   }
 
-  async function run({ cacheFor = async () => ({}), verify = async () => {}, days = 0, emit = () => {}, stopped = () => false, timer } = {}) {
+  async function run({ cacheFor = async () => ({}), verify = async () => {}, days = 0, watch = [], emit = () => {}, stopped = () => false, timer } = {}) {
     if (timer) sleep = timer;
     const errors = [], chk = () => { if (stopped()) throw new Error("STOP"); };
     let errSeen = 0;
     emit("Checking GeM login…", 0);
     await login();
-    const first = await page(1), per = first.docs.length || 5, pages = Math.max(1, Math.ceil(first.numFound / per)), docs = new Map(), cut = days ? Date.now() - days * 864e5 : 0;
+    const first = await page(1), per = first.docs.length || 5, pages = Math.max(1, Math.ceil(first.numFound / per)), docs = new Map();
+    const cut = days ? Date.now() - days * 864e5 : 0, listCut = days ? Date.now() - Math.max(days, LIST_DAYS) * 864e5 : 0;
     const add = (a) => a.forEach((d) => docs.set(String(one(d.b_id)), d));
     add(first.docs);
     emit(`Bid list: page 1/${pages}`, (1 / pages) * 0.3);
@@ -211,32 +234,47 @@
       got.forEach((g) => add(g.docs));
       emit(`Bid list: page ${b[b.length - 1]}/${pages}`, (b[b.length - 1] / pages) * 0.3);
       const L = got.flatMap((g) => g.docs);
-      if (cut && L.length && L.every((d) => ms(dt(d.final_end_date_sort)) < cut)) break;
+      if (listCut && L.length && L.every((d) => ms(dt(d.final_end_date_sort)) < listCut)) break;
       await sleep(150);
     }
-    let list = [...docs.values()].map(rec);
-    if (cut) list = list.filter((r) => !(ms(r.end) < cut));
+    const list = [...docs.values()].map(rec);
     const comp = (list.find((r) => r.comp) || {}).comp || "";
     await verify(comp); // stop now if GeM is logged in as another firm
     // An RA joins its own bid's row; the stage shown is the RA's.
-    const byNo = new Map(list.filter((r) => !r.isRA).map((r) => [r.bid, r])), out = [];
+    const bidRows = list.filter((r) => !r.isRA), byNo = new Map(bidRows.map((r) => [r.bid, r])), byId = new Map(bidRows.map((r) => [r.id, r]));
+    const rasOf = new Map(); // bid row -> its RA rows
+    let out = [];
     for (const r of list) {
-      const p = r.isRA && byNo.get(r.bid);
-      if (p) { p.ra = r.ra; p.raEnd = r.end; p.stage = r.ended ? "RA: " + r.stage : "RA still open"; if (!r.ended) p.raLive = true; if (r.repOpen) p.repOpen = true; }
-      else { if (r.isRA) r.stage = r.ended ? "RA: " + r.stage : "RA still open"; out.push(r); }
+      const p = r.isRA && (byNo.get(r.bid) || byId.get(r.parentId));
+      if (p) {
+        p.ra = r.ra; p.raEnd = r.end; p.stage = r.ended ? "RA: " + r.stage : "RA still open"; if (!r.ended) p.raLive = true;
+        rasOf.set(p, [...(rasOf.get(p) || []), r]);
+      } else { if (r.isRA) r.stage = r.ended ? "RA: " + r.stage : "RA still open"; out.push(r); }
     }
-    const hot = (r) => (r.pend || r.repOpen ? 0 : r.hasClar || r.tech === "Disqualified" ? 1 : r.tech ? 2 : 3);
+    const both = (r) => [r, ...(rasOf.get(r) || [])]; // the bid with its RA rows
+    // Chosen days, plus older bids with a clarification / rejection going on (or still open in Dev OMS).
+    const watched = new Set(watch.map(String));
+    if (cut) out = out.filter((r) => both(r).some((x) => !(ms(x.end) < cut) || going(x) || watched.has(x.id)));
+    const hot1 = (r) => (r.pend || r.repOpen ? 0 : r.hasClar || r.tech === "Disqualified" ? 1 : r.tech ? 2 : 3);
+    const hot = (r) => Math.min(...both(r).map(hot1));
     out.sort((a, b) => hot(a) - hot(b));
     let bad = 0, done = 0;
     const cache = await cacheFor(comp), party = { name: "" };
     await pool(out, 3, async (r) => {
       chk();
-      try { await detail(r, cache, comp); } catch (e) { if (/LOGIN|STOP/.test(e.message)) throw e; r.err = e.message; errors.push(`${r.bid}: details - ${e.message}`); }
+      try {
+        await detail(r, cache, comp);
+        for (const a of rasOf.get(r) || []) {
+          if (!going(a) && !a.hasClar && a.tech !== "Evaluated") continue;
+          await detail(a, cache, comp);
+          fold(r, a);
+        }
+      } catch (e) { if (/LOGIN|STOP/.test(e.message)) throw e; r.err = e.message; errors.push(`${r.bid}: details - ${e.message}`); }
       const pid = r.isRA && r.parentId ? r.parentId : r.id;
       // The buyer page is the slowest GeM call: only for bids with a clarification / rejection
       // (or already cached). Dev OMS fills the place of the rest from its own GeM Bids data.
       const needPlace = r.pend || r.repOpen || r.hasClar || r.hasRep || r.tech === "Disqualified" || r.disq > 0 || cache["p" + pid];
-      if ((r.ended || r.raLive) && needPlace) {
+      if ((r.ended || r.raLive || r.pend || r.repOpen) && needPlace) {
         const k = "p" + pid; let c = cache[k];
         try {
           if (!c || (!party.name && r.bp)) {
@@ -252,7 +290,7 @@
       action(r); done++;
       emit(`Bid details: ${done}/${out.length} (${r.bid})`, 0.3 + (done / out.length) * 0.7);
     });
-    out.forEach((r) => { delete r.bp; delete r.evBid; delete r.err; });
+    out.forEach((r) => { r.raIds = (rasOf.get(r) || []).map((a) => a.id); delete r.bp; delete r.evBid; delete r.err; });
     return { cache, party: party.name || "", comp, total: first.numFound, bids: out, errors };
   }
 
@@ -281,13 +319,13 @@
     let cacheKey = "";
     const cacheFor = async (comp) => { cacheKey = "clarcache_" + (comp || "x"); return (await chrome.storage.local.get(cacheKey))[cacheKey] || {}; };
     try {
-      const R = await run({ cacheFor, verify, days: job.days || 0, emit, stopped: () => stop, timer });
+      const R = await run({ cacheFor, verify, days: job.days || 0, watch: job.watch || [], emit, stopped: () => stop, timer });
       // Result first; the speed-up cache is optional and must never fail the check.
       await send({ type: "CLAR_DONE", ok: true, result: { comp: R.comp, party: R.party, total: R.total, bids: R.bids, errors: R.errors } });
       if (cacheKey) {
         // Keep only entries of bids seen in this run, so the cache never keeps growing.
         const keep = {};
-        for (const r of R.bids) for (const k of ["d" + r.id, "p" + r.id, "p" + (r.parentId || "")]) if (R.cache[k]) keep[k] = R.cache[k];
+        for (const r of R.bids) for (const k of ["d" + r.id, "p" + r.id, "p" + (r.parentId || ""), ...(r.raIds || []).map((x) => "d" + x)]) if (R.cache[k]) keep[k] = R.cache[k];
         try { await chrome.storage.local.set({ [cacheKey]: keep }); } catch (e) { await chrome.storage.local.remove(cacheKey).catch(() => {}); }
       }
     } catch (e) {
@@ -298,5 +336,5 @@
     }
   }
 
-  globalThis.BidStatusCore = { start, where, action, dt, ms, addH, parseClar, parseRep, parsePlace, rec };
+  globalThis.BidStatusCore = { start, where, action, dt, ms, addH, parseClar, parseRep, parsePlace, rec, fold, run };
 })();

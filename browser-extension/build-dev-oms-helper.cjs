@@ -19,7 +19,7 @@ const path = require("path");
 const ROOT = __dirname;
 const OUT = path.join(ROOT, "dev-oms-helper");
 const SRC = path.join(ROOT, "dev-oms-helper-src");
-const VERSION = "2.2.7";
+const VERSION = "2.2.8";
 
 const TOOLS = {
   exporter: "gem-bid-exporter",

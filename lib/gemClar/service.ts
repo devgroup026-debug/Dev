@@ -5,6 +5,7 @@ import Task from "@/models/Task";
 import { getSessionUser } from "@/lib/auth";
 import { createTask, logActivity } from "@/lib/tasks/taskService";
 import { notifyMany } from "@/lib/notify";
+import { guessInstituteForAddress, type SellerLite } from "@/lib/gemBids/instituteMatch";
 
 // GeM Clarification & Rejection check.
 // The GeM Bid Exporter extension reads the seller's participated bids on GeM
@@ -159,7 +160,15 @@ export async function claimJob() {
   );
   if (!job) return null;
   const firm = (await getSettings()).firms.find((f) => f.firmCode === job.firmCode);
-  return { id: String(job._id), firmCode: job.firmCode, firmName: job.firmName, days: job.days || 30, compId: firm?.compId || "", gemParty: firm?.gemParty || "" };
+  // Items still open here must be read again even when the bid is older than the chosen days,
+  // or they would never close.
+  const open = await (await col("gem_clar_bids"))
+    .find({ firmCode: job.firmCode, kind: { $nin: ["", null] } }, { projection: { gemId: 1 } })
+    .toArray();
+  return {
+    id: String(job._id), firmCode: job.firmCode, firmName: job.firmName, days: job.days || 30, compId: firm?.compId || "", gemParty: firm?.gemParty || "",
+    watch: open.map((b: any) => String(b.gemId || "")).filter(Boolean),
+  };
 }
 
 const jobId = (id: any) => {
@@ -244,36 +253,48 @@ export async function saveResult(id: any, body: any) {
 
   // One read and one bulk write for the whole firm (a per-bid round trip ran past the server time limit).
   const valid = bidsIn.filter((raw) => raw && raw.id && raw.bid);
-  const ids = valid.map((raw) => `${job.firmCode}|${raw.id}`);
+  const raIdsOf = (raw: any): string[] => (Array.isArray(raw.raIds) ? raw.raIds.map((x: any) => `${job.firmCode}|${x}`) : []);
+  const ids = valid.flatMap((raw) => [`${job.firmCode}|${raw.id}`, ...raIdsOf(raw)]);
   const olds = new Map((await col_.find({ _id: { $in: ids } }).toArray()).map((o: any) => [o._id, o]));
   // Buyer address from our own GeM Bids data (the extension skips that slow GeM page for most bids).
   const gb = await (await col("gem_bids"))
     .find({ bidNo: { $in: valid.map((raw) => String(raw.bid)) } }, { projection: { bidNo: 1, address: 1 } })
     .toArray();
   const addrOf = new Map(gb.map((g: any) => [g.bidNo, String(g.address || "")]));
+  const sellers = await loadSellers();
   const ops: any[] = [];
   for (const raw of valid) {
     const _id = `${job.firmCode}|${raw.id}`;
-    const old = olds.get(_id);
+    const own = olds.get(_id);
+    // The RA was once saved as a row of its own (its bid was not in that check): it now lives
+    // in the bid's row, so take over its task / done mark and hide it.
+    const twin = raIdsOf(raw).map((x) => olds.get(x)).find((x) => x && !x.mergedInto);
+    const takeOver: any = {};
+    if (twin && !own?.taskOpen) {
+      for (const k of ["raisedKey", "alertKey", "doneKey", "doneBy", "doneAt", "taskId", "taskNo", "taskOpen"]) if (twin[k] !== undefined) takeOver[k] = twin[k];
+    }
+    const old = own || twin ? { ...own, ...takeOver, _id } : undefined;
+    if (twin) ops.push({ updateOne: { filter: { _id: twin._id }, update: { $set: { mergedInto: _id, kind: "", taskOpen: false } } } });
     const doc: any = { firmCode: job.firmCode, gemId: String(raw.id), bidNo: String(raw.bid), updatedAt: now };
     for (const k of KEEP) if (k !== "bidNo" && raw[k] !== undefined) doc[k] = raw[k];
     doc.clar = Array.isArray(raw.clar) ? raw.clar.slice(0, 30) : [];
     doc.rep = raw.rep || null;
     if (addrOf.get(doc.bidNo)) doc.omsAddress = addrOf.get(doc.bidNo);
+    const shown = placeOf(doc, addrOf.get(doc.bidNo) || "", sellers);
     const key = alertKeyOf(doc);
     doc.alertKeyNow = key;
-    const set: any = { ...doc };
-    if (!old) { set.firstSeenAt = now; fresh++; }
+    const set: any = { ...doc, ...takeOver };
+    if (!own) { set.firstSeenAt = now; fresh++; }
 
     // Open item that we have not raised yet (raisedKey is set only once its task exists),
     // not marked done by hand, and its deadline has not passed.
     const due = istMs(doc.due);
     if (key && key !== old?.raisedKey && key !== old?.doneKey && !(due && due < now.getTime())) {
-      newOnes.push({ ...doc, _id });
+      newOnes.push({ ...doc, _id, place: shown });
     }
     // Replied on GeM (nothing open any more): close the task we raised.
     if (!key && old?.taskId && old?.taskOpen) closedTasks.push(old);
-    ops.push({ updateOne: { filter: { _id }, update: { $set: set }, upsert: true } });
+    ops.push({ updateOne: { filter: { _id }, update: { $set: set, $unset: { mergedInto: "" } }, upsert: true } });
   }
   if (ops.length) await col_.bulkWrite(ops, { ordered: false });
 
@@ -366,10 +387,33 @@ async function closeTask(old: any) {
 
 /* -------------------------------------------------------------------- read */
 
+async function loadSellers(): Promise<SellerLite[]> {
+  return (await col("sellers")).find({}, { projection: { instituteName: 1, buyerName: 1, gemLocationText: 1 } }).toArray();
+}
+
+/** Same place as Bid Summary: our institute for the bid's address, else that address, else what GeM shows. */
+function placeOf(b: any, bidAddress: string, sellers: SellerLite[]): string {
+  return guessInstituteForAddress(bidAddress, sellers) || bidAddress || guessInstituteForAddress(b.address || "", sellers) || b.place || "";
+}
+
 export async function listBids(firmCode?: string) {
-  const q: any = {};
+  const q: any = { mergedInto: { $exists: false } };
   if (firmCode) q.firmCode = firmCode;
-  return (await col("gem_clar_bids")).find(q).sort({ updatedAt: -1 }).limit(3000).toArray();
+  const rows = await (await col("gem_clar_bids")).find(q).sort({ updatedAt: -1 }).limit(3000).toArray();
+  const [bids, sellers] = await Promise.all([
+    (await col("gem_bids")).find({ bidNo: { $in: [...new Set(rows.map((r: any) => r.bidNo))] } }, { projection: { bidNo: 1, address: 1 } }).toArray(),
+    loadSellers(),
+  ]);
+  const addrOf = new Map(bids.map((g: any) => [g.bidNo, String(g.address || "").trim()]));
+  // Many rows share an address: match each address once.
+  const seen = new Map<string, string>();
+  for (const r of rows) {
+    const adr = addrOf.get(r.bidNo) || r.omsAddress || "";
+    const key = `${adr}|${adr ? "" : `${r.address || ""}|${r.place || ""}`}`;
+    if (!seen.has(key)) seen.set(key, placeOf(r, adr, sellers));
+    r.institute = seen.get(key);
+  }
+  return rows;
 }
 
 /** Mark an open item handled / not handled (only the current alert key). */
@@ -385,7 +429,7 @@ export async function markDone(id: string, done: boolean, by: string) {
 /** Bid Summary badges: bidNo -> [{firmCode, kind, tech}] for bids with something to show. */
 export async function badges() {
   const rows = await (await col("gem_clar_bids"))
-    .find({ $or: [{ kind: { $nin: ["", null] } }, { tech: "Disqualified" }, { disq: { $gt: 0 } }] }, { projection: { bidNo: 1, firmCode: 1, kind: 1, tech: 1, disq: 1, doneKey: 1, alertKeyNow: 1 } })
+    .find({ mergedInto: { $exists: false }, $or: [{ kind: { $nin: ["", null] } }, { tech: "Disqualified" }, { disq: { $gt: 0 } }] }, { projection: { bidNo: 1, firmCode: 1, kind: 1, tech: 1, disq: 1, doneKey: 1, alertKeyNow: 1 } })
     .toArray();
   const out: Record<string, { firmCode: string; kind: string; rejected: boolean; done: boolean }[]> = {};
   for (const r of rows) {
