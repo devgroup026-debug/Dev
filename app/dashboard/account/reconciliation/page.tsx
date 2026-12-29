@@ -386,6 +386,8 @@ export default function ReconciliationPage() {
   // Checked rows in the Unmatched Transactions table, for bulk Tag - a
   // single shared dropdown picks the reason applied to every selected row.
   const [selectedUnresolvedIds, setSelectedUnresolvedIds] = useState<Set<string>>(new Set());
+  // Checked rows in the Not A Bill tab, for sending several back at once.
+  const [selectedExcludedIds, setSelectedExcludedIds] = useState<Set<string>>(new Set());
   const [bulkTagValue, setBulkTagValue] = useState("");
   const [bulkBusy, setBulkBusy] = useState(false);
   // Filters the Unmatched Transactions table by description or any
@@ -529,6 +531,7 @@ export default function ReconciliationPage() {
     fetchCorrectionAlerts();
     setSelectedResolvedIds(new Set());
     setSelectedUnresolvedIds(new Set());
+    setSelectedExcludedIds(new Set());
   }, [fetchMatches, fetchCorrectionAlerts]);
 
   // Matching used to re-run automatically inside every fetchMatches() call,
@@ -1196,6 +1199,23 @@ export default function ReconciliationPage() {
       return 0;
     });
   })();
+
+  // Only rows that are both ticked and visible, so a row hidden by a search
+  // typed after ticking it is never sent back unseen.
+  const selectedExcluded = sortedExcludedMatches.filter((m) => selectedExcludedIds.has(m._id));
+  const allExcludedSelected = sortedExcludedMatches.length > 0 && selectedExcluded.length === sortedExcludedMatches.length;
+
+  const handleBulkUntag = () => {
+    const ddCount = selectedExcluded.filter((m) => m.ddNumber).length;
+    const ddNote = ddCount ? `\n\n${ddCount} matched DD will no longer show as Refund Credited in DD Tracking.` : "";
+    runBulkAction(
+      "sent back",
+      selectedExcluded,
+      `Send {n} selected transaction(s) back to Pending Review?${ddNote}`,
+      () => ({ action: "untag", userName: currentUsername }),
+      () => setSelectedExcludedIds(new Set())
+    );
+  };
 
   // Confirmed tab: filtered on top of `matches` (already server-scoped to confirmed).
   const filteredConfirmedMatches = (() => {
@@ -1952,7 +1972,7 @@ export default function ReconciliationPage() {
                   )}
                 </h3>
                 {tab === "excluded" && (
-                  <div className="flex flex-wrap gap-2 mt-3">
+                  <div className="flex flex-wrap items-center gap-2 mt-3">
                     <div className="relative flex-1 min-w-[160px] max-w-xs">
                       <FiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" size={12} />
                       <input
@@ -1983,6 +2003,27 @@ export default function ReconciliationPage() {
                         className="w-full bg-slate-50 border border-slate-200 rounded-lg py-1.5 pl-7 pr-3 text-[11px] font-bold focus:outline-none focus:border-blue-400"
                       />
                     </div>
+                    {selectedExcluded.length > 0 && (
+                      <div className="flex items-center gap-2 ml-auto">
+                        <span className="text-[10px] font-black uppercase text-slate-500 tracking-wide">
+                          {selectedExcluded.length} selected
+                        </span>
+                        <button
+                          disabled={bulkBusy}
+                          onClick={handleBulkUntag}
+                          className="flex items-center gap-1 bg-blue-600 hover:bg-blue-700 disabled:opacity-40 text-white font-black uppercase text-[10px] tracking-wide py-2 px-3 rounded-lg transition-colors"
+                        >
+                          <FiRotateCcw size={12} /> {bulkBusy ? "Sending..." : "Send Back To Pending"}
+                        </button>
+                        <button
+                          disabled={bulkBusy}
+                          onClick={() => setSelectedExcludedIds(new Set())}
+                          className="text-[10px] font-bold text-slate-500 hover:text-slate-800 px-1 disabled:opacity-40"
+                        >
+                          Clear
+                        </button>
+                      </div>
+                    )}
                   </div>
                 )}
                 {tab === "confirmed" && (
@@ -2051,6 +2092,18 @@ export default function ReconciliationPage() {
                   <table className="w-full text-left text-xs border-collapse">
                     <thead>
                       <tr className="bg-slate-50 text-slate-500 font-bold uppercase tracking-wider border-b border-slate-200">
+                        {tab === "excluded" && (
+                          <th className="py-2.5 pl-5 pr-1 w-8">
+                            <input
+                              type="checkbox"
+                              title="Select all shown"
+                              checked={allExcludedSelected}
+                              onChange={() =>
+                                setSelectedExcludedIds(allExcludedSelected ? new Set() : new Set(sortedExcludedMatches.map((m) => m._id)))
+                              }
+                            />
+                          </th>
+                        )}
                         <th
                           className={`py-2.5 px-3 ${tab === "excluded" ? "cursor-pointer select-none hover:bg-slate-100 group" : ""}`}
                           onClick={tab === "excluded" ? () => handleExcludedSort("date") : undefined}
@@ -2093,7 +2146,25 @@ export default function ReconciliationPage() {
                     </thead>
                     <tbody className="divide-y divide-slate-100">
                       {(tab === "excluded" ? sortedExcludedMatches : tab === "confirmed" ? filteredConfirmedMatches : matches).map((m) => (
-                        <tr key={m._id} className="hover:bg-slate-50 transition-colors">
+                        <tr
+                          key={m._id}
+                          className={`transition-colors ${tab === "excluded" && selectedExcludedIds.has(m._id) ? "bg-blue-50" : "hover:bg-slate-50"}`}
+                        >
+                          {tab === "excluded" && (
+                            <td className="py-2.5 pl-5 pr-1 w-8">
+                              <input
+                                type="checkbox"
+                                checked={selectedExcludedIds.has(m._id)}
+                                onChange={() =>
+                                  setSelectedExcludedIds((prev) => {
+                                    const next = new Set(prev);
+                                    if (!next.delete(m._id)) next.add(m._id);
+                                    return next;
+                                  })
+                                }
+                              />
+                            </td>
+                          )}
                           <td className="py-2.5 px-3 font-mono text-slate-600">{formatDate(m.transactionDate)}</td>
                           {tab === "excluded" ? (
                             <>
