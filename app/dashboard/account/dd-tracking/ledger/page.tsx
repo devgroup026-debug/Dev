@@ -1,7 +1,7 @@
 "use client";
 import { useState, useEffect, useCallback, useRef } from "react";
 import Link from "next/link";
-import { FiArrowLeft, FiTruck, FiCornerUpLeft, FiX, FiFilter, FiEdit3, FiUpload, FiSave, FiLoader, FiCheckCircle, FiDownload, FiFileText } from "react-icons/fi";
+import { FiArrowLeft, FiTruck, FiCornerUpLeft, FiX, FiFilter, FiEdit3, FiUpload, FiSave, FiLoader, FiCheckCircle, FiDownload, FiFileText, FiChevronDown } from "react-icons/fi";
 import BlockGuard from "@/components/BlockGuard";
 import { formatDate } from "@/lib/formatDate";
 import * as XLSX from "xlsx";
@@ -47,13 +47,23 @@ const STATUS_LABEL: Record<string, string> = {
   returned_cancelled: "Returned & Cancelled",
   refund_credited: "Refund Credited",
 };
-const STATUS_COLOR: Record<string, string> = {
-  issued: "bg-slate-100 text-slate-700 border-slate-300",
-  sent: "bg-blue-50 text-blue-700 border-blue-300",
-  pending_return: "bg-amber-50 text-amber-700 border-amber-300",
-  returned_cancelled: "bg-purple-50 text-purple-700 border-purple-300",
-  refund_credited: "bg-emerald-50 text-emerald-700 border-emerald-300",
+// Colour lives only in the status dot and the result text; buttons stay neutral.
+const STATUS_DOT: Record<string, string> = {
+  issued: "bg-slate-400",
+  sent: "bg-blue-500",
+  pending_return: "bg-amber-500",
+  returned_cancelled: "bg-purple-500",
+  refund_credited: "bg-emerald-500",
 };
+const RESULT_TEXT: Record<string, string> = {
+  "Bid Awarded": "text-emerald-700",
+  "Bid Lost": "text-red-600",
+  Disqualified: "text-red-600",
+  "Bid Cancelled": "text-slate-500",
+};
+const iconBtn = "p-1.5 rounded-lg text-slate-400 hover:text-slate-800 hover:bg-slate-100 transition-colors disabled:opacity-50";
+const stepBtn =
+  "w-[116px] inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white py-1.5 text-[11px] font-bold text-slate-700 hover:border-blue-500 hover:text-blue-700 transition-colors";
 
 // The Result to show: Bid Summary's own (bidResult), else read from the old Tender Status.
 const OLD_STATUS_RESULT: Record<string, string> = { won: "Bid Awarded", lost: "Bid Lost", cancelled: "Bid Cancelled", disqualified: "Disqualified" };
@@ -462,7 +472,7 @@ export default function DDLedgerPage() {
                       <th className="py-2.5 px-2">Tender Ref</th>
                       <th className="py-2.5 px-2">Tender Status</th>
                       <th className="py-2.5 px-2">DD Status</th>
-                      <th className="py-2.5 px-2">Actions</th>
+                      <th className="py-2.5 pl-2 pr-4 text-right">Actions</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -471,10 +481,10 @@ export default function DDLedgerPage() {
                         <td className="py-2.5 px-2 font-black text-slate-800">{e.ddNumber}</td>
                         <td className="py-2.5 px-2 font-bold text-slate-700">{e.firmBankAccount?.firmCode || "—"}</td>
                         <td className="py-2.5 px-2 text-slate-600">
-                          <div className="max-w-[140px] truncate cursor-default" title={e.seller?.instituteName || ""}>{e.seller?.instituteName || "—"}</div>
+                          <div className="max-w-[150px] truncate cursor-default" title={e.seller?.instituteName || ""}>{e.seller?.instituteName || "—"}</div>
                         </td>
                         <td className="py-2.5 px-2 text-slate-600">
-                          <div className="max-w-[130px] truncate cursor-default" title={e.payeeName}>{e.payeeName}</div>
+                          <div className="max-w-[150px] truncate cursor-default" title={e.payeeName}>{e.payeeName}</div>
                         </td>
                         <td className="py-2.5 px-2 text-right font-mono font-bold text-slate-800">₹{fmtMoney(e.amount)}</td>
                         <td className="py-2.5 px-2 whitespace-nowrap">
@@ -483,71 +493,74 @@ export default function DDLedgerPage() {
                             {e.courierSentDate ? `Sent: ${fmtDate(e.courierSentDate)}` : "Not sent"}
                           </div>
                         </td>
-                        <td className="py-2.5 px-2 text-slate-600 whitespace-nowrap">{e.tenderReference}</td>
-                        <td className="py-2.5 px-2">
-                          <select
-                            value={resultOf(e)}
-                            onChange={(ev) => updateBidResult(e, ev.target.value)}
-                            title="Same as Bid Summary Result"
-                            className="bg-slate-50 border border-slate-200 rounded-lg py-1 px-2 text-[10px] font-bold text-slate-700"
-                          >
-                            <option value="">—</option>
-                            {RESULT_OPTIONS.map((s) => (
-                              <option key={s} value={s}>{s}</option>
-                            ))}
-                          </select>
+                        <td className="py-2.5 px-2 text-slate-600">
+                          <div className="max-w-[150px] truncate cursor-default" title={e.tenderReference}>{e.tenderReference}</div>
                         </td>
                         <td className="py-2.5 px-2">
-                          <span className={`inline-block border text-[9px] font-black uppercase px-2 py-0.5 rounded-full ${STATUS_COLOR[e.status]}`}>
-                            {STATUS_LABEL[e.status]}
-                          </span>
+                          <div className="relative -ml-2 w-[156px]">
+                            <select
+                              value={resultOf(e)}
+                              onChange={(ev) => updateBidResult(e, ev.target.value)}
+                              title="Same as Bid Summary Result"
+                              aria-label={`Tender status of DD ${e.ddNumber}`}
+                              className={`w-full appearance-none cursor-pointer bg-transparent border border-transparent hover:border-slate-300 hover:bg-white focus:border-blue-500 focus:outline-none rounded-lg py-1.5 pl-2 pr-5 text-xs font-bold transition-colors ${RESULT_TEXT[resultOf(e)] || "text-slate-700"}`}
+                            >
+                              <option value="" className="text-slate-700">—</option>
+                              {RESULT_OPTIONS.map((s) => (
+                                <option key={s} value={s} className="text-slate-700">{s}</option>
+                              ))}
+                            </select>
+                            <FiChevronDown size={12} className="pointer-events-none absolute right-1.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                          </div>
+                        </td>
+                        <td className="py-2.5 px-2 whitespace-nowrap">
+                          <div className="flex items-center gap-2 font-bold text-slate-700">
+                            <span className={`h-2 w-2 shrink-0 rounded-full ${STATUS_DOT[e.status] || "bg-slate-300"}`} />
+                            {STATUS_LABEL[e.status] || e.status}
+                          </div>
                           {e.status === "refund_credited" && e.refundCreditDate && (
-                            <div className="text-[10px] font-bold text-emerald-700 mt-0.5 whitespace-nowrap" title="Date the refund came in the bank">
+                            <div className="pl-4 text-[10px] text-slate-500" title="Date the refund came in the bank">
                               In bank: {fmtDate(e.refundCreditDate)}
                             </div>
                           )}
                         </td>
-                        <td className="py-2.5 px-2">
-                          <div className="flex items-center gap-1 whitespace-nowrap">
-                            <button onClick={() => openEditEntry(e)} title="Edit DD entry" className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 border border-slate-200">
-                              <FiEdit3 size={12} />
-                            </button>
-                            {e.scannedDocumentUrl && (
+                        <td className="py-2.5 pl-2 pr-4">
+                          {/* Next step first, then PDF and Edit: each has a fixed place, so they line up in every row. */}
+                          <div className="flex items-center justify-end gap-1 whitespace-nowrap">
+                            {e.status === "sent" && (
                               <button
-                                onClick={() => openDocument(e._id)}
-                                disabled={openingDocId === e._id}
-                                title="Download DD PDF"
-                                className="p-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-600 border border-slate-200 disabled:opacity-50"
+                                onClick={() => openModal("pending_return", e)}
+                                title="Tender ended, DD still with the buyer"
+                                className="px-2 py-1.5 rounded-lg text-[11px] font-bold text-slate-500 hover:text-slate-800 hover:bg-slate-100 transition-colors"
                               >
-                                {openingDocId === e._id ? <FiLoader className="animate-spin" size={12} /> : <FiDownload size={12} />}
+                                Pending
                               </button>
                             )}
                             {e.status === "issued" && (
-                              <button onClick={() => openModal("sent", e)} className="flex items-center gap-1 p-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 border border-blue-200 text-[10px] font-black uppercase px-2">
-                                <FiTruck size={11} /> Mark Sent
+                              <button onClick={() => openModal("sent", e)} className={stepBtn}>
+                                <FiTruck size={12} /> Mark Sent
                               </button>
                             )}
-                            {e.status === "sent" && (
-                              <>
-                                <button onClick={() => openModal("pending_return", e)} title="Mark Pending Return" className="p-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-700 border border-amber-200 text-[10px] font-black uppercase px-2">
-                                  Pending
-                                </button>
-                                <button onClick={() => openModal("returned_cancelled", e)} className="flex items-center gap-1 p-1.5 rounded-lg bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 text-[10px] font-black uppercase px-2">
-                                  <FiCornerUpLeft size={11} /> Returned
-                                </button>
-                              </>
-                            )}
-                            {e.status === "pending_return" && (
-                              <button onClick={() => openModal("returned_cancelled", e)} className="flex items-center gap-1 p-1.5 rounded-lg bg-purple-50 hover:bg-purple-100 text-purple-700 border border-purple-200 text-[10px] font-black uppercase px-2">
-                                <FiCornerUpLeft size={11} /> Returned
+                            {(e.status === "sent" || e.status === "pending_return") && (
+                              <button onClick={() => openModal("returned_cancelled", e)} title="DD came back and was cancelled" className={stepBtn}>
+                                <FiCornerUpLeft size={12} /> Returned
                               </button>
                             )}
                             {e.status === "returned_cancelled" && (
-                              <Link href="/dashboard/account/dd-tracking/bank-match" className="p-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-[10px] font-black uppercase px-2">
-                                Match Refund →
+                              <Link href="/dashboard/account/dd-tracking/bank-match" title="Find this refund in the bank statement" className={stepBtn}>
+                                Match Refund
                               </Link>
                             )}
-                            {e.status === "refund_credited" && <span className="text-[10px] font-bold text-emerald-600">✓ Done</span>}
+                            <span className="ml-1 inline-flex w-7 justify-center">
+                              {e.scannedDocumentUrl && (
+                                <button onClick={() => openDocument(e._id)} disabled={openingDocId === e._id} title="Download DD PDF" aria-label="Download DD PDF" className={iconBtn}>
+                                  {openingDocId === e._id ? <FiLoader className="animate-spin" size={14} /> : <FiDownload size={14} />}
+                                </button>
+                              )}
+                            </span>
+                            <button onClick={() => openEditEntry(e)} title="Edit DD entry" aria-label="Edit DD entry" className={iconBtn}>
+                              <FiEdit3 size={14} />
+                            </button>
                           </div>
                         </td>
                       </tr>
