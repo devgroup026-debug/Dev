@@ -5,10 +5,10 @@ import { FiArrowLeft, FiExternalLink, FiFileText, FiXCircle, FiCreditCard } from
 import BlockGuard from "@/components/BlockGuard";
 
 type Tool = "dd" | "cancel" | "cheque";
-const TOOLS: { key: Tool; label: string; sub: string; icon: React.ReactNode }[] = [
-  { key: "dd", label: "DD Form", sub: "Print on the yellow slip", icon: <FiFileText size={14} /> },
-  { key: "cancel", label: "DD Cancel Form", sub: "A4 letter", icon: <FiXCircle size={14} /> },
-  { key: "cheque", label: "Cheque", sub: "CTS 202 × 92 mm", icon: <FiCreditCard size={14} /> },
+const TOOLS: { key: Tool; label: string; icon: React.ReactNode }[] = [
+  { key: "dd", label: "DD Form", icon: <FiFileText size={14} /> },
+  { key: "cancel", label: "DD Cancel Form", icon: <FiXCircle size={14} /> },
+  { key: "cheque", label: "Cheque", icon: <FiCreditCard size={14} /> },
 ];
 const KEY = "ddtools_tab"; // same key the old single-page tool used
 
@@ -36,48 +36,38 @@ export default function BankToolsPage() {
 
   return (
     <BlockGuard permission="accountStatements">
-      <div className="p-4 md:p-6 flex flex-col gap-4">
-        <div className="flex items-end justify-between flex-wrap gap-3">
-          <div>
-            <Link href="/dashboard/account" className="flex items-center gap-2 text-slate-500 hover:text-blue-600 text-xs mb-2 transition-colors w-fit">
-              <FiArrowLeft /> Back to Account
-            </Link>
-            <h1 className="text-xl font-black uppercase tracking-tight text-slate-900">Bank Tools</h1>
-            <p className="text-[#ff9933] text-[10px] uppercase font-black tracking-widest mt-0.5">DD Form · DD Cancel Form · Cheque Print</p>
+      <div className="p-4 md:p-6 flex flex-col gap-3">
+        <Link href="/dashboard/account" className="flex items-center gap-2 text-slate-500 hover:text-blue-600 text-xs transition-colors w-fit">
+          <FiArrowLeft /> Back to Account
+        </Link>
+        <div className="flex items-center flex-wrap gap-x-6 gap-y-3">
+          <h1 className="text-xl font-black uppercase tracking-tight text-slate-900">Bank Tools</h1>
+          <div className="flex flex-wrap gap-1 rounded-xl bg-slate-100 p-1">
+            {TOOLS.map((t) => (
+              <button
+                key={t.key}
+                type="button"
+                onClick={() => pick(t.key)}
+                aria-pressed={tab === t.key}
+                className={`flex items-center gap-2 rounded-lg px-4 py-2 text-xs font-bold transition-colors cursor-pointer ${
+                  tab === t.key ? "bg-white text-slate-900 shadow-sm" : "text-slate-500 hover:text-slate-900"
+                }`}
+              >
+                {t.icon} {t.label}
+              </button>
+            ))}
           </div>
           <a
             href={`/api/account/dd-tools?t=${tab}`}
             target="_blank"
             rel="noreferrer"
-            className="flex items-center gap-1.5 bg-slate-900 hover:bg-slate-800 text-white rounded-xl py-2 px-3 text-[11px] font-black uppercase tracking-wide transition-colors"
+            className="ml-auto flex items-center gap-1.5 text-xs font-bold text-slate-500 hover:text-blue-600 transition-colors"
           >
             <FiExternalLink size={13} /> Open in New Tab
           </a>
         </div>
 
-        <div className="flex flex-wrap gap-2">
-          {TOOLS.map((t) => {
-            const on = tab === t.key;
-            return (
-              <button
-                key={t.key}
-                type="button"
-                onClick={() => pick(t.key)}
-                className={`flex items-center gap-2.5 rounded-2xl border px-4 py-2.5 text-left transition-colors cursor-pointer ${
-                  on ? "bg-[#0a2540] border-[#0a2540] text-white shadow-sm" : "bg-white border-slate-200 text-slate-700 hover:border-slate-300 hover:bg-slate-50"
-                }`}
-              >
-                <span className={`flex items-center justify-center w-7 h-7 rounded-lg ${on ? "bg-white/15" : "bg-slate-100 text-slate-500"}`}>{t.icon}</span>
-                <span>
-                  <span className="block text-[11px] font-black uppercase tracking-wider">{t.label}</span>
-                  <span className={`block text-[10px] font-bold ${on ? "text-[#ff9933]" : "text-slate-400"}`}>{t.sub}</span>
-                </span>
-              </button>
-            );
-          })}
-        </div>
-
-        <div className="relative w-full h-[calc(100vh-215px)] min-h-[600px] border border-slate-200 rounded-2xl shadow-sm bg-[#f3f6f9] overflow-hidden">
+        <div className="relative w-full h-[calc(100vh-200px)] min-h-[600px] border border-slate-200 rounded-2xl shadow-sm bg-[#f3f6f9] overflow-hidden">
           {opened.map((t) => (
             <iframe
               key={t}
